@@ -466,14 +466,85 @@ async function chat(content, apiConfig, options = {}) {
   }
 }
 
-function parseToolArguments(value) {
-  if (typeof value === "object" && value !== null) return value;
-  if (!value) return {};
-  try {
-    return JSON.parse(value);
-  } catch (error) {
-    throw new Error(`工具参数不是有效 JSON: ${error.message}`);
+function parseTextAgentResponse(content) {
+  const text = String(content || "").trim();
+  const actionPattern =
+    /<quickcommand-action>([\s\S]*?)<\/quickcommand-action>/g;
+  const finalPattern =
+    /<quickcommand-final>([\s\S]*?)<\/quickcommand-final>/g;
+  const actionMatches = [...text.matchAll(actionPattern)];
+  const finalMatches = [...text.matchAll(finalPattern)];
+  const markerCount = actionMatches.length + finalMatches.length;
+
+  if (markerCount > 1) {
+    return {
+      type: "invalid",
+      error: "每轮只能返回一个操作或最终结果标签",
+    };
   }
+  if (actionMatches.length === 1) {
+    if (text.replace(actionMatches[0][0], "").trim()) {
+      return {
+        type: "invalid",
+        error: "操作标签外不能包含其他文字",
+      };
+    }
+    try {
+      const action = JSON.parse(actionMatches[0][1].trim());
+      if (!action || typeof action !== "object" || Array.isArray(action)) {
+        throw new Error("操作内容必须是 JSON 对象");
+      }
+      if (typeof action.name !== "string" || !action.name) {
+        throw new Error("操作 name 不能为空");
+      }
+      const args = action.arguments ?? {};
+      if (!args || typeof args !== "object" || Array.isArray(args)) {
+        throw new Error("操作 arguments 必须是 JSON 对象");
+      }
+      return {
+        type: "action",
+        name: action.name,
+        arguments: args,
+      };
+    } catch (error) {
+      return {
+        type: "invalid",
+        error: `操作 JSON 无效：${error.message}`,
+      };
+    }
+  }
+  if (finalMatches.length === 1) {
+    if (text.replace(finalMatches[0][0], "").trim()) {
+      return {
+        type: "invalid",
+        error: "最终结果标签外不能包含其他文字",
+      };
+    }
+    return {
+      type: "final",
+      content: finalMatches[0][1].trim(),
+    };
+  }
+  if (
+    text.includes("<quickcommand-action") ||
+    text.includes("<quickcommand-final")
+  ) {
+    return {
+      type: "invalid",
+      error: "操作协议标签不完整",
+    };
+  }
+  if (!text) {
+    return {
+      type: "invalid",
+      error: "模型返回了空内容",
+    };
+  }
+  return {
+    type: "final",
+    content: text,
+    fallback: true,
+  };
 }
 
 function createAgentStreamHandler(onStream) {
@@ -491,32 +562,8 @@ function createAgentStreamHandler(onStream) {
   };
 }
 
-function mergeToolCall(target, incoming, fallbackIndex) {
-  const index = incoming.index ?? fallbackIndex;
-  if (!target[index]) {
-    target[index] = {
-      id: incoming.id || `tool_call_${index}`,
-      type: "function",
-      function: {
-        name: "",
-        arguments: "",
-      },
-    };
-  }
-  const current = target[index];
-  if (incoming.id) current.id = incoming.id;
-  const functionCall = incoming.function || incoming;
-  if (functionCall.name) current.function.name += functionCall.name;
-  if (typeof functionCall.arguments === "string") {
-    current.function.arguments += functionCall.arguments;
-  } else if (functionCall.arguments) {
-    current.function.arguments = functionCall.arguments;
-  }
-}
-
 async function requestOpenAIAgentRound(
   messages,
-  tools,
   apiConfig,
   signal,
   onStream
@@ -532,7 +579,6 @@ async function requestOpenAIAgentRound(
     body: JSON.stringify({
       model: apiConfig.model,
       messages,
-      tools,
       stream: true,
     }),
     signal,
@@ -544,7 +590,6 @@ async function requestOpenAIAgentRound(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const stream = createAgentStreamHandler(onStream);
-  const toolCalls = [];
   let buffer = "";
   try {
     while (true) {
@@ -560,9 +605,6 @@ async function requestOpenAIAgentRound(
         const delta = JSON.parse(data).choices?.[0]?.delta;
         if (!delta) continue;
         stream.push(delta);
-        (delta.tool_calls || []).forEach((call, index) => {
-          mergeToolCall(toolCalls, call, index);
-        });
       }
     }
   } finally {
@@ -570,13 +612,11 @@ async function requestOpenAIAgentRound(
   }
   return {
     content: stream.getContent(),
-    toolCalls: toolCalls.filter(Boolean),
   };
 }
 
 async function requestOllamaAgentRound(
   messages,
-  tools,
   apiConfig,
   signal,
   onStream
@@ -591,7 +631,6 @@ async function requestOllamaAgentRound(
     body: JSON.stringify({
       model: apiConfig.model,
       messages,
-      tools,
       stream: true,
     }),
     signal,
@@ -603,16 +642,12 @@ async function requestOllamaAgentRound(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const stream = createAgentStreamHandler(onStream);
-  const toolCalls = [];
   let buffer = "";
   const consumeLine = (line) => {
     if (!line.trim()) return;
     const message = JSON.parse(line).message;
     if (!message) return;
     stream.push(message);
-    (message.tool_calls || []).forEach((call, index) => {
-      mergeToolCall(toolCalls, call, index);
-    });
   };
 
   try {
@@ -630,99 +665,63 @@ async function requestOllamaAgentRound(
   }
   return {
     content: stream.getContent(),
-    toolCalls: toolCalls.filter(Boolean),
   };
 }
 
-async function executeAgentTool(toolCall, executeTool, callbacks) {
-  const name = toolCall.function.name;
-  const args = parseToolArguments(toolCall.function.arguments);
-  callbacks.onToolStart({ id: toolCall.id, name, args });
+async function executeAgentAction(name, args, id, executeAction, callbacks) {
+  callbacks.onToolStart({ id, name, args });
   try {
-    const result = await executeTool(name, args);
+    const result = await executeAction(name, args);
+    const success = result?.success !== false;
     callbacks.onToolEnd({
-      id: toolCall.id,
+      id,
       name,
       args,
       result,
-      success: true,
+      success,
     });
-    return result;
+    return { result, success };
   } catch (error) {
     const result = {
       success: false,
       error: error.message || String(error),
     };
     callbacks.onToolEnd({
-      id: toolCall.id,
+      id,
       name,
       args,
       result,
       success: false,
     });
-    return result;
+    return { result, success: false };
   }
 }
 
 async function runUToolsAgent(
   messages,
-  tools,
   apiConfig,
   controller,
-  executeTool,
   callbacks
 ) {
-  const suffix = `${Date.now().toString(36)}_${Math.random()
-    .toString(36)
-    .slice(2, 8)}`;
-  const scopedTools = tools.map((tool) => {
-    const originalName = tool.function.name;
-    const scopedName = `${originalName}_${suffix}`.slice(0, 64);
-    window[scopedName] = async (args = {}) => {
-      return executeAgentTool(
-        {
-          id: `${scopedName}_${Date.now()}`,
-          function: { name: originalName, arguments: args },
-        },
-        executeTool,
-        callbacks
-      );
-    };
-    return {
-      ...tool,
-      function: {
-        ...tool.function,
-        name: scopedName,
-      },
-    };
-  });
-
   let fullResponse = "";
   const streamState = { reasoningContentStarted: false };
-  try {
-    const request = utools.ai(
-      {
-        model: apiConfig.model,
-        messages,
-        tools: scopedTools,
-      },
-      (chunk) => {
-        if (chunk.content) fullResponse += chunk.content;
-        processContentWithReason(chunk, callbacks.onStream, streamState);
-      }
-    );
-    controller.setCurrent(request);
-    await request;
-    return fullResponse;
-  } finally {
-    scopedTools.forEach((tool) => {
-      delete window[tool.function.name];
-    });
-  }
+  const request = utools.ai(
+    {
+      model: apiConfig.model,
+      messages,
+    },
+    (chunk) => {
+      if (chunk.content) fullResponse += chunk.content;
+      processContentWithReason(chunk, callbacks.onStream, streamState);
+    }
+  );
+  controller.setCurrent(request);
+  await request;
+  return fullResponse;
 }
 
 /**
- * 编辑器 Agent。保留 chat() 的公开行为，在需要工具循环时显式调用本方法。
+ * 编辑器 Agent。通过普通聊天文本协议执行本地操作，不依赖模型工具调用。
  */
 async function chatAgent(content, apiConfig, options = {}) {
   const {
@@ -730,8 +729,8 @@ async function chatAgent(content, apiConfig, options = {}) {
     onFetch = () => {},
     onToolStart = () => {},
     onToolEnd = () => {},
-    executeTool = async () => {
-      throw new Error("未配置工具执行器");
+    executeAction = async () => {
+      throw new Error("未配置操作执行器");
     },
     maxSteps = 8,
   } = options;
@@ -765,77 +764,81 @@ async function chatAgent(content, apiConfig, options = {}) {
       ...(content.context || []).map((message) => ({ ...message })),
       { role: "user", content: content.prompt },
     ];
-    const tools = content.tools || [];
-
-    if (apiConfig.apiType === API_TYPES.UTOOLS) {
-      const result = await runUToolsAgent(
-        messages,
-        tools,
-        apiConfig,
-        controller,
-        executeTool,
-        callbacks
-      );
-      onStream("", true);
-      return { success: true, result, steps: 1 };
-    }
-
     const repeatedCalls = new Map();
     for (let step = 1; step <= maxSteps; step++) {
       if (controller.cancelled) {
         return { success: false, cancelled: true, error: "请求已取消" };
       }
-      const abortController = new AbortController();
-      controller.setCurrent(abortController);
-      const requestRound =
-        apiConfig.apiType === API_TYPES.OPENAI
-          ? requestOpenAIAgentRound
-          : requestOllamaAgentRound;
-      const round = await requestRound(
-        messages,
-        tools,
-        apiConfig,
-        abortController.signal,
-        onStream
-      );
+      let round;
+      if (apiConfig.apiType === API_TYPES.UTOOLS) {
+        round = {
+          content: await runUToolsAgent(messages, apiConfig, controller, {
+            onStream: () => {},
+          }),
+        };
+      } else {
+        const abortController = new AbortController();
+        controller.setCurrent(abortController);
+        const requestRound =
+          apiConfig.apiType === API_TYPES.OPENAI
+            ? requestOpenAIAgentRound
+            : requestOllamaAgentRound;
+        round = await requestRound(
+          messages,
+          apiConfig,
+          abortController.signal,
+          () => {}
+        );
+      }
 
-      if (!round.toolCalls.length) {
+      const parsed = parseTextAgentResponse(round.content);
+      if (parsed.type === "final") {
+        onStream(parsed.content, false);
         onStream("", true);
         return {
           success: true,
-          result: round.content,
+          result: parsed.content,
           steps: step,
+          fallback: parsed.fallback,
         };
       }
 
       messages.push({
         role: "assistant",
-        content: round.content || null,
-        tool_calls: round.toolCalls,
+        content: round.content || "",
       });
-      for (const toolCall of round.toolCalls) {
-        const fingerprint = `${toolCall.function.name}:${toolCall.function.arguments}`;
-        const repeats = (repeatedCalls.get(fingerprint) || 0) + 1;
-        repeatedCalls.set(fingerprint, repeats);
-        if (repeats > 2) {
-          throw new Error(`Agent 重复调用工具：${toolCall.function.name}`);
-        }
-        const result = await executeAgentTool(
-          toolCall,
-          executeTool,
-          callbacks
-        );
-        const message = {
-          role: "tool",
-          content: JSON.stringify(result ?? null),
-        };
-        if (apiConfig.apiType === API_TYPES.OPENAI) {
-          message.tool_call_id = toolCall.id;
-        } else {
-          message.tool_name = toolCall.function.name;
-        }
-        messages.push(message);
+      if (parsed.type === "invalid") {
+        messages.push({
+          role: "user",
+          content: `<quickcommand-protocol-error>${JSON.stringify({
+            error: parsed.error,
+          })}</quickcommand-protocol-error>\n请严格按操作协议重新输出一个完整标签，不要添加其他文字。`,
+        });
+        continue;
       }
+
+      const fingerprint = `${parsed.name}:${JSON.stringify(parsed.arguments)}`;
+      const repeats = (repeatedCalls.get(fingerprint) || 0) + 1;
+      repeatedCalls.set(fingerprint, repeats);
+      if (repeats > 2) {
+        throw new Error(`Agent 重复请求操作：${parsed.name}`);
+      }
+      const id = `action_${step}_${Date.now()}`;
+      const execution = await executeAgentAction(
+        parsed.name,
+        parsed.arguments,
+        id,
+        executeAction,
+        callbacks
+      );
+      messages.push({
+        role: "user",
+        content: `<quickcommand-action-result>${JSON.stringify({
+          name: parsed.name,
+          success: execution.success,
+          result: execution.result,
+        })}</quickcommand-action-result>\n请根据结果继续操作；完成后返回 quickcommand-final 标签。`,
+      });
     }
     throw new Error(`Agent 已达到最大步骤数（${maxSteps}）`);
   } catch (error) {
@@ -891,6 +894,5 @@ module.exports = {
   chat,
   chatAgent,
   getModels,
-  parseToolArguments,
-  mergeToolCall,
+  parseTextAgentResponse,
 };

@@ -984,21 +984,13 @@ interface quickcommandApi {
   }>;
 
   /**
-   * 使用工具循环运行 AI Agent。
+   * 使用普通聊天文本协议运行 AI Agent，不要求模型支持 Tool Calling。
    * 主要供 QuickCommand 内置编辑器使用，普通问答请继续使用 askAI。
    */
   askAIAgent(
     content: {
       prompt: string;
       context?: Array<Record<string, any>>;
-      tools: Array<{
-        type: "function";
-        function: {
-          name: string;
-          description: string;
-          parameters: Record<string, any>;
-        };
-      }>;
     },
     apiConfig: {
       apiType: "openai" | "ollama" | "utools";
@@ -1008,7 +1000,7 @@ interface quickcommandApi {
     },
     options: {
       maxSteps?: number;
-      executeTool: (name: string, args: Record<string, any>) => any;
+      executeAction: (name: string, args: Record<string, any>) => any;
       onToolStart?: (event: Record<string, any>) => void;
       onToolEnd?: (event: Record<string, any>) => void;
       onFetch?: (controller: { abort: () => void }) => void;
