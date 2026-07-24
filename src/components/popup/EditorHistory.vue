@@ -3,112 +3,160 @@
     <q-dialog
       v-model="show"
       position="right"
-      @hide="$emit('hide')"
       transition-show="slide-left"
       transition-hide="slide-right"
       seamless
     >
-      <q-card class="history-card q-pa-none">
-        <div class="history-layout">
-          <!-- 左侧预览区域 -->
+      <q-card class="version-card q-pa-none">
+        <div class="version-layout">
           <div class="preview-container">
-            <div class="preview-header text-h6">
-              <q-icon name="code" size="16px" />
-              <span class="q-ml-sm">代码预览</span>
-            </div>
-            <transition
-              mode="out-in"
-              enter-active-class="fade-in"
-              leave-active-class="fade-out"
-            >
-              <div
-                v-if="selectedIndex !== null"
-                class="preview-content"
-                :key="selectedIndex"
-              >
-                <pre>{{ historyList[selectedIndex]?.content || "" }}</pre>
-              </div>
-              <div v-else class="preview-placeholder" key="placeholder">
-                <q-icon name="code" size="48px" color="grey-7" />
-                <div class="text-grey-7 q-mt-sm text-subtitle1">
-                  鼠标悬停查看代码预览
+            <div class="preview-header">
+              <div>
+                <div class="text-h6">版本预览</div>
+                <div v-if="selectedVersion" class="text-caption text-grey-7">
+                  {{ shortId(selectedVersion.id) }} ·
+                  {{ getSourceLabel(selectedVersion.source) }}
                 </div>
               </div>
-            </transition>
+              <q-space />
+              <div class="preview-mode-buttons">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="difference"
+                  :color="previewMode === 'parent' ? 'primary' : 'grey-7'"
+                  @click="setPreviewMode('parent')"
+                >
+                  <q-tooltip>查看修改记录</q-tooltip>
+                </q-btn>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="code"
+                  :color="previewMode === 'content' ? 'primary' : 'grey-7'"
+                  @click="setPreviewMode('content')"
+                >
+                  <q-tooltip>查看完整代码</q-tooltip>
+                </q-btn>
+              </div>
+            </div>
+
+            <div v-if="previewError" class="preview-placeholder text-negative">
+              <q-icon name="error_outline" size="38px" />
+              <div class="q-mt-sm">{{ previewError }}</div>
+            </div>
+            <CodeDiffViewer
+              v-else-if="selectedVersion && previewMode !== 'content'"
+              class="version-diff"
+              :old-text="previewOldText"
+              :new-text="previewNewText"
+              :max-lines="160"
+            />
+            <pre
+              v-else-if="selectedVersion"
+              class="content-preview"
+            >{{ selectedContent }}</pre>
+            <div v-else class="preview-placeholder">
+              <q-icon name="account_tree" size="48px" color="grey-7" />
+              <div class="text-grey-7 q-mt-sm">尚无代码版本</div>
+            </div>
+
           </div>
 
-          <!-- 右侧历史列表 -->
-          <div class="history-list-container">
-            <q-card-section class="header-section row items-center q-pb-none">
-              <div class="text-h6">历史记录</div>
+          <div class="version-list-container">
+            <q-card-section class="header-section row items-center">
+              <div>
+                <div class="text-h6">版本管理</div>
+                <div class="text-caption text-grey-7">
+                  {{ versions.length }}/100 个版本
+                </div>
+              </div>
               <q-icon name="help_outline" class="q-ml-sm">
-                <q-tooltip>
-                  以下操作会自动保存历史记录：<br />
-                  1.初次进入编辑器；<br />
-                  2.点击运行、保存按钮；<br />
-                  3.在此处进行恢复操作。<br />
-                  4.AI助手自动提交代码后。<br />
-                  注意：<br />
-                  1.超过5k的内容不会保存；<br />
-                  2.数据是临时保存的，且不会多端同步；<br />
-                  3.数据会在uTools重启后清除；<br />
-                  4.不要依赖此功能保存重要数据或者进行版本管理。
+                <q-tooltip max-width="320px">
+                  版本保存在 uTools 数据库中，支持持久化与多端同步。<br />
+                  系统使用周期快照和增量补丁节省空间，最多保留最近 100
+                  个版本。<br />
+                  保存、运行、AI 修改和版本恢复会自动生成版本。<br />
+                  恢复不会删除后续历史，而是在当前版本之后追加一个新版本。
                 </q-tooltip>
               </q-icon>
               <q-space />
-              <q-btn flat round dense icon="delete_sweep" @click="confirmClear">
-                <q-tooltip>清空历史</q-tooltip>
+              <q-btn
+                flat
+                round
+                dense
+                icon="delete_sweep"
+                :disable="!versions.length"
+                @click="confirmClear"
+              >
+                <q-tooltip>清空全部版本</q-tooltip>
               </q-btn>
               <q-btn icon="close" flat round dense v-close-popup />
             </q-card-section>
 
-            <q-card-section class="q-pt-sm history-list">
+            <q-separator />
+            <q-scroll-area class="version-list">
               <q-list separator>
                 <q-item
-                  v-for="(item, index) in historyList"
-                  :key="index"
+                  v-for="(item, index) in versions"
+                  :key="item.id"
                   clickable
                   v-ripple
-                  @click="restoreHistory(item)"
-                  class="history-item"
-                  :class="{ selected: selectedIndex === index }"
-                  @mouseenter="selectedIndex = index"
+                  :active="selectedVersionId === item.id"
+                  active-class="selected-version"
+                  @click="selectVersion(item)"
                 >
-                  <q-item-section>
-                    <div class="row items-center">
-                      <q-item-label class="text-weight-medium">{{
-                        formatDate(item.timestamp)
-                      }}</q-item-label>
-                      <q-badge
-                        class="q-ml-sm"
-                        :color="
-                          item.program === 'JavaScript' ? 'yellow-8' : 'blue-6'
-                        "
-                        text-color="white"
-                      >
-                        {{ item.program }}
-                      </q-badge>
-                    </div>
-                    <q-item-label caption class="q-mt-xs text-grey-7">
-                      {{ truncateContent(item.content) }}
-                    </q-item-label>
+                  <q-item-section avatar class="version-graph">
+                    <div class="graph-dot" />
+                    <div
+                      v-if="index < versions.length - 1"
+                      class="graph-line"
+                    />
                   </q-item-section>
-
+                  <q-item-section>
+                    <div class="row items-center no-wrap">
+                      <q-item-label class="text-weight-medium ellipsis">
+                        {{ item.label || getSourceLabel(item.source) }}
+                      </q-item-label>
+                      <q-badge
+                        outline
+                        color="primary"
+                        class="q-ml-xs"
+                        :label="shortId(item.id)"
+                      />
+                    </div>
+                    <div class="row items-center q-gutter-x-xs q-mt-xs">
+                      <q-badge
+                        :color="getSourceColor(item.source)"
+                        :label="getSourceLabel(item.source)"
+                      />
+                      <span class="text-caption text-grey-7">
+                        {{ formatDate(item.timestamp) }}
+                      </span>
+                    </div>
+                    <div class="version-stats q-mt-xs">
+                      <span class="added">+{{ item.stats?.added || 0 }}</span>
+                      <span class="removed">-{{ item.stats?.removed || 0 }}</span>
+                      <span class="text-grey-7">{{ item.program }}</span>
+                    </div>
+                  </q-item-section>
                   <q-item-section side>
                     <q-btn
                       flat
                       round
                       dense
-                      icon="delete_outline"
-                      class="delete-btn"
-                      @click.stop="deleteHistory(index)"
+                      icon="restore"
+                      color="primary"
+                      @click.stop="confirmRestore(item)"
                     >
-                      <q-tooltip>删除</q-tooltip>
+                      <q-tooltip>恢复此版本</q-tooltip>
                     </q-btn>
                   </q-item-section>
                 </q-item>
               </q-list>
-            </q-card-section>
+            </q-scroll-area>
           </div>
         </div>
       </q-card>
@@ -117,399 +165,328 @@
 </template>
 
 <script>
-import { reactive } from "vue";
+import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
+import { editorVersionStore } from "js/editorVersionStore.js";
+
+const sourceOptions = {
+  open: { label: "打开", color: "grey-7" },
+  save: { label: "保存", color: "primary" },
+  run: { label: "运行", color: "teal" },
+  "ai-start": { label: "AI 基线", color: "deep-purple" },
+  "ai-edit": { label: "AI 修改", color: "deep-purple" },
+  "ai-undo": { label: "AI 撤销", color: "orange" },
+  restore: { label: "恢复", color: "amber-9" },
+  legacy: { label: "旧历史", color: "blue-grey" },
+  manual: { label: "手动", color: "grey-8" },
+};
 
 export default {
   name: "EditorHistory",
-
+  components: {
+    CodeDiffViewer,
+  },
   props: {
     commandCode: {
       type: String,
       required: true,
     },
+    currentContent: {
+      type: String,
+      default: "",
+    },
+    currentProgram: {
+      type: String,
+      default: "quickcommand",
+    },
   },
-
+  emits: ["restore"],
   data() {
     return {
       show: false,
-      historyList: [],
-      maxHistoryItems: 50,
-      storagePrefix: "editor_history_",
-      selectedIndex: null,
-      showClearConfirm: false,
+      versions: [],
+      selectedVersionId: null,
+      previewMode: "parent",
+      previewOldText: "",
+      previewNewText: "",
+      selectedContent: "",
+      previewError: "",
     };
   },
-
-  setup() {
-    const previewStates = reactive({});
-    return {
-      previewStates,
-    };
-  },
-
-  methods: {
-    getStorageKey(timestamp) {
-      return `${this.storagePrefix}${this.commandCode}_${timestamp}`;
+  computed: {
+    selectedVersion() {
+      return this.versions.find(
+        (version) => version.id === this.selectedVersionId
+      );
     },
-
+  },
+  methods: {
     open() {
-      this.loadHistory();
+      editorVersionStore.migrateLegacyHistory(this.commandCode);
+      this.loadVersions();
       this.show = true;
     },
-
-    tryToSave(content, program) {
-      if (!content || !content.trim()) {
-        return false;
-      }
-
-      if (new Blob([content]).size > 5120) {
-        return false;
-      }
-
-      return this.saveHistory(content, program);
-    },
-
-    showHistory() {
-      this.open();
-    },
-
-    loadHistory() {
-      this.historyList = [];
-      const prefix = `${this.storagePrefix}${this.commandCode}_`;
-
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key.startsWith(prefix)) {
-          try {
-            const item = JSON.parse(localStorage.getItem(key));
-            this.historyList.push(item);
-          } catch (e) {
-            console.error("Failed to parse history item:", e);
-          }
-        }
-      }
-
-      this.historyList.sort((a, b) => b.timestamp - a.timestamp);
-
-      if (this.historyList.length > this.maxHistoryItems) {
-        const toDelete = this.historyList.slice(this.maxHistoryItems);
-        toDelete.forEach((item) => {
-          localStorage.removeItem(this.getStorageKey(item.timestamp));
-        });
-        this.historyList = this.historyList.slice(0, this.maxHistoryItems);
-      }
-    },
-
-    saveHistory(content, program) {
-      // 先加载最新的历史记录
-      this.loadHistory();
-
-      // 检查是否与最新的历史记录相同
-      if (this.historyList.length > 0) {
-        const latestHistory = this.historyList[0];
-        if (
-          latestHistory.content === content &&
-          latestHistory.program === program
-        ) {
-          return false; // 如果内容程序类型都相同，则不保存
-        }
-      }
-
-      const timestamp = Date.now();
-      const historyItem = {
+    tryToSave(content, program, options = {}) {
+      const result = editorVersionStore.appendVersion(this.commandCode, {
         content,
         program,
-        timestamp,
-      };
-
-      try {
-        localStorage.setItem(
-          this.getStorageKey(timestamp),
-          JSON.stringify(historyItem)
-        );
-
-        // 直接将新记录添加到列表开头
-        this.historyList.unshift(historyItem);
-        return true; // 表示成功保存
-      } catch (e) {
-        if (e.name === "QuotaExceededError") {
-          if (this.historyList.length > 0) {
-            const oldestItem = this.historyList[this.historyList.length - 1];
-            localStorage.removeItem(this.getStorageKey(oldestItem.timestamp));
-            return this.saveHistory(content, program);
-          }
-        }
-        return false;
-      }
-    },
-
-    deleteHistory(index) {
-      const item = this.historyList[index];
-      localStorage.removeItem(this.getStorageKey(item.timestamp));
-      this.historyList.splice(index, 1);
-    },
-
-    confirmClear() {
-      quickcommand.showConfirmBox("确定要清空所有历史记录吗？").then((res) => {
-        if (res) {
-          this.doClearHistory();
-        }
+        source: options.source || "manual",
+        label: options.label || "",
+        metadata: options.metadata || {},
       });
+      if (result.saved && this.show) this.loadVersions(result.version.id);
+      return result.saved;
     },
-
-    doClearHistory() {
-      const prefix = `${this.storagePrefix}${this.commandCode}_`;
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (key.startsWith(prefix)) {
-          localStorage.removeItem(key);
-        }
+    loadVersions(selectedId) {
+      this.versions = editorVersionStore.listVersions(this.commandCode);
+      this.selectedVersionId =
+        selectedId ||
+        (this.versions.some((item) => item.id === this.selectedVersionId)
+          ? this.selectedVersionId
+          : this.versions[0]?.id || null);
+      this.updatePreview();
+    },
+    selectVersion(item) {
+      this.selectedVersionId = item.id;
+      this.updatePreview();
+    },
+    setPreviewMode(mode) {
+      this.previewMode = mode;
+      this.updatePreview();
+    },
+    updatePreview() {
+      this.previewError = "";
+      if (!this.selectedVersion) {
+        this.previewOldText = "";
+        this.previewNewText = "";
+        this.selectedContent = "";
+        return;
       }
-      this.historyList = [];
-      this.selectedIndex = null;
+      try {
+        this.selectedContent = editorVersionStore.getVersionContent(
+          this.commandCode,
+          this.selectedVersion.id
+        );
+        const comparison = editorVersionStore.compareVersion(
+          this.commandCode,
+          this.selectedVersion.id
+        );
+        this.previewOldText = comparison.oldContent;
+        this.previewNewText = comparison.newContent;
+      } catch (error) {
+        this.previewError = error.message;
+      }
     },
-
-    restoreHistory(item) {
-      this.$emit("restore", item);
-      this.show = false;
+    async confirmRestore(version = this.selectedVersion) {
+      if (!version) return;
+      const confirmed = await window.quickcommand.showConfirmBox(
+        `确定恢复版本 ${this.shortId(
+          version.id
+        )} 吗？当前版本不会被删除。`
+      );
+      if (!confirmed) return;
+      try {
+        editorVersionStore.appendVersion(this.commandCode, {
+          content: this.currentContent,
+          program: this.currentProgram,
+          source: "manual",
+          label: "恢复前状态",
+        });
+        const result = editorVersionStore.restoreVersion(
+          this.commandCode,
+          version.id
+        );
+        this.$emit("restore", {
+          content: result.content,
+          program: result.program,
+          versionId: result.version.id,
+        });
+        this.loadVersions(result.version.id);
+      } catch (error) {
+        window.quickcommand.showMessageBox(error.message, "error");
+      }
     },
-
+    async confirmClear() {
+      const confirmed = await window.quickcommand.showConfirmBox(
+        "确定清空此命令的全部代码版本吗？此操作不可恢复。"
+      );
+      if (!confirmed) return;
+      editorVersionStore.clearVersions(this.commandCode);
+      this.loadVersions();
+    },
+    shortId(id) {
+      return id?.slice(0, 10) || "";
+    },
+    getSourceOption(source) {
+      return sourceOptions[source] || {
+        label: source || "版本",
+        color: "grey-7",
+      };
+    },
+    getSourceLabel(source) {
+      return this.getSourceOption(source).label;
+    },
+    getSourceColor(source) {
+      return this.getSourceOption(source).color;
+    },
     formatDate(timestamp) {
       const date = new Date(timestamp);
       const now = new Date();
       const diff = now - date;
-
-      // 24小时内显示相对时间
-      if (diff < 24 * 60 * 60 * 1000) {
-        if (diff < 60 * 1000) return "刚刚";
-        if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}分钟前`;
-        return `${Math.floor(diff / 3600000)}小时前`;
+      if (diff < 60 * 1000) return "刚刚";
+      if (diff < 60 * 60 * 1000) {
+        return `${Math.floor(diff / 60000)} 分钟前`;
       }
-
-      // 超过24小时显示具体日期时间
-      return `${
-        date.getMonth() + 1
-      }月${date.getDate()}日 ${date.getHours()}:${String(
-        date.getMinutes()
-      ).padStart(2, "0")}`;
-    },
-
-    truncateContent(content) {
-      return content.length > 50 ? content.slice(0, 50) + "..." : content;
-    },
-
-    showPreview(index) {
-      this.previewStates[index] = true;
-    },
-
-    hidePreview(index) {
-      this.previewStates[index] = false;
+      if (diff < 24 * 60 * 60 * 1000) {
+        return `${Math.floor(diff / 3600000)} 小时前`;
+      }
+      return `${date.getMonth() + 1}月${date.getDate()}日 ${String(
+        date.getHours()
+      ).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
     },
   },
 };
 </script>
 
 <style scoped>
-.history-card {
-  width: 800px;
-  max-width: 90vw;
+.version-card {
+  width: min(1080px, 100vw);
+  max-width: 100vw;
   height: 100vh;
-  box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.5);
-  border-radius: 10px;
-  background-color: var(--utools-bg-color);
+  overflow: hidden;
+  background: var(--utools-bg-color);
 }
 
-.history-layout {
+.version-layout {
   display: flex;
   height: 100%;
   overflow: hidden;
-}
-
-.history-list-container {
-  width: 400px;
-  border-left: 1px solid var(--q-separator-color);
-  border-right: 1px solid var(--q-separator-color);
-  display: flex;
-  flex-direction: column;
-  background: var(--q-card-background);
-  position: relative;
-  z-index: 1;
-}
-
-.header-section {
-  padding: 16px 16px 8px;
-  position: relative;
 }
 
 .preview-container {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: stretch;
+  padding: 10px;
+  gap: 8px;
   overflow: hidden;
-  transition: all 0.3s ease;
-  position: relative;
 }
 
 .preview-header {
-  padding: 16px 16px 8px;
   display: flex;
   align-items: center;
-  z-index: 1;
+  min-height: 42px;
 }
 
-.history-list {
-  flex: 1;
-  padding: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  height: calc(100vh - 64px); /* Subtract header height */
-}
-
-.history-item {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  padding: 12px 16px;
-  border-left: 3px solid transparent;
-  position: relative;
-  overflow: hidden;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.history-item::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.history-item:hover::before,
-.history-item.selected::before {
-  opacity: 1;
-}
-
-.history-item:hover,
-.history-item.selected {
-  border-left-color: var(--q-primary);
-  transform: translateX(2px);
-}
-
-.preview-content,
-.preview-placeholder {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 48px;
-  bottom: 0;
-  margin: 0;
-  font-size: 12px;
-  overflow: hidden;
-  line-height: 1.5;
-  font-family: monospace;
-  flex-direction: column;
+.preview-mode-buttons {
+  flex: 0 0 auto;
   display: flex;
+  gap: 2px;
 }
 
-.preview-content pre {
-  margin: 0;
-  padding: 16px;
-  width: 100%;
-  white-space: pre-wrap;
-  word-break: break-all;
-  overflow-y: auto;
+.version-diff,
+.content-preview {
   flex: 1;
-  font-size: 13px;
-  line-height: 1.6;
-  background: transparent;
-  transition: all 0.3s ease;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+
+.content-preview {
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre;
 }
 
 .preview-placeholder {
-  text-align: center;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
-  opacity: 0.7;
-  transition: opacity 0.3s ease;
-  padding: 20px;
 }
 
-.preview-placeholder .q-icon {
-  margin-bottom: 12px;
+.version-list-container {
+  width: clamp(240px, 30vw, 320px);
+  flex: 0 0 clamp(240px, 30vw, 320px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-color);
 }
 
-.preview-placeholder .text-subtitle1 {
-  font-size: 14px;
-  opacity: 0.8;
+.header-section {
+  min-height: 60px;
+  padding: 10px;
 }
 
-/* 自定义滚动条 */
-.preview-content pre::-webkit-scrollbar,
-.history-list::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.version-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.preview-content pre::-webkit-scrollbar-track,
-.history-list::-webkit-scrollbar-track {
-  background: transparent;
+.selected-version {
+  color: inherit;
+  background: rgba(33, 150, 243, 0.1);
 }
 
-.preview-content pre::-webkit-scrollbar-thumb,
-.history-list::-webkit-scrollbar-thumb {
-  border-radius: 3px;
+.version-graph {
+  position: relative;
+  min-width: 28px;
+  padding-right: 8px;
+  align-items: center;
 }
 
-.preview-content pre::-webkit-scrollbar-thumb:hover,
-.history-list::-webkit-scrollbar-thumb:hover {
+.graph-dot {
+  width: 10px;
+  height: 10px;
+  z-index: 1;
+  border: 2px solid var(--q-primary);
+  border-radius: 50%;
+  background: var(--utools-bg-color);
+}
+
+.graph-line {
+  position: absolute;
+  top: 33px;
+  bottom: -17px;
+  left: 17px;
+  width: 2px;
   background: var(--q-primary);
-  opacity: 0.3;
+  opacity: 0.35;
 }
 
-/* 确认对话框样式 */
-.confirm-dialog {
-  min-width: 300px;
-  padding: 8px;
+.version-stats {
+  display: flex;
+  gap: 8px;
+  font-family: monospace;
+  font-size: 11px;
 }
 
-/* 自定义淡入淡出动画 */
-.fade-in {
-  animation: fadeIn 0.3s ease-out;
+.version-stats .added {
+  color: #2e7d32;
 }
 
-.fade-out {
-  animation: fadeOut 0.3s ease-in;
+.version-stats .removed {
+  color: #d32f2f;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
+@media (max-width: 680px) {
+  .version-list-container {
+    width: 230px;
+    flex-basis: 230px;
   }
-  to {
-    opacity: 1;
-  }
-}
 
-@keyframes fadeOut {
-  from {
-    opacity: 1;
+  .preview-container {
+    padding: 8px;
   }
-  to {
-    opacity: 0;
-  }
-}
 
-.history-item q-item-label {
-  width: 100%;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
+  .header-section {
+    padding: 10px 8px;
+  }
 }
 </style>

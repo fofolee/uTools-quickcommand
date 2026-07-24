@@ -6,6 +6,8 @@ import { getUniqueId } from "js/common/uuid.js";
 import { findCommandByValue } from "js/composer/composerConfig";
 import programs from "js/options/programs.js";
 import outputTypes from "js/options/outputTypes.js";
+import { editorVersionStore } from "js/editorVersionStore.js";
+import { aiConversationStore } from "js/aiConversationStore.js";
 
 // 默认命令
 const defaultCommands = importAll(
@@ -156,12 +158,8 @@ export function useCommandManager() {
 
   // 从历史记录中删除命令
   const removeCommandFromHistory = (code) => {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key.startsWith("editor_history_" + code)) {
-        localStorage.removeItem(key);
-      }
-    }
+    editorVersionStore.clearVersions(code);
+    aiConversationStore.clearConversation(code);
   };
 
   // 启用命令

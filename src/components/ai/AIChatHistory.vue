@@ -37,29 +37,13 @@
             </q-btn>
           </div>
 
-          <div v-if="hasDiff(message)" class="diff-container">
-            <div class="diff-code">
-              <div
-                v-for="(line, lineIndex) in getVisibleDiffLines(message, index)"
-                :key="`${line.type}-${lineIndex}`"
-                :class="['diff-line', `diff-${line.type}`]"
-              >
-                <span class="diff-prefix">{{ line.prefix }}</span>
-                <span class="diff-text">{{ line.text || " " }}</span>
-              </div>
-            </div>
-            <q-btn
-              v-if="isLongDiff(message)"
-              flat
-              dense
-              no-caps
-              size="xs"
-              :icon-right="isExpanded(message, index) ? 'expand_less' : 'expand_more'"
-              :label="isExpanded(message, index) ? '收起 Diff' : '展开完整 Diff'"
-              class="expand-btn"
-              @click="toggleExpanded(message, index)"
-            />
-          </div>
+          <CodeDiffViewer
+            v-if="hasDiff(message)"
+            class="tool-diff"
+            :old-text="getDiff(message).oldText"
+            :new-text="getDiff(message).newText"
+            :max-lines="14"
+          />
         </div>
 
         <div v-else :class="['chat-message', message.role]">
@@ -104,6 +88,7 @@
 
 <script>
 import { defineComponent } from "vue";
+import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 
 const toolLabels = {
   read_code: "读取最新代码",
@@ -117,6 +102,9 @@ const toolLabels = {
 
 export default defineComponent({
   name: "AIChatHistory",
+  components: {
+    CodeDiffViewer,
+  },
   props: {
     messages: {
       type: Array,
@@ -205,7 +193,9 @@ export default defineComponent({
       return `${preview}\n…`;
     },
     getDiff(message) {
-      if (!this.isUndoableEdit(message)) return null;
+      if (!this.isEditMessage(message) || message.status !== "success") {
+        return null;
+      }
       if (message.toolName === "replace_code") {
         return {
           oldText: message.args?.old_text || "",
@@ -229,42 +219,16 @@ export default defineComponent({
     hasDiff(message) {
       return Boolean(this.getDiff(message));
     },
-    getDiffLines(message) {
-      const diff = this.getDiff(message);
-      if (!diff) return [];
-      const removed = diff.oldText
-        ? diff.oldText
-            .split("\n")
-            .map((text) => ({ type: "removed", prefix: "-", text }))
-        : [];
-      const added = diff.newText
-        ? diff.newText
-            .split("\n")
-            .map((text) => ({ type: "added", prefix: "+", text }))
-        : [];
-      return [...removed, ...added];
-    },
-    isLongDiff(message) {
-      const diff = this.getDiff(message);
-      if (!diff) return false;
-      return (
-        this.getDiffLines(message).length > 14 ||
-        diff.oldText.length + diff.newText.length > 1200
+    isEditMessage(message) {
+      return ["replace_code", "replace_selection", "write_code"].includes(
+        message.toolName
       );
-    },
-    getVisibleDiffLines(message, index) {
-      const lines = this.getDiffLines(message);
-      if (!this.isLongDiff(message) || this.isExpanded(message, index)) {
-        return lines;
-      }
-      return lines.slice(0, 14);
     },
     isUndoableEdit(message) {
       return (
         message.status === "success" &&
-        ["replace_code", "replace_selection", "write_code"].includes(
-          message.toolName
-        )
+        !message.persisted &&
+        this.isEditMessage(message)
       );
     },
     handleContentClick(event) {
@@ -385,57 +349,7 @@ export default defineComponent({
   font-size: 10px;
 }
 
-.diff-container {
-  width: 100%;
-  min-width: 0;
+.tool-diff {
   margin-top: 5px;
-  overflow: hidden;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-}
-
-.diff-code {
-  max-width: 100%;
-  overflow-x: auto;
-  font-family: monospace;
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.diff-line {
-  display: flex;
-  min-width: max-content;
-  white-space: pre;
-}
-
-.diff-prefix {
-  position: sticky;
-  left: 0;
-  width: 20px;
-  flex: 0 0 20px;
-  text-align: center;
-  user-select: none;
-}
-
-.diff-text {
-  padding-right: 8px;
-}
-
-.diff-removed {
-  background: rgba(244, 67, 54, 0.12);
-}
-
-.diff-removed .diff-prefix {
-  color: #d32f2f;
-  background: rgba(244, 67, 54, 0.16);
-}
-
-.diff-added {
-  background: rgba(76, 175, 80, 0.12);
-}
-
-.diff-added .diff-prefix {
-  color: #2e7d32;
-  background: rgba(76, 175, 80, 0.16);
 }
 </style>

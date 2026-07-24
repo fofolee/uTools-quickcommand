@@ -3,7 +3,7 @@
     <div class="header">
       <div class="row items-center q-gutter-x-xs no-wrap">
         <q-icon name="smart_toy" size="20px" />
-        <div class="text-subtitle1">脚本 Agent</div>
+        <div class="text-subtitle1">AI 助手</div>
         <q-icon
           name="help"
           size="12px"
@@ -91,6 +91,7 @@ import { defineComponent } from "vue";
 import AISelector from "components/ai/AISelector.vue";
 import AIChatHistory from "components/ai/AIChatHistory.vue";
 import { runEditorAgent } from "js/ai/editorAgent.js";
+import { aiConversationStore } from "js/aiConversationStore.js";
 
 const EDIT_TOOL_NAMES = ["replace_code", "replace_selection", "write_code"];
 
@@ -133,11 +134,6 @@ export default defineComponent({
       renderMd: true,
       hasTaskChanges: false,
     };
-  },
-  computed: {
-    historyStorageKey() {
-      return `ai_agent_history_${this.sessionKey || "temporary-editor"}`;
-    },
   },
   methods: {
     async handleSubmit() {
@@ -249,24 +245,20 @@ export default defineComponent({
     },
     clearHistory() {
       this.chatHistory = [];
-      localStorage.removeItem(this.historyStorageKey);
+      aiConversationStore.clearConversation(
+        this.sessionKey || "temporary-editor"
+      );
     },
     saveChatHistory() {
-      const messages = this.chatHistory
-        .filter((message) => ["user", "assistant"].includes(message.role))
-        .slice(-30)
-        .map(({ role, content }) => ({ role, content }));
-      localStorage.setItem(this.historyStorageKey, JSON.stringify(messages));
+      aiConversationStore.saveConversation(
+        this.sessionKey || "temporary-editor",
+        this.chatHistory
+      );
     },
     loadChatHistory() {
-      const history = localStorage.getItem(this.historyStorageKey);
-      if (!history) return;
-      try {
-        this.chatHistory = JSON.parse(history);
-      } catch (error) {
-        console.error("Failed to parse AI agent history:", error);
-        this.chatHistory = [];
-      }
+      this.chatHistory = aiConversationStore.loadConversation(
+        this.sessionKey || "temporary-editor"
+      );
     },
     openAIAssistantHelp() {
       window.showUb.help("#KUCwm");

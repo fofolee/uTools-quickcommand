@@ -444,7 +444,11 @@ export default defineComponent({
         selection: context.selection,
       };
       this.agentEditSnapshots = [];
-      this.$emit("saveHistory", context.code || "");
+      this.$emit("saveHistory", {
+        content: context.code || "",
+        source: "ai-start",
+        label: "AI 修改前",
+      });
       return context;
     },
     applyAgentEdit(range, text, description) {
@@ -454,7 +458,6 @@ export default defineComponent({
         code: before.code,
         selection: before.selection,
       });
-      this.$emit("saveHistory", before.code);
       this.codeEditor.pushUndoStop();
       this.codeEditor.executeEdits("quickcommand-ai-agent", [
         {
@@ -464,7 +467,11 @@ export default defineComponent({
         },
       ]);
       this.codeEditor.pushUndoStop();
-      this.$emit("saveHistory", model.getValue());
+      this.$emit("saveHistory", {
+        content: model.getValue(),
+        source: "ai-edit",
+        label: description,
+      });
       const start = range.getStartPosition();
       const end = model.getPositionAt(
         model.getOffsetAt(start) + String(text).length
@@ -546,7 +553,11 @@ export default defineComponent({
         return { success: false, error: "没有可恢复的 AI 修改" };
       }
       const model = this.codeEditor.getModel();
-      this.$emit("saveHistory", model.getValue());
+      this.$emit("saveHistory", {
+        content: model.getValue(),
+        source: "ai-undo-base",
+        label: "AI 撤销前",
+      });
       this.codeEditor.pushUndoStop();
       this.codeEditor.executeEdits("quickcommand-ai-rollback", [
         {
@@ -559,7 +570,11 @@ export default defineComponent({
       if (snapshot.selection) {
         this.codeEditor.setSelection(snapshot.selection);
       }
-      this.$emit("saveHistory", snapshot.code);
+      this.$emit("saveHistory", {
+        content: snapshot.code,
+        source: "ai-undo",
+        label: description,
+      });
       return { success: true, description };
     },
     undoLastAgentEdit() {
@@ -606,7 +621,11 @@ export default defineComponent({
         );
       } else if (type === "insert") {
         this.replaceEditorSelection(value);
-        this.$emit("saveHistory", this.codeEditor.getValue());
+        this.$emit("saveHistory", {
+          content: this.codeEditor.getValue(),
+          source: "manual",
+          label: "插入代码",
+        });
       }
     },
     toggleAIAssistant(value) {

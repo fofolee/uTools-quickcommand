@@ -11,6 +11,8 @@
       <CommandActions
         ref="editorActions"
         :command-code="agentSessionKey"
+        :current-content="currentCommand.cmd || ''"
+        :current-program="currentCommand.program"
         :can-command-save="canCommandSave"
         @action="handleAction"
       />
@@ -66,6 +68,8 @@ import CommandActions from "components/editor/CommandActions";
 import programs from "js/options/programs.js";
 import { useCommandManager } from "js/commandManager.js";
 import { getUniqueId } from "js/common/uuid.js";
+import { editorVersionStore } from "js/editorVersionStore.js";
+import { aiConversationStore } from "js/aiConversationStore.js";
 
 // 预加载 MonacoEditor
 const CodeEditorPromise = import("components/editor/CodeEditor.vue");
@@ -128,7 +132,12 @@ export default {
     };
   },
   mounted() {
-    this.saveToHistory();
+    editorVersionStore.migrateLegacyHistory(this.agentSessionKey);
+    this.saveToHistory({
+      content: this.currentCommand.cmd || "",
+      source: "open",
+      label: "打开编辑器",
+    });
     document.addEventListener("keydown", this.handleKeydown);
   },
   beforeUnmount() {
@@ -166,32 +175,9 @@ export default {
   },
   methods: {
     migrateEditorStorage(oldKey, newKey) {
-      const oldAIKey = `ai_agent_history_${oldKey}`;
-      const newAIKey = `ai_agent_history_${newKey}`;
-      const aiHistory = localStorage.getItem(oldAIKey);
-      if (aiHistory && !localStorage.getItem(newAIKey)) {
-        localStorage.setItem(newAIKey, aiHistory);
-      }
-      localStorage.removeItem(oldAIKey);
-
-      const oldHistoryPrefix = `editor_history_${oldKey}_`;
-      const newHistoryPrefix = `editor_history_${newKey}_`;
-      const keys = [];
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index);
-        if (key?.startsWith(oldHistoryPrefix)) keys.push(key);
-      }
-      keys.forEach((key) => {
-        const value = localStorage.getItem(key);
-        const newStorageKey = key.replace(
-          oldHistoryPrefix,
-          newHistoryPrefix
-        );
-        if (value && !localStorage.getItem(newStorageKey)) {
-          localStorage.setItem(newStorageKey, value);
-        }
-        localStorage.removeItem(key);
-      });
+      editorVersionStore.migrateLegacyHistory(oldKey);
+      editorVersionStore.migrateCommandKey(oldKey, newKey);
+      aiConversationStore.migrateConversation(oldKey, newKey);
     },
     handleComposerAction(actionType, actionData) {
       switch (actionType) {
@@ -213,18 +199,28 @@ export default {
     // 保存
     saveCurrentCommand() {
       const previousSessionKey = this.agentSessionKey;
+      // 新命令保存前，先用当前（临时）标识记录代码；
+      // saveCommand 生成正式 code 后会统一迁移，避免子组件 prop 更新时序导致记录丢失。
+      this.saveToHistory({
+        content: this.currentCommand.cmd || "",
+        source: "save",
+        label: "保存命令",
+      });
       this.$emit("editorEvent", "save", this.currentCommand);
       const savedSessionKey =
         this.currentCommand.features?.code || this.draftAgentSessionKey;
       if (previousSessionKey !== savedSessionKey) {
         this.migrateEditorStorage(previousSessionKey, savedSessionKey);
       }
-      this.saveToHistory(); // 保存时记录历史
     },
     // 运行
     runCurrentCommand(command) {
       if (!command) {
-        this.saveToHistory(); // 运行时不保存但记录历史
+        this.saveToHistory({
+          content: this.currentCommand.cmd || "",
+          source: "run",
+          label: "运行命令",
+        });
         command = { ...this.currentCommand };
       }
       this.$refs.result.runCurrentCommand(command);
@@ -253,17 +249,20 @@ export default {
           break;
       }
     },
-    saveToHistory(content = this.currentCommand.cmd) {
+    saveToHistory(payload = {}) {
+      const normalized =
+        typeof payload === "string" ? { content: payload } : payload;
       this.$refs.editorActions.tryToSave(
-        content,
-        this.currentCommand.program
+        normalized.content ?? this.currentCommand.cmd ?? "",
+        this.currentCommand.program,
+        {
+          source: normalized.source || "manual",
+          label: normalized.label || "",
+          metadata: normalized.metadata || {},
+        }
       );
     },
     restoreHistory(item) {
-      // 保存当前内容
-      this.saveToHistory();
-
-      // 恢复历史内容
       this.currentCommand.cmd = item.content;
       this.currentCommand.program = item.program;
     },

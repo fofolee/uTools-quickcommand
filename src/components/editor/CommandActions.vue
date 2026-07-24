@@ -1,7 +1,7 @@
 <template>
   <div class="command-actions">
     <q-btn
-      label="历史"
+      label="版本"
       class="action-btn"
       dense
       flat
@@ -93,10 +93,12 @@
       />
     </q-dialog>
 
-    <!-- 历史记录组件 -->
+    <!-- 版本管理组件 -->
     <EditorHistory
       ref="history"
       :command-code="commandCode"
+      :current-content="currentContent"
+      :current-program="currentProgram"
       @restore="$emit('action', 'restore', $event)"
     />
   </div>
@@ -123,6 +125,14 @@ export default {
       type: String,
       default: "temp",
     },
+    currentContent: {
+      type: String,
+      default: "",
+    },
+    currentProgram: {
+      type: String,
+      default: "quickcommand",
+    },
   },
   emits: ["action"],
   data() {
@@ -148,8 +158,12 @@ export default {
       if (!text) return;
       this.$emit("action", "insert-text", `"${text}"`);
     },
-    tryToSave(content, program) {
-      const saved = this.$refs.history.tryToSave(content, program);
+    tryToSave(content, program, options = {}) {
+      const saved = this.$refs.history.tryToSave(
+        content,
+        program,
+        options
+      );
       if (saved) this.showSaveAnimation();
     },
     showSaveAnimation() {
