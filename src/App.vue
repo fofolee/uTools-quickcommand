@@ -17,6 +17,7 @@ import defaultProfile from "./js/options/defaultProfile.js";
 import Cron from "croner";
 import QuickCommand from "components/quickcommandUI/QuickCommand";
 import { generateFlowsCode } from "js/composer/generateCode";
+const { migrateStoredAIConfigs } = require("js/aiConfigUtils.js");
 
 // import autoDetach from "./js/autoDetach.js";
 
@@ -43,6 +44,7 @@ export default defineComponent({
   methods: {
     init() {
       window.utools = window.getuToolsLite();
+      migrateStoredAIConfigs(dbManager);
       if (!this.checkVer()) return;
       this.firstRun();
       this.startUp();

@@ -11,6 +11,10 @@ const {
   createCommandContext,
   applyCommandConfigPatch,
 } = require("../src/js/ai/editorCommandUtils.js");
+const {
+  migrateOpenAIBaseUrl,
+  migrateStoredAIConfigs,
+} = require("../src/js/aiConfigUtils.js");
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -167,6 +171,46 @@ test("启用搜索面板推送自动切换为纯文本输出", () => {
   assert.strictEqual(result.after.output, "text");
   assert.ok(result.changedFields.includes("输出"));
   assert.ok(result.changedFields.includes("搜索面板推送"));
+});
+
+test("旧 OpenAI 接口地址迁移为显式 v1 基础地址", () => {
+  assert.strictEqual(
+    migrateOpenAIBaseUrl("https://api.openai.com"),
+    "https://api.openai.com/v1"
+  );
+  assert.strictEqual(
+    migrateOpenAIBaseUrl("https://api.openai.com/v1/"),
+    "https://api.openai.com/v1"
+  );
+  assert.strictEqual(
+    migrateOpenAIBaseUrl("https://api.openai.com/v1/chat/completions"),
+    "https://api.openai.com/v1"
+  );
+});
+
+test("已存 AI 配置只执行一次 v1 迁移", () => {
+  const values = {
+    cfg_aiConfigs: [
+      { apiType: "openai", apiUrl: "https://api.openai.com" },
+      { apiType: "ollama", apiUrl: "http://localhost:11434" },
+    ],
+  };
+  const storage = {
+    getStorage: (key) => values[key],
+    setStorage: (key, value) => {
+      values[key] = value;
+    },
+  };
+  assert.strictEqual(migrateStoredAIConfigs(storage), true);
+  assert.strictEqual(
+    values.cfg_aiConfigs[0].apiUrl,
+    "https://api.openai.com/v1"
+  );
+  assert.strictEqual(
+    values.cfg_aiConfigs[1].apiUrl,
+    "http://localhost:11434"
+  );
+  assert.strictEqual(migrateStoredAIConfigs(storage), false);
 });
 
 let failed = 0;

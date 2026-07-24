@@ -72,7 +72,7 @@
                     class="col-7"
                     :placeholder="
                       aiConfig.apiType === 'openai'
-                        ? '例：https://api.openai.com'
+                        ? '例：https://api.openai.com/v1'
                         : '例：http://localhost:11434'
                     "
                     v-show="aiConfig.apiType !== 'utools'"

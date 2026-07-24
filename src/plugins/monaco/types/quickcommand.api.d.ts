@@ -906,7 +906,7 @@ interface quickcommandApi {
    *   },
    *   {
    *     apiType: "openai",
-   *     apiUrl: "https://api.openai.com",
+   *     apiUrl: "https://api.openai.com/v1",
    *     apiToken: "your-api-token",
    *     model: "gpt-3.5-turbo"
    *   }
