@@ -35,6 +35,7 @@
       "
       :language="getLanguage()"
       :command-context="agentCommandContext"
+      :command-adapter="agentCommandAdapter"
       :session-key="agentSessionKey"
       @saveHistory="saveToHistory"
       @request-full-screen="requestFullScreen"
@@ -70,6 +71,10 @@ import { useCommandManager } from "js/commandManager.js";
 import { getUniqueId } from "js/common/uuid.js";
 import { editorVersionStore } from "js/editorVersionStore.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
+import {
+  applyCommandConfigPatch,
+  createCommandContext,
+} from "js/ai/editorCommandUtils.js";
 
 // 预加载 MonacoEditor
 const CodeEditorPromise = import("components/editor/CodeEditor.vue");
@@ -106,6 +111,7 @@ export default {
       showComposer: false,
       showCommandConfig: true,
       listener: null,
+      agentCommandTaskSnapshot: null,
       draftAgentSessionKey: `draft-command-${getUniqueId({ short: true })}`,
       composerInfo: {
         program: "quickcomposer",
@@ -159,11 +165,14 @@ export default {
       );
     },
     agentCommandContext() {
+      return createCommandContext(this.currentCommand);
+    },
+    agentCommandAdapter() {
       return {
-        name: this.currentCommand.features?.explain || "",
-        matchRules: this.currentCommand.features?.cmds || [],
-        output: this.currentCommand.output,
-        program: this.currentCommand.program,
+        read: () => createCommandContext(this.currentCommand),
+        beginTask: () => this.beginAgentCommandTask(),
+        applyPatch: (patch) => this.applyAgentCommandPatch(patch),
+        rollbackTask: () => this.rollbackAgentCommandTask(),
       };
     },
   },
@@ -174,6 +183,36 @@ export default {
     },
   },
   methods: {
+    beginAgentCommandTask() {
+      this.agentCommandTaskSnapshot = createCommandContext(this.currentCommand);
+      return this.agentCommandTaskSnapshot;
+    },
+    applyAgentCommandPatch(patch) {
+      const result = applyCommandConfigPatch(this.currentCommand, patch);
+      this.commandManager.state.currentCommand = result.command;
+      return {
+        success: true,
+        before: result.before,
+        after: result.after,
+        changedFields: result.changedFields,
+        description: result.description,
+      };
+    },
+    rollbackAgentCommandTask() {
+      const snapshot = this.agentCommandTaskSnapshot;
+      if (!snapshot) {
+        return { success: false, error: "没有可恢复的命令配置" };
+      }
+      const command = window.lodashM.cloneDeep(this.currentCommand);
+      command.features ||= {};
+      command.features.cmds = snapshot.matchRules;
+      command.features.platform = snapshot.platforms;
+      command.features.mainPush = snapshot.mainPush;
+      command.output = snapshot.output;
+      this.commandManager.state.currentCommand = command;
+      this.agentCommandTaskSnapshot = null;
+      return { success: true, description: "已回滚本次 AI 命令配置修改" };
+    },
     migrateEditorStorage(oldKey, newKey) {
       editorVersionStore.migrateLegacyHistory(oldKey);
       editorVersionStore.migrateCommandKey(oldKey, newKey);

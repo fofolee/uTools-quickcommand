@@ -24,6 +24,7 @@
         :language="language"
         :editor-adapter="editorAdapter"
         :command-context="commandContext"
+        :command-adapter="commandAdapter"
         :session-key="sessionKey"
         @close="toggleAIAssistant(false)"
         @update-code="updateEditorValue"
@@ -127,6 +128,10 @@ export default defineComponent({
     commandContext: {
       type: Object,
       default: () => ({}),
+    },
+    commandAdapter: {
+      type: Object,
+      default: null,
     },
     sessionKey: {
       type: String,

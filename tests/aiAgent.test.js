@@ -10,6 +10,10 @@ const {
   createInitialContext,
   findUniqueText,
 } = require("../src/js/ai/editorAgentUtils.js");
+const {
+  createCommandContext,
+  applyCommandConfigPatch,
+} = require("../src/js/ai/editorCommandUtils.js");
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -71,6 +75,81 @@ test("精确替换只接受唯一旧文本", () => {
   assert.strictEqual(findUniqueText("before target after", "target"), 7);
   assert.throws(() => findUniqueText("same same", "same"), /出现多次/);
   assert.throws(() => findUniqueText("abc", "missing"), /未找到/);
+});
+
+const createCommand = (overrides = {}) => ({
+  program: "quickcommand",
+  output: "clip",
+  features: {
+    explain: "示例命令",
+    cmds: ["demo"],
+    platform: ["win32", "darwin"],
+    mainPush: false,
+  },
+  ...overrides,
+});
+
+test("命令上下文包含匹配、输出、平台和搜索推送", () => {
+  assert.deepStrictEqual(createCommandContext(createCommand()), {
+    name: "示例命令",
+    program: "quickcommand",
+    matchRules: ["demo"],
+    output: "clip",
+    platforms: ["win32", "darwin"],
+    mainPush: false,
+  });
+});
+
+test("命令配置补丁只更新允许的草稿属性", () => {
+  const original = createCommand();
+  const result = applyCommandConfigPatch(original, {
+    match_rules: [{ type: "regex", match: "hello" }],
+    output: "notice",
+    platforms: ["linux"],
+  });
+  assert.deepStrictEqual(result.after.matchRules, [
+    { type: "regex", match: "/hello/" },
+  ]);
+  assert.strictEqual(result.after.output, "notice");
+  assert.deepStrictEqual(result.after.platforms, ["linux"]);
+  assert.strictEqual(original.output, "clip");
+  assert.match(result.description, /尚未保存/);
+});
+
+test("命令配置拒绝非法输出和空平台", () => {
+  assert.throws(
+    () => applyCommandConfigPatch(createCommand(), { output: "unknown" }),
+    /不支持的输出类型/
+  );
+  assert.throws(
+    () => applyCommandConfigPatch(createCommand(), { platforms: [] }),
+    /至少需要保留一个/
+  );
+});
+
+test("搜索面板推送拒绝窗口等不兼容匹配规则", () => {
+  const command = createCommand({
+    features: {
+      explain: "窗口命令",
+      cmds: [{ type: "window", match: { app: ["Finder"] } }],
+      platform: ["darwin"],
+      mainPush: false,
+    },
+  });
+  assert.throws(
+    () => applyCommandConfigPatch(command, { main_push: true }),
+    /只支持关键词、正则和所有文本/
+  );
+});
+
+test("启用搜索面板推送自动切换为纯文本输出", () => {
+  const result = applyCommandConfigPatch(createCommand(), {
+    main_push: true,
+  });
+  assert.strictEqual(result.after.mainPush, true);
+  assert.strictEqual(result.after.output, "text");
+  assert.ok(result.changedFields.includes("输出"));
+  assert.ok(result.changedFields.includes("搜索面板推送"));
 });
 
 let failed = 0;

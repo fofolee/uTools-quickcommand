@@ -16,14 +16,20 @@ function saveConversation(sessionKey, messages) {
     clearConversation(sessionKey);
     return;
   }
-  dbManager.putDB(
-    {
+  const document = JSON.parse(
+    JSON.stringify({
       schemaVersion: 1,
       updatedAt: Date.now(),
       messages: sanitized,
-    },
-    getDocumentId(sessionKey)
+    })
   );
+  try {
+    dbManager.putDB(document, getDocumentId(sessionKey));
+    return true;
+  } catch (error) {
+    console.error("Failed to save AI conversation:", error);
+    return false;
+  }
 }
 
 function loadConversation(sessionKey) {

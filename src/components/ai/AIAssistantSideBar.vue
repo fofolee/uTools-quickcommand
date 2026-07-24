@@ -93,7 +93,12 @@ import AIChatHistory from "components/ai/AIChatHistory.vue";
 import { runEditorAgent } from "js/ai/editorAgent.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
 
-const EDIT_TOOL_NAMES = ["replace_code", "replace_selection", "write_code"];
+const CHANGE_TOOL_NAMES = [
+  "replace_code",
+  "replace_selection",
+  "write_code",
+  "update_command_config",
+];
 
 export default defineComponent({
   name: "AIAssistantSideBar",
@@ -117,6 +122,10 @@ export default defineComponent({
     commandContext: {
       type: Object,
       default: () => ({}),
+    },
+    commandAdapter: {
+      type: Object,
+      default: null,
     },
     sessionKey: {
       type: String,
@@ -149,6 +158,7 @@ export default defineComponent({
       }
 
       this.editorAdapter.beginTask();
+      this.commandAdapter?.beginTask?.();
       this.hasTaskChanges = false;
       const assistantMessage = {
         role: "assistant",
@@ -172,6 +182,7 @@ export default defineComponent({
         apiConfig: this.selectedApi,
         editorAdapter: this.editorAdapter,
         commandContext: this.commandContext,
+        commandAdapter: this.commandAdapter,
         callbacks: {
           onFetch: (controller) => {
             this.currentRequest = controller;
@@ -197,7 +208,7 @@ export default defineComponent({
               message.status = event.success ? "success" : "error";
               message.result = event.result;
             }
-            if (event.success && EDIT_TOOL_NAMES.includes(event.name)) {
+            if (event.success && CHANGE_TOOL_NAMES.includes(event.name)) {
               this.hasTaskChanges = true;
             }
           },
@@ -233,14 +244,18 @@ export default defineComponent({
       }
     },
     rollbackTask() {
-      const result = this.editorAdapter.rollbackTask();
-      if (!result.success) return;
+      const codeResult = this.editorAdapter.rollbackTask();
+      const commandResult = this.commandAdapter?.rollbackTask?.();
+      if (!codeResult.success && !commandResult?.success) return;
       this.hasTaskChanges = false;
       this.chatHistory.push({
         role: "tool",
         toolName: "rollback",
         status: "success",
-        result,
+        result: {
+          success: true,
+          description: "已回滚本次 AI 任务中的代码和命令配置修改",
+        },
       });
     },
     clearHistory() {

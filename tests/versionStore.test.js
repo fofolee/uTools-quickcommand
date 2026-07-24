@@ -74,6 +74,51 @@ test("读取工具不会持久化完整代码结果", () => {
   assert.strictEqual(message.result.code, undefined);
 });
 
+test("命令配置工具保留补丁和精简变更摘要", () => {
+  const message = sanitizeConversationMessage({
+    role: "tool",
+    toolName: "update_command_config",
+    status: "success",
+    args: { platforms: ["darwin"], main_push: true },
+    result: {
+      success: true,
+      description: "已更新平台、搜索面板推送（尚未保存）",
+      changedFields: ["平台", "搜索面板推送"],
+      before: { platforms: ["win32", "darwin"] },
+      after: { platforms: ["darwin"] },
+    },
+  });
+  assert.deepStrictEqual(message.args, {
+    platforms: ["darwin"],
+    main_push: true,
+  });
+  assert.deepStrictEqual(message.result.changedFields, [
+    "平台",
+    "搜索面板推送",
+  ]);
+  assert.strictEqual(message.result.before, undefined);
+  assert.strictEqual(message.result.after, undefined);
+});
+
+test("会话清洗会移除 Vue 响应式代理等不可克隆对象", () => {
+  const reactiveArgs = new Proxy(
+    { match_rules: [{ type: "img" }], platforms: ["darwin"] },
+    {}
+  );
+  const message = sanitizeConversationMessage({
+    role: "tool",
+    toolName: "update_command_config",
+    status: "success",
+    args: reactiveArgs,
+    result: { success: true },
+  });
+  assert.deepStrictEqual(message.args, {
+    match_rules: [{ type: "img" }],
+    platforms: ["darwin"],
+  });
+  assert.doesNotThrow(() => structuredClone(message));
+});
+
 let failed = 0;
 tests.forEach(({ name, run }) => {
   try {

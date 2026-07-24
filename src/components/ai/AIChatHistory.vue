@@ -95,6 +95,7 @@ const toolLabels = {
   replace_code: "局部修改代码",
   replace_selection: "修改选中代码",
   write_code: "生成完整脚本",
+  update_command_config: "更新命令配置",
   get_diagnostics: "检查语法诊断",
   undo: "撤销 AI 修改",
   rollback: "回滚本次任务",
@@ -140,6 +141,7 @@ export default defineComponent({
       if (message.status === "error") return "error_outline";
       if (message.status === "running") return "pending";
       if (message.toolName === "get_diagnostics") return "fact_check";
+      if (message.toolName === "update_command_config") return "tune";
       if (["undo", "rollback"].includes(message.toolName)) return "undo";
       if (
         ["replace_code", "replace_selection", "write_code"].includes(
