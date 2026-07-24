@@ -22,6 +22,9 @@
         :style="{ width: aiAssistantWidth + 'px' }"
         :code="modelValue"
         :language="language"
+        :editor-adapter="editorAdapter"
+        :command-context="commandContext"
+        :session-key="sessionKey"
         @close="toggleAIAssistant(false)"
         @update-code="updateEditorValue"
       />
@@ -48,6 +51,7 @@ import importAll from "js/common/importAll.js";
 import { defineComponent } from "vue";
 import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
 import editorOptions from "js/options/editorOptions.js";
+const { findUniqueText } = require("js/ai/editorAgentUtils.js");
 
 // 批量导入关键字补全
 let languageCompletions = importAll(
@@ -120,6 +124,14 @@ export default defineComponent({
       type: Number,
       default: 320,
     },
+    commandContext: {
+      type: Object,
+      default: () => ({}),
+    },
+    sessionKey: {
+      type: String,
+      default: "",
+    },
   },
   emits: [
     "update:modelValue",
@@ -132,6 +144,8 @@ export default defineComponent({
       resizeTimeout: null,
       showAIAssistant: false,
       wordWrap: "off",
+      agentTaskSnapshot: null,
+      agentEditSnapshots: [],
     };
   },
   watch: {
@@ -405,17 +419,195 @@ export default defineComponent({
       };
       this.codeEditor.executeEdits("my-source", [op]);
     },
+    readEditorContext() {
+      if (!this.codeEditor) return {};
+      const model = this.codeEditor.getModel();
+      const selection = this.codeEditor.getSelection();
+      return {
+        language: this.language,
+        code: model.getValue(),
+        versionId: model.getVersionId(),
+        cursor: this.codeEditor.getPosition(),
+        selection: {
+          startLineNumber: selection.startLineNumber,
+          startColumn: selection.startColumn,
+          endLineNumber: selection.endLineNumber,
+          endColumn: selection.endColumn,
+        },
+        selectedText: model.getValueInRange(selection),
+      };
+    },
+    beginAgentTask() {
+      const context = this.readEditorContext();
+      this.agentTaskSnapshot = {
+        code: context.code || "",
+        selection: context.selection,
+      };
+      this.agentEditSnapshots = [];
+      this.$emit("saveHistory", context.code || "");
+      return context;
+    },
+    applyAgentEdit(range, text, description) {
+      const model = this.codeEditor.getModel();
+      const before = this.readEditorContext();
+      this.agentEditSnapshots.push({
+        code: before.code,
+        selection: before.selection,
+      });
+      this.$emit("saveHistory", before.code);
+      this.codeEditor.pushUndoStop();
+      this.codeEditor.executeEdits("quickcommand-ai-agent", [
+        {
+          range,
+          text,
+          forceMoveMarkers: true,
+        },
+      ]);
+      this.codeEditor.pushUndoStop();
+      this.$emit("saveHistory", model.getValue());
+      const start = range.getStartPosition();
+      const end = model.getPositionAt(
+        model.getOffsetAt(start) + String(text).length
+      );
+      this.codeEditor.setSelection(
+        new monaco.Selection(
+          start.lineNumber,
+          start.column,
+          end.lineNumber,
+          end.column
+        )
+      );
+      return {
+        success: true,
+        description,
+        range: {
+          startLineNumber: start.lineNumber,
+          startColumn: start.column,
+          endLineNumber: end.lineNumber,
+          endColumn: end.column,
+        },
+        versionId: model.getVersionId(),
+      };
+    },
+    replaceAgentExact(oldText, newText) {
+      if (typeof oldText !== "string" || !oldText) {
+        throw new Error("old_text 不能为空");
+      }
+      if (typeof newText !== "string") {
+        throw new Error("new_text 必须是字符串");
+      }
+      if (oldText === newText) {
+        throw new Error("新旧文本相同，无需修改");
+      }
+      const model = this.codeEditor.getModel();
+      const code = model.getValue();
+      const firstIndex = findUniqueText(code, oldText);
+      const start = model.getPositionAt(firstIndex);
+      const end = model.getPositionAt(firstIndex + oldText.length);
+      return this.applyAgentEdit(
+        new monaco.Range(
+          start.lineNumber,
+          start.column,
+          end.lineNumber,
+          end.column
+        ),
+        newText,
+        `局部替换第 ${start.lineNumber}-${end.lineNumber} 行`
+      );
+    },
+    replaceAgentSelection(selectedText, newText) {
+      const model = this.codeEditor.getModel();
+      const selection = this.codeEditor.getSelection();
+      const currentText = model.getValueInRange(selection);
+      if (!currentText) {
+        throw new Error("当前没有选中代码");
+      }
+      if (currentText !== selectedText) {
+        throw new Error("选区已变化，请重新读取编辑器上下文");
+      }
+      return this.applyAgentEdit(selection, newText, "替换当前选区");
+    },
+    writeAgentCode(code) {
+      const model = this.codeEditor.getModel();
+      if (model.getValue().trim()) {
+        throw new Error("编辑器已有代码，请使用 replace_code 局部修改");
+      }
+      if (typeof code !== "string" || !code.trim()) {
+        throw new Error("生成的代码不能为空");
+      }
+      return this.applyAgentEdit(
+        model.getFullModelRange(),
+        code,
+        "生成完整脚本"
+      );
+    },
+    restoreAgentSnapshot(snapshot, description) {
+      if (!snapshot || !this.codeEditor) {
+        return { success: false, error: "没有可恢复的 AI 修改" };
+      }
+      const model = this.codeEditor.getModel();
+      this.$emit("saveHistory", model.getValue());
+      this.codeEditor.pushUndoStop();
+      this.codeEditor.executeEdits("quickcommand-ai-rollback", [
+        {
+          range: model.getFullModelRange(),
+          text: snapshot.code,
+          forceMoveMarkers: true,
+        },
+      ]);
+      this.codeEditor.pushUndoStop();
+      if (snapshot.selection) {
+        this.codeEditor.setSelection(snapshot.selection);
+      }
+      this.$emit("saveHistory", snapshot.code);
+      return { success: true, description };
+    },
+    undoLastAgentEdit() {
+      return this.restoreAgentSnapshot(
+        this.agentEditSnapshots.pop(),
+        "已撤销上一步 AI 修改"
+      );
+    },
+    rollbackAgentTask() {
+      const result = this.restoreAgentSnapshot(
+        this.agentTaskSnapshot,
+        "已回滚本次 AI 任务"
+      );
+      if (result.success) {
+        this.agentTaskSnapshot = null;
+        this.agentEditSnapshots = [];
+      }
+      return result;
+    },
+    getEditorDiagnostics() {
+      if (!this.codeEditor) return [];
+      const model = this.codeEditor.getModel();
+      return monaco.editor
+        .getModelMarkers({ resource: model.uri })
+        .map((marker) => ({
+          severity: marker.severity,
+          message: marker.message,
+          startLineNumber: marker.startLineNumber,
+          startColumn: marker.startColumn,
+          endLineNumber: marker.endLineNumber,
+          endColumn: marker.endColumn,
+        }));
+    },
     // 格式化文档，供外部调用
     formatDocument() {
       this.codeEditor.getAction("editor.action.formatDocument").run();
     },
     updateEditorValue(type, value) {
       if (type === "replace") {
-        this.codeEditor.setValue(value);
+        this.applyAgentEdit(
+          this.codeEditor.getModel().getFullModelRange(),
+          value,
+          "替换当前代码"
+        );
       } else if (type === "insert") {
         this.replaceEditorSelection(value);
+        this.$emit("saveHistory", this.codeEditor.getValue());
       }
-      this.$emit("saveHistory", value);
     },
     toggleAIAssistant(value) {
       this.showAIAssistant = value;
@@ -423,6 +615,20 @@ export default defineComponent({
     },
   },
   computed: {
+    editorAdapter() {
+      return {
+        read: () => this.readEditorContext(),
+        beginTask: () => this.beginAgentTask(),
+        replaceExact: (oldText, newText) =>
+          this.replaceAgentExact(oldText, newText),
+        replaceSelection: (selectedText, newText) =>
+          this.replaceAgentSelection(selectedText, newText),
+        writeCode: (code) => this.writeAgentCode(code),
+        getDiagnostics: () => this.getEditorDiagnostics(),
+        undoLastEdit: () => this.undoLastAgentEdit(),
+        rollbackTask: () => this.rollbackAgentTask(),
+      };
+    },
     showPlaceholder() {
       return this.placeholder && !this.modelValue;
     },

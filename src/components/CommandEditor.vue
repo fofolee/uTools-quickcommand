@@ -10,7 +10,7 @@
       <!-- 操作按钮 -->
       <CommandActions
         ref="editorActions"
-        :command-code="currentCommand.features?.code || 'temp'"
+        :command-code="agentSessionKey"
         :can-command-save="canCommandSave"
         @action="handleAction"
       />
@@ -32,6 +32,8 @@
         commandManager.state.currentCommand.cursorPosition
       "
       :language="getLanguage()"
+      :command-context="agentCommandContext"
+      :session-key="agentSessionKey"
       @saveHistory="saveToHistory"
       @request-full-screen="requestFullScreen"
       placeholder="请输入代码"
@@ -63,6 +65,7 @@ import CommandLanguage from "components/editor/CommandLanguage";
 import CommandActions from "components/editor/CommandActions";
 import programs from "js/options/programs.js";
 import { useCommandManager } from "js/commandManager.js";
+import { getUniqueId } from "js/common/uuid.js";
 
 // 预加载 MonacoEditor
 const CodeEditorPromise = import("components/editor/CodeEditor.vue");
@@ -99,6 +102,7 @@ export default {
       showComposer: false,
       showCommandConfig: true,
       listener: null,
+      draftAgentSessionKey: `draft-command-${getUniqueId({ short: true })}`,
       composerInfo: {
         program: "quickcomposer",
       },
@@ -140,8 +144,55 @@ export default {
       if (this.currentCommand.tags?.includes("默认")) return false;
       return true;
     },
+    agentSessionKey() {
+      return (
+        this.currentCommand.features?.code || this.draftAgentSessionKey
+      );
+    },
+    agentCommandContext() {
+      return {
+        name: this.currentCommand.features?.explain || "",
+        matchRules: this.currentCommand.features?.cmds || [],
+        output: this.currentCommand.output,
+        program: this.currentCommand.program,
+      };
+    },
+  },
+  watch: {
+    agentSessionKey(newKey, oldKey) {
+      if (!oldKey || !newKey || oldKey === newKey) return;
+      this.migrateEditorStorage(oldKey, newKey);
+    },
   },
   methods: {
+    migrateEditorStorage(oldKey, newKey) {
+      const oldAIKey = `ai_agent_history_${oldKey}`;
+      const newAIKey = `ai_agent_history_${newKey}`;
+      const aiHistory = localStorage.getItem(oldAIKey);
+      if (aiHistory && !localStorage.getItem(newAIKey)) {
+        localStorage.setItem(newAIKey, aiHistory);
+      }
+      localStorage.removeItem(oldAIKey);
+
+      const oldHistoryPrefix = `editor_history_${oldKey}_`;
+      const newHistoryPrefix = `editor_history_${newKey}_`;
+      const keys = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key?.startsWith(oldHistoryPrefix)) keys.push(key);
+      }
+      keys.forEach((key) => {
+        const value = localStorage.getItem(key);
+        const newStorageKey = key.replace(
+          oldHistoryPrefix,
+          newHistoryPrefix
+        );
+        if (value && !localStorage.getItem(newStorageKey)) {
+          localStorage.setItem(newStorageKey, value);
+        }
+        localStorage.removeItem(key);
+      });
+    },
     handleComposerAction(actionType, actionData) {
       switch (actionType) {
         case "run":
@@ -161,7 +212,13 @@ export default {
     },
     // 保存
     saveCurrentCommand() {
+      const previousSessionKey = this.agentSessionKey;
       this.$emit("editorEvent", "save", this.currentCommand);
+      const savedSessionKey =
+        this.currentCommand.features?.code || this.draftAgentSessionKey;
+      if (previousSessionKey !== savedSessionKey) {
+        this.migrateEditorStorage(previousSessionKey, savedSessionKey);
+      }
       this.saveToHistory(); // 保存时记录历史
     },
     // 运行
@@ -196,9 +253,9 @@ export default {
           break;
       }
     },
-    saveToHistory() {
+    saveToHistory(content = this.currentCommand.cmd) {
       this.$refs.editorActions.tryToSave(
-        this.currentCommand.cmd,
+        content,
         this.currentCommand.program
       );
     },

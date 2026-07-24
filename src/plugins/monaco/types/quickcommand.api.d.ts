@@ -949,11 +949,16 @@ interface quickcommandApi {
       prompt: string;
       /** 预设角色: 翻译、shell命令生成、总结、润色、扩写 */
       role?: "translate" | "shell" | "summarize" | "polish" | "expand";
+      /** 附加的对话上下文 */
+      context?: Array<{
+        role: "system" | "user" | "assistant";
+        content: string;
+      }>;
     },
     /** API配置，不传或传入null则使用用户配置的第一个API配置 */
     apiConfig?: {
       /** 模型类型：openai/ollama */
-      apiType: "openai" | "ollama";
+      apiType: "openai" | "ollama" | "utools";
       /** API地址 */
       apiUrl: string;
       /** API令牌（仅 OpenAI 需要） */
@@ -976,6 +981,45 @@ interface quickcommandApi {
     result?: string;
     /** 错误信息 */
     error?: string;
+  }>;
+
+  /**
+   * 使用工具循环运行 AI Agent。
+   * 主要供 QuickCommand 内置编辑器使用，普通问答请继续使用 askAI。
+   */
+  askAIAgent(
+    content: {
+      prompt: string;
+      context?: Array<Record<string, any>>;
+      tools: Array<{
+        type: "function";
+        function: {
+          name: string;
+          description: string;
+          parameters: Record<string, any>;
+        };
+      }>;
+    },
+    apiConfig: {
+      apiType: "openai" | "ollama" | "utools";
+      apiUrl?: string;
+      apiToken?: string;
+      model: string;
+    },
+    options: {
+      maxSteps?: number;
+      executeTool: (name: string, args: Record<string, any>) => any;
+      onToolStart?: (event: Record<string, any>) => void;
+      onToolEnd?: (event: Record<string, any>) => void;
+      onFetch?: (controller: { abort: () => void }) => void;
+      onStream?: (chunk: string, isDone: boolean) => void;
+    }
+  ): Promise<{
+    success: boolean;
+    result?: string;
+    error?: string;
+    cancelled?: boolean;
+    steps?: number;
   }>;
 }
 

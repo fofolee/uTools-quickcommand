@@ -167,18 +167,17 @@ function parseModelsResponse(response, apiType) {
   }
 }
 
-let reasoning_content_start = false;
-function processContentWithReason(response, onStream) {
+function processContentWithReason(response, onStream, streamState) {
   if (response.reasoning_content) {
-    if (!reasoning_content_start) {
-      reasoning_content_start = true;
+    if (!streamState.reasoningContentStarted) {
+      streamState.reasoningContentStarted = true;
       onStream("<think>", false);
     }
     onStream(response.reasoning_content, false);
   }
   if (response.content) {
-    if (reasoning_content_start) {
-      reasoning_content_start = false;
+    if (streamState.reasoningContentStarted) {
+      streamState.reasoningContentStarted = false;
       onStream("</think>", false);
     }
     onStream(response.content, false);
@@ -186,7 +185,7 @@ function processContentWithReason(response, onStream) {
 }
 
 // 处理 OpenAI 流式响应
-async function handleOpenAIStreamResponse(line, onStream) {
+async function handleOpenAIStreamResponse(line, onStream, streamState) {
   if (line.startsWith("data:")) {
     const jsonStr = line.replace(/^data:[ ]*/, "");
     if (jsonStr === "[DONE]") {
@@ -196,13 +195,13 @@ async function handleOpenAIStreamResponse(line, onStream) {
     const json = JSON.parse(jsonStr);
     const response = json.choices[0]?.delta;
     if (response) {
-      processContentWithReason(response, onStream);
+      processContentWithReason(response, onStream, streamState);
     }
   }
 }
 
 // 处理 Ollama 流式响应
-async function handleOllamaStreamResponse(line, onStream) {
+async function handleOllamaStreamResponse(line, onStream, streamState) {
   const json = JSON.parse(line);
   if (json.done) {
     onStream("", true);
@@ -210,21 +209,22 @@ async function handleOllamaStreamResponse(line, onStream) {
   }
   const response = json.message;
   if (response) {
-    processContentWithReason(response, onStream);
+    processContentWithReason(response, onStream, streamState);
   }
 }
 
 // 处理 uTools AI 流式响应
-async function handleUToolsAIStreamResponse(response, onStream) {
-  processContentWithReason(response, onStream);
+async function handleUToolsAIStreamResponse(response, onStream, streamState) {
+  processContentWithReason(response, onStream, streamState);
 }
 
 // 处理流式响应
 async function handleStreamResponse(response, apiConfig, onStream) {
+  const streamState = { reasoningContentStarted: false };
   // 处理 uTools AI 响应
   if (apiConfig.apiType === API_TYPES.UTOOLS) {
     try {
-      await handleUToolsAIStreamResponse(response, onStream);
+      await handleUToolsAIStreamResponse(response, onStream, streamState);
       return { success: true };
     } catch (error) {
       throw error;
@@ -249,9 +249,9 @@ async function handleStreamResponse(response, apiConfig, onStream) {
         if (line.trim()) {
           try {
             if (apiConfig.apiType === API_TYPES.OPENAI) {
-              await handleOpenAIStreamResponse(line, onStream);
+              await handleOpenAIStreamResponse(line, onStream, streamState);
             } else {
-              await handleOllamaStreamResponse(line, onStream);
+              await handleOllamaStreamResponse(line, onStream, streamState);
             }
           } catch (e) {
             console.error("解析响应失败:", e);
@@ -264,9 +264,9 @@ async function handleStreamResponse(response, apiConfig, onStream) {
     if (buffer.trim()) {
       try {
         if (apiConfig.apiType === API_TYPES.OPENAI) {
-          await handleOpenAIStreamResponse(buffer, onStream);
+          await handleOpenAIStreamResponse(buffer, onStream, streamState);
         } else {
-          await handleOllamaStreamResponse(buffer, onStream);
+          await handleOllamaStreamResponse(buffer, onStream, streamState);
         }
       } catch (e) {
         console.error("解析剩余响应失败:", e);
@@ -333,6 +333,7 @@ async function chat(content, apiConfig, options = {}) {
 
     // 用于收集完整响应
     let fullResponse = "";
+    const streamState = { reasoningContentStarted: false };
 
     // 包装 onStream 回调以收集完整响应并更新进度条
     const streamHandler = (chunk, isDone) => {
@@ -361,7 +362,7 @@ async function chat(content, apiConfig, options = {}) {
             messages: messages,
           },
           (chunk) => {
-            handleUToolsAIStreamResponse(chunk, streamHandler);
+            handleUToolsAIStreamResponse(chunk, streamHandler, streamState);
           }
         );
         onFetch(controller);
@@ -465,6 +466,389 @@ async function chat(content, apiConfig, options = {}) {
   }
 }
 
+function parseToolArguments(value) {
+  if (typeof value === "object" && value !== null) return value;
+  if (!value) return {};
+  try {
+    return JSON.parse(value);
+  } catch (error) {
+    throw new Error(`工具参数不是有效 JSON: ${error.message}`);
+  }
+}
+
+function createAgentStreamHandler(onStream) {
+  let fullResponse = "";
+  const streamState = { reasoningContentStarted: false };
+  return {
+    push(delta) {
+      if (!delta) return;
+      if (delta.content) fullResponse += delta.content;
+      processContentWithReason(delta, onStream, streamState);
+    },
+    getContent() {
+      return fullResponse;
+    },
+  };
+}
+
+function mergeToolCall(target, incoming, fallbackIndex) {
+  const index = incoming.index ?? fallbackIndex;
+  if (!target[index]) {
+    target[index] = {
+      id: incoming.id || `tool_call_${index}`,
+      type: "function",
+      function: {
+        name: "",
+        arguments: "",
+      },
+    };
+  }
+  const current = target[index];
+  if (incoming.id) current.id = incoming.id;
+  const functionCall = incoming.function || incoming;
+  if (functionCall.name) current.function.name += functionCall.name;
+  if (typeof functionCall.arguments === "string") {
+    current.function.arguments += functionCall.arguments;
+  } else if (functionCall.arguments) {
+    current.function.arguments = functionCall.arguments;
+  }
+}
+
+async function requestOpenAIAgentRound(
+  messages,
+  tools,
+  apiConfig,
+  signal,
+  onStream
+) {
+  const url = buildApiUrl(
+    apiConfig.apiUrl,
+    API_ENDPOINTS[API_TYPES.OPENAI].chat
+  );
+  const config = buildRequestConfig(apiConfig);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: config.headers,
+    body: JSON.stringify({
+      model: apiConfig.model,
+      messages,
+      tools,
+      stream: true,
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const stream = createAgentStreamHandler(onStream);
+  const toolCalls = [];
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const data = line.replace(/^data:[ ]*/, "");
+        if (!data || data === "[DONE]") continue;
+        const delta = JSON.parse(data).choices?.[0]?.delta;
+        if (!delta) continue;
+        stream.push(delta);
+        (delta.tool_calls || []).forEach((call, index) => {
+          mergeToolCall(toolCalls, call, index);
+        });
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return {
+    content: stream.getContent(),
+    toolCalls: toolCalls.filter(Boolean),
+  };
+}
+
+async function requestOllamaAgentRound(
+  messages,
+  tools,
+  apiConfig,
+  signal,
+  onStream
+) {
+  const url = buildApiUrl(
+    apiConfig.apiUrl,
+    API_ENDPOINTS[API_TYPES.OLLAMA].chat
+  );
+  const response = await fetch(url, {
+    method: "POST",
+    headers: buildRequestConfig(apiConfig).headers,
+    body: JSON.stringify({
+      model: apiConfig.model,
+      messages,
+      tools,
+      stream: true,
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const stream = createAgentStreamHandler(onStream);
+  const toolCalls = [];
+  let buffer = "";
+  const consumeLine = (line) => {
+    if (!line.trim()) return;
+    const message = JSON.parse(line).message;
+    if (!message) return;
+    stream.push(message);
+    (message.tool_calls || []).forEach((call, index) => {
+      mergeToolCall(toolCalls, call, index);
+    });
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      lines.forEach(consumeLine);
+    }
+    consumeLine(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+  return {
+    content: stream.getContent(),
+    toolCalls: toolCalls.filter(Boolean),
+  };
+}
+
+async function executeAgentTool(toolCall, executeTool, callbacks) {
+  const name = toolCall.function.name;
+  const args = parseToolArguments(toolCall.function.arguments);
+  callbacks.onToolStart({ id: toolCall.id, name, args });
+  try {
+    const result = await executeTool(name, args);
+    callbacks.onToolEnd({
+      id: toolCall.id,
+      name,
+      args,
+      result,
+      success: true,
+    });
+    return result;
+  } catch (error) {
+    const result = {
+      success: false,
+      error: error.message || String(error),
+    };
+    callbacks.onToolEnd({
+      id: toolCall.id,
+      name,
+      args,
+      result,
+      success: false,
+    });
+    return result;
+  }
+}
+
+async function runUToolsAgent(
+  messages,
+  tools,
+  apiConfig,
+  controller,
+  executeTool,
+  callbacks
+) {
+  const suffix = `${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+  const scopedTools = tools.map((tool) => {
+    const originalName = tool.function.name;
+    const scopedName = `${originalName}_${suffix}`.slice(0, 64);
+    window[scopedName] = async (args = {}) => {
+      return executeAgentTool(
+        {
+          id: `${scopedName}_${Date.now()}`,
+          function: { name: originalName, arguments: args },
+        },
+        executeTool,
+        callbacks
+      );
+    };
+    return {
+      ...tool,
+      function: {
+        ...tool.function,
+        name: scopedName,
+      },
+    };
+  });
+
+  let fullResponse = "";
+  const streamState = { reasoningContentStarted: false };
+  try {
+    const request = utools.ai(
+      {
+        model: apiConfig.model,
+        messages,
+        tools: scopedTools,
+      },
+      (chunk) => {
+        if (chunk.content) fullResponse += chunk.content;
+        processContentWithReason(chunk, callbacks.onStream, streamState);
+      }
+    );
+    controller.setCurrent(request);
+    await request;
+    return fullResponse;
+  } finally {
+    scopedTools.forEach((tool) => {
+      delete window[tool.function.name];
+    });
+  }
+}
+
+/**
+ * 编辑器 Agent。保留 chat() 的公开行为，在需要工具循环时显式调用本方法。
+ */
+async function chatAgent(content, apiConfig, options = {}) {
+  const {
+    onStream = () => {},
+    onFetch = () => {},
+    onToolStart = () => {},
+    onToolEnd = () => {},
+    executeTool = async () => {
+      throw new Error("未配置工具执行器");
+    },
+    maxSteps = 8,
+  } = options;
+  const callbacks = { onStream, onToolStart, onToolEnd };
+  const controller = {
+    cancelled: false,
+    current: null,
+    setCurrent(current) {
+      this.current = current;
+      if (this.cancelled && current?.abort) current.abort();
+    },
+    abort() {
+      this.cancelled = true;
+      this.current?.abort?.();
+    },
+  };
+  onFetch(controller);
+
+  try {
+    if (!content.prompt || !apiConfig?.model) {
+      throw new Error("模型名称和提示词不能为空");
+    }
+    if (
+      apiConfig.apiType !== API_TYPES.UTOOLS &&
+      (!apiConfig.apiUrl || !API_ENDPOINTS[apiConfig.apiType])
+    ) {
+      throw new Error("API 地址或类型无效");
+    }
+
+    const messages = [
+      ...(content.context || []).map((message) => ({ ...message })),
+      { role: "user", content: content.prompt },
+    ];
+    const tools = content.tools || [];
+
+    if (apiConfig.apiType === API_TYPES.UTOOLS) {
+      const result = await runUToolsAgent(
+        messages,
+        tools,
+        apiConfig,
+        controller,
+        executeTool,
+        callbacks
+      );
+      onStream("", true);
+      return { success: true, result, steps: 1 };
+    }
+
+    const repeatedCalls = new Map();
+    for (let step = 1; step <= maxSteps; step++) {
+      if (controller.cancelled) {
+        return { success: false, cancelled: true, error: "请求已取消" };
+      }
+      const abortController = new AbortController();
+      controller.setCurrent(abortController);
+      const requestRound =
+        apiConfig.apiType === API_TYPES.OPENAI
+          ? requestOpenAIAgentRound
+          : requestOllamaAgentRound;
+      const round = await requestRound(
+        messages,
+        tools,
+        apiConfig,
+        abortController.signal,
+        onStream
+      );
+
+      if (!round.toolCalls.length) {
+        onStream("", true);
+        return {
+          success: true,
+          result: round.content,
+          steps: step,
+        };
+      }
+
+      messages.push({
+        role: "assistant",
+        content: round.content || null,
+        tool_calls: round.toolCalls,
+      });
+      for (const toolCall of round.toolCalls) {
+        const fingerprint = `${toolCall.function.name}:${toolCall.function.arguments}`;
+        const repeats = (repeatedCalls.get(fingerprint) || 0) + 1;
+        repeatedCalls.set(fingerprint, repeats);
+        if (repeats > 2) {
+          throw new Error(`Agent 重复调用工具：${toolCall.function.name}`);
+        }
+        const result = await executeAgentTool(
+          toolCall,
+          executeTool,
+          callbacks
+        );
+        const message = {
+          role: "tool",
+          content: JSON.stringify(result ?? null),
+        };
+        if (apiConfig.apiType === API_TYPES.OPENAI) {
+          message.tool_call_id = toolCall.id;
+        } else {
+          message.tool_name = toolCall.function.name;
+        }
+        messages.push(message);
+      }
+    }
+    throw new Error(`Agent 已达到最大步骤数（${maxSteps}）`);
+  } catch (error) {
+    if (error.name === "AbortError" || controller.cancelled) {
+      return { success: false, cancelled: true, error: "请求已取消" };
+    }
+    return {
+      success: false,
+      error: error.message || String(error),
+    };
+  }
+}
+
 /**
  * 获取API支持的模型列表
  * @param {Object} apiConfig - API配置参数
@@ -503,4 +887,10 @@ async function getModels(apiConfig) {
     };
   }
 }
-module.exports = { chat, getModels };
+module.exports = {
+  chat,
+  chatAgent,
+  getModels,
+  parseToolArguments,
+  mergeToolCall,
+};

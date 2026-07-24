@@ -6,7 +6,7 @@ const iconv = require("iconv-lite");
 const path = require("path");
 const axios = require("axios");
 const marked = require("marked");
-const { chat, getModels } = require("./ai");
+const { chat, chatAgent, getModels } = require("./ai");
 
 const { dbStorage } = utools;
 
@@ -214,6 +214,13 @@ const quickcommand = {
       apiConfig = dbStorage.getItem("cfg_aiConfigs")?.[0] || {};
     }
     return await chat(content, apiConfig, options);
+  },
+
+  askAIAgent: async function (content, apiConfig, options) {
+    if (window.lodashM.isEmpty(apiConfig)) {
+      apiConfig = dbStorage.getItem("cfg_aiConfigs")?.[0] || {};
+    }
+    return await chatAgent(content, apiConfig, options);
   },
 
   ...systemDialog,
