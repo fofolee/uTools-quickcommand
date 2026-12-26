@@ -57,7 +57,7 @@
             :enableHtml="enableHtml"
             :runResultStatus="runResultStatus"
             :runResult="runResult"
-            :key="timeStamp"
+            :key="resultVersion"
             @mouseup="selectHandler"
           />
           <q-resize-observer @resize="autoHeight" debounce="0" />
@@ -96,7 +96,7 @@ export default {
       enableHtml: false,
       frameInitHeight: 0,
       childProcess: null,
-      timeStamp: null,
+      resultVersion: 0,
       urlReg:
         /^((ht|f)tps?):\/\/([\w\-]+(\.[\w\-]+)*\/)*[\w\-]+(\.[\w\-]+)*\/?(\?([\w\-\.,@?^=%&:\/~\+#]*)+)?/,
     };
@@ -309,9 +309,8 @@ export default {
       }
       this.runResultStatus = isSuccess;
       // 刷新组件
-      this.isResultShow
-        ? (this.timeStamp = new Date().getTime())
-        : (this.isResultShow = true);
+      this.resultVersion++;
+      this.isResultShow = true;
       this.autoScroll();
     },
     async handleContent(content) {
