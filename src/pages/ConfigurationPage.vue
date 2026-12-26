@@ -156,6 +156,13 @@ export default {
     },
     // 删除命令
     removeCommand(code) {
+      if (this.$root.nativeTasks[code] || this.$root.nativeProfile.crontabs[code]) {
+        try {
+          this.$root.deleteSchedule(code);
+        } catch (error) {
+          return quickcommand.showMessageBox(error.message, "error");
+        }
+      }
       this.commandManager.removeCommand(code);
       if (!this.allQuickCommandTags.includes(this.currentTag)) {
         this.changeCurrentTag("默认");

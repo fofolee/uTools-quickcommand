@@ -15,6 +15,13 @@ import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
 import defaultProfile from "./js/options/defaultProfile.js";
 import Cron from "croner";
+import {
+  supportsSchedules,
+  listSchedules,
+  listenSchedules,
+  requestTask,
+  removeTask,
+} from "./js/schedules";
 import QuickCommand from "components/quickcommandUI/QuickCommand";
 import { generateFlowsCode } from "js/composer/generateCode";
 const { migrateStoredAIConfigs } = require("js/aiConfigUtils.js");
@@ -33,6 +40,8 @@ export default defineComponent({
       nativeProfile: defaultProfile.native,
       utools: utoolsFull,
       cronJobs: {},
+      nativeTasks: {},
+      supportsSchedules: supportsSchedules(utoolsFull),
       enterData: {},
       subInputEvent: null,
       isVIP: false,
@@ -73,6 +82,10 @@ export default defineComponent({
     },
     startUp() {
       this.loadProfile();
+      if (this.supportsSchedules) {
+        listenSchedules(utoolsFull, this.runScheduledCommand);
+        this.refreshSchedules();
+      }
       this.startUpOnce();
       this.utools.onPluginEnter((enter) => {
         this.enterPlugin(enter);
@@ -125,7 +138,8 @@ export default defineComponent({
       window.lodashM.forIn(
         this.nativeProfile.crontabs,
         (cronExp, featureCode) => {
-          this.runCronTask(featureCode, cronExp);
+          if (!this.nativeTasks[featureCode])
+            this.runCronTask(featureCode, cronExp);
         }
       );
       // 快捷命令服务
@@ -135,6 +149,7 @@ export default defineComponent({
       }
     },
     enterPlugin(enter) {
+      this.refreshSchedules();
       this.updateExp();
       this.$q.dark.set(utools.isDarkColors());
       this.enterData = enter;
@@ -158,7 +173,75 @@ export default defineComponent({
       this.$router.push("/");
       this.saveProfile();
     },
+    refreshSchedules() {
+      if (!this.supportsSchedules) return;
+      try {
+        this.nativeTasks = listSchedules(utoolsFull);
+      } catch (error) {
+        console.error("读取 uTools 定时任务失败", error);
+      }
+    },
+    async addSchedule(code, label, trigger) {
+      if (this.supportsSchedules) {
+        this.nativeTasks = await requestTask(utoolsFull, code, label, trigger);
+        this.stopLocalTask(code);
+      } else {
+        this.runCronTask(code, trigger.cron);
+        this.nativeProfile.crontabs[code] = trigger.cron;
+      }
+      this.saveProfile();
+    },
+    stopLocalTask(code) {
+      this.cronJobs[code]?.stop();
+      delete this.cronJobs[code];
+      delete this.nativeProfile.crontabs[code];
+    },
+    deleteSchedule(code) {
+      if (this.nativeTasks[code])
+        this.nativeTasks = removeTask(utoolsFull, code);
+      this.stopLocalTask(code);
+      this.saveProfile();
+    },
+    async runScheduledCommand(code) {
+      const command = dbManager.getDB("qc_" + code);
+      if (!command.program) throw new Error("定时命令已删除");
+      // 无输出脚本也要正常结束，异步编排的异常交由 uTools 记录。
+      if (["quickcommand", "quickcomposer"].includes(command.program)) {
+        const source =
+          command.program === "quickcomposer"
+            ? generateFlowsCode(command.flows)
+            : command.cmd;
+        await window.evalCodeInSandbox(source, {
+          console: { log() {}, clear() {}, error: console.error },
+        });
+        return;
+      }
+      const option =
+        command.program === "custom"
+          ? command.customOptions
+          : this.programs[command.program];
+      if (!option?.bin) throw new Error("该命令无法在后台执行");
+      await new Promise((resolve, reject) => {
+        const child = window.runCodeFile(
+          command.cmd,
+          {
+            ...option,
+            charset: command.charset || {},
+            scptarg: command.scptarg || "",
+            envPath: this.nativeProfile.envPath,
+            alias: this.nativeProfile.alias,
+          },
+          false,
+          () => {}
+        );
+        child.once("error", reject);
+        child.once("close", (status) =>
+          status === 0 ? resolve() : reject(new Error("退出码 " + status))
+        );
+      });
+    },
     runCronTask(featureCode, cronExp) {
+      this.cronJobs[featureCode]?.stop();
       this.cronJobs[featureCode] = Cron(cronExp, () => {
         this.runCommandSilently(featureCode);
       });

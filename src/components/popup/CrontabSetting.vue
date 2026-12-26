@@ -1,7 +1,36 @@
 <template>
   <q-card>
     <q-card-section class="text-h5 text-center">定时执行</q-card-section>
-    <q-card-section class="flex">
+    <q-card-section class="q-py-none">
+      <div class="text-caption">
+        {{
+          task
+            ? "uTools 原生任务"
+            : cronExp
+            ? "本地任务，仅插件运行期间有效"
+            : $root.supportsSchedules
+            ? "由 uTools 调度，创建时需要确认"
+            : "本地任务，仅插件运行期间有效"
+        }}
+      </div>
+      <div v-if="task?.lastExecuteAt">
+        上次执行 {{ new Date(task.lastExecuteAt).toLocaleString() }} ·
+        {{ task.lastStatus === "success" ? "成功" : "失败" }}
+      </div>
+      <q-toggle
+        v-if="$root.supportsSchedules && !task && !cronExp"
+        v-model="once"
+        label="仅执行一次"
+      />
+      <q-input
+        v-if="once"
+        type="datetime-local"
+        v-model="date"
+        :readonly="!!task"
+        label="执行时间"
+      />
+    </q-card-section>
+    <q-card-section v-if="!once" class="flex">
       <div
         v-for="item in Object.keys(cronDetail)"
         :key="item"
@@ -13,7 +42,7 @@
         <q-input
           v-model="cronDetail[item].value"
           stack-label
-          autofocus
+          :readonly="!!task || !!cronExp"
           type="text"
           standout="bg-primary text-white"
           :label="cronDetail[item].label"
@@ -21,7 +50,7 @@
         </q-input>
       </div>
     </q-card-section>
-    <q-card-section class="q-px-lg q-gutter-md">
+    <q-card-section v-if="!once" class="q-px-lg q-gutter-md">
       <div class="flex items-center">
         <div class="text-primary text-weight-bolder">表达式</div>
         <div class="q-px-sm">
@@ -54,7 +83,8 @@
         flat
         color="negative"
         icon="alarm_off"
-        v-if="!!cronExp"
+        v-if="!!cronExp || task"
+        :disable="busy"
         @click="delCrontab"
         label="禁用"
       />
@@ -62,9 +92,10 @@
         flat
         color="primary"
         icon="alarm_on"
-        v-else
+        v-if="!task && (!cronExp || $root.supportsSchedules)"
+        :loading="busy"
         @click="addCrontab"
-        label="启用"
+        :label="cronExp ? '迁移到 uTools' : '启用'"
       />
     </q-card-actions>
   </q-card>
@@ -83,12 +114,19 @@ export default {
         month: { label: "月", value: "*" },
         week: { label: "星期", value: "*" },
       },
+      busy: false,
+      once: false,
+      date: "",
       cronDetail: {},
       intervalId: null,
       nextLeftTime: null,
+      now: Date.now(),
     };
   },
   props: {
+    task: Object,
+    code: String,
+    label: String,
     cronExp: String,
   },
   computed: {
@@ -106,7 +144,9 @@ export default {
       }
     },
     nextTasks() {
-      return this.cronJob?.enumerate(3)?.map((x) => x?.toLocaleString());
+      return this.cronJob
+        ?.enumerate(3, new Date(this.now))
+        ?.map((x) => x?.toLocaleString());
     },
   },
   methods: {
@@ -123,6 +163,8 @@ export default {
     refreshTime() {
       if (!!this.intervalId) return;
       this.intervalId = setInterval(() => {
+        this.now = Date.now();
+        if (this.task) this.$root.refreshSchedules();
         this.nextLeftTime = this.formatDuring(this.cronJob?.msToNext());
       }, 1000);
     },
@@ -131,27 +173,51 @@ export default {
     },
     initValue() {
       this.cronDetail = window.lodashM.cloneDeep(this.default);
-      if (!this.cronExp) return;
-      let splited = this.cronExp.split(" ");
+      this.once = typeof this.task?.trigger === "number";
+      if (this.once) {
+        const time = new Date(this.task.trigger);
+        this.date = new Date(+time - time.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        return;
+      }
+      const cron = this.task?.trigger?.cron || this.cronExp;
+      if (!cron) return;
+      let splited = cron.split(" ");
       Object.keys(this.cronDetail).forEach((key, index) => {
         this.cronDetail[key].value = splited[index];
       });
     },
-    addCrontab() {
-      if (!this.cronJob)
+    async addCrontab() {
+      const time = Date.parse(this.date);
+      if (this.once ? !(time > Date.now()) : !this.cronJob)
         return quickcommand.showMessageBox(
-          "crontab表达式错误，请检查！",
+          this.once ? "请选择未来时间" : "请检查 Cron 表达式",
           "error"
         );
-      this.$emit("addCrontab", this.cronConverted);
-      quickcommand.showMessageBox(
-        `启用成功，下次执行时间为 ${this.nextTasks[0]}`
-      );
+      this.busy = true;
+      try {
+        await this.$root.addSchedule(
+          this.code,
+          this.label,
+          this.once ? time : { cron: this.cronConverted }
+        );
+        quickcommand.showMessageBox("定时任务已启用");
+      } catch (error) {
+        quickcommand.showMessageBox(String(error.message || error), "error");
+      } finally {
+        this.busy = false;
+      }
     },
     delCrontab() {
-      this.$emit("delCrontab");
-      this.cronDetail = window.lodashM.cloneDeep(this.default);
-      quickcommand.showMessageBox("禁用成功");
+      try {
+        this.$root.deleteSchedule(this.code);
+        this.once = false;
+        this.cronDetail = window.lodashM.cloneDeep(this.default);
+        quickcommand.showMessageBox("定时任务已禁用");
+      } catch (error) {
+        quickcommand.showMessageBox(String(error.message || error), "error");
+      }
     },
   },
   mounted() {

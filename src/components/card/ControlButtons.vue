@@ -34,8 +34,8 @@
         dense
         flat
         round
-        :color="!!cronExp ? 'amber' : 'blue-9'"
-        :icon="!!cronExp ? 'timer' : 'insights'"
+        :color="!!cronExp || !!task ? 'amber' : 'blue-9'"
+        :icon="!!cronExp || !!task ? 'timer' : 'insights'"
         @click="isMenuOpen = true"
         size="12px"
       >
@@ -77,7 +77,10 @@
             <q-item
               clickable
               v-close-popup
-              @click="showCrontab = true"
+              @click="
+                $root.refreshSchedules();
+                showCrontab = true;
+              "
               :disable="!canAddCron"
             >
               <q-item-section side>
@@ -110,8 +113,9 @@
     <q-dialog v-model="showCrontab">
       <CrontabSetting
         :cronExp="cronExp"
-        @addCrontab="addCrontab"
-        @delCrontab="delCrontab"
+        :task="task"
+        :code="featureCode"
+        :label="commandInfo.features.cmds[0]"
       />
     </q-dialog>
   </div>
@@ -139,13 +143,21 @@ export default {
     };
   },
   computed: {
+    task() {
+      return this.$root.nativeTasks[this.featureCode];
+    },
     // 获取定时任务表达式
     cronExp() {
       return this.$root.nativeProfile.crontabs[this.featureCode];
     },
     // 命令未启用可以添加计划任务
     canAddCron() {
-      return !!this.commandInfo.features.cmds[0].length;
+      return (
+        !!this.task ||
+        !!this.cronExp ||
+        (this.commandInfo.program !== "html" &&
+          !!this.commandInfo.features.cmds[0].length)
+      );
     },
     // 默认命令不可删除
     canEdit() {
@@ -218,14 +230,6 @@ export default {
     shareCommand() {
       this.exportCommandRaw();
       utools.shellOpenExternal("https://qc.qaz.ink/submit");
-    },
-    addCrontab(cronExp) {
-      this.$root.nativeProfile.crontabs[this.featureCode] = cronExp;
-      this.$root.runCronTask(this.featureCode, cronExp);
-    },
-    delCrontab() {
-      delete this.$root.nativeProfile.crontabs[this.featureCode];
-      this.$root.cronJobs[this.featureCode].stop();
     },
   },
 };
