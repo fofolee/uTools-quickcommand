@@ -121,6 +121,7 @@ window.hexDecode = (text) => Buffer.from(text, "hex").toString("utf8");
 window.base64Decode = (text) => Buffer.from(text, "base64").toString("utf8");
 
 window.processPlatform = process.platform;
+if (process.platform === "win32") window.windowsBuild = Number(os.release().split(".")[2]);
 window.joinPath = path.join;
 
 window.clipboardReadText = () => electron.clipboard.readText();

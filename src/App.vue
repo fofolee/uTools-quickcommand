@@ -15,6 +15,7 @@ import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
 import defaultProfile from "./js/options/defaultProfile.js";
 import Cron from "croner";
+import { supportsAcrylic } from "./js/windowAppearance";
 import {
   supportsSchedules,
   listSchedules,
@@ -45,6 +46,7 @@ export default defineComponent({
       enterData: {},
       subInputEvent: null,
       isVIP: false,
+      acrylic: false,
     };
   },
   created: function () {
@@ -87,6 +89,9 @@ export default defineComponent({
         this.refreshSchedules();
       }
       this.startUpOnce();
+      this.utools.onPluginDetach?.(() => {
+        this.acrylic = false;
+      });
       this.utools.onPluginEnter((enter) => {
         this.enterPlugin(enter);
       });
@@ -150,6 +155,12 @@ export default defineComponent({
     },
     enterPlugin(enter) {
       this.refreshSchedules();
+      this.acrylic = supportsAcrylic(
+        this.utools.getAppVersion(),
+        window.processPlatform,
+        window.windowsBuild,
+        this.utools.getWindowType?.()
+      );
       this.updateExp();
       this.$q.dark.set(utools.isDarkColors());
       this.enterData = enter;
