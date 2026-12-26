@@ -7,28 +7,10 @@ const defaults = require("./mcpDefaults.json");
 const host = window.utools;
 const labels = { read: "读取", write: "写入", run: "运行", delete: "删除" };
 const TOOL_GROUPS = {
-  public: [
-    "qc_get_schema",
-    "qc_get_environment",
-    "qc_search_api",
-    "qc_get_api",
-    "qc_validate_command",
-  ],
-  read: [
-    "qc_list_commands",
-    "qc_get_command",
-    "qc_list_tags",
-    "qc_list_versions",
-    "qc_get_version",
-  ],
-  write: [
-    "qc_create_command",
-    "qc_update_command",
-    "qc_set_enabled",
-    "qc_patch_command",
-    "qc_restore_version",
-  ],
-  run: ["qc_run_command", "qc_preview_command"],
+  public: ["qc_get_environment", "qc_api"],
+  read: ["qc_list_commands", "qc_get_command", "qc_get_versions"],
+  write: ["qc_create_command", "qc_update_command", "qc_restore_version"],
+  run: ["qc_run_command"],
   delete: ["qc_delete_command"],
 };
 
@@ -154,31 +136,71 @@ async function run(command, { input, timeout = 10000 }) {
   return bridge().runCommand(command, input, timeout);
 }
 
+function update(params) {
+  const { code, codes, enabled, command, revision, oldText, newText } = params;
+  const partial =
+    params.patch !== undefined ||
+    oldText !== undefined ||
+    newText !== undefined;
+  if (enabled !== undefined || codes !== undefined) {
+    if (partial || command !== undefined || revision !== undefined)
+      throw Error("启停操作不能与修改内容或 revision 混用");
+    if (
+      (code === undefined) === (codes === undefined) ||
+      typeof enabled !== "boolean"
+    )
+      throw Error("启停需提供 enabled 布尔值以及 code 或 codes 其中一项");
+    const ids = codes === undefined ? [code] : codes;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.some((id) => typeof id !== "string" || !id.trim())
+    )
+      throw Error("需提供非空命令编号");
+    const changed = store.setEnabled([...new Set(ids)], enabled);
+    if (!changed.length) throw Error("没有匹配的自建命令");
+    store.notifyUI();
+    return { changed };
+  }
+  if (typeof code !== "string" || !code.trim()) throw Error("缺少 code");
+  if (command === undefined) return patch(params);
+  if (partial) throw Error("完整替换和局部更新不能混用");
+  return save(command, code, revision);
+}
+
+function execute(params) {
+  const { code, command, validateOnly = false } = params;
+  if (typeof validateOnly !== "boolean")
+    throw Error("validateOnly 必须是布尔值");
+  if ((command === undefined) === (code === undefined))
+    throw Error("请提供 code 或 command 其中一项");
+  if (validateOnly && command === undefined)
+    throw Error("仅校验需要提供 command 草稿");
+  if (code !== undefined) return run(store.get(code), params);
+  const result = validate(command);
+  if (validateOnly || !result.ok) return result;
+  return run(result.command, params);
+}
+
 const handlers = {
-  qc_get_schema: () => ({ schema: schema + "\n" + api.guide }),
-  qc_get_environment: () => ({
+  qc_get_environment: ({ includeSchema }) => ({
     ...api.environment(),
     permissions: getPermissions(),
     uiReady: !!window.qcBridge,
+    ...(includeSchema === true ? { schema } : {}),
   }),
-  qc_search_api: api.search,
-  qc_get_api: api.get,
-  qc_validate_command: ({ command }) => validate(command),
-  qc_preview_command: (params) => {
-    const result = validate(params.command);
-    return result.ok ? run(result.command, params) : result;
+  qc_api: (params) => {
+    if ((params.query === undefined) === (params.name === undefined))
+      throw Error("请提供搜索关键词 query 或完整名称 name 其中一项");
+    return params.name === undefined ? api.search(params) : api.get(params);
   },
-  qc_run_command: (params) => run(store.get(params.code), params),
+  qc_run_command: execute,
   qc_list_commands: store.list,
-  qc_list_tags: () => ({ tags: store.listTags() }),
   qc_get_command: ({ code }) => store.read(code),
   qc_create_command: ({ command }) => save(command),
-  qc_update_command: ({ command, code, revision }) => {
-    if (!code) throw Error("缺少 code");
-    return save(command, code, revision);
-  },
-  qc_patch_command: patch,
-  qc_list_versions: ({ code }) => {
+  qc_update_command: update,
+  qc_get_versions: ({ code, versionId }) => {
+    if (versionId !== undefined) return version(code, versionId);
     store.get(code);
     return {
       versions: bridge()
@@ -193,18 +215,9 @@ const handlers = {
         })),
     };
   },
-  qc_get_version: ({ code, versionId }) => version(code, versionId),
   qc_restore_version: ({ code, versionId, revision }) =>
     patch({ code, patch: version(code, versionId), revision }),
   qc_delete_command: ({ code }) => ({ command: store.remove(code) }),
-  qc_set_enabled: ({ codes, enabled }) => {
-    if (!Array.isArray(codes) || !codes.length || typeof enabled !== "boolean")
-      throw Error("请提供非空 codes 和布尔值 enabled");
-    const changed = store.setEnabled(codes, enabled);
-    if (!changed.length) throw Error("没有匹配的自建命令");
-    store.notifyUI();
-    return { changed };
-  },
 };
 
 const groupOf = (name) =>
@@ -212,7 +225,10 @@ const groupOf = (name) =>
 const withPermissionCheck =
   (name) =>
   async (params = {}) => {
-    const group = groupOf(name);
+    const group =
+      name === "qc_run_command" && params?.validateOnly === true
+        ? "public"
+        : groupOf(name);
     if (!group) return { ok: false, error: "未知工具" };
     const permissions = getPermissions();
     if (group !== "public" && permissions[group] !== true)

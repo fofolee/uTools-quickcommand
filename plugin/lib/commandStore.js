@@ -121,7 +121,8 @@ const summarize = (command, activatedCodes) => ({
 
 const list = (params = {}) => {
   const activatedCodes = getActivatedCodes();
-  let commands = getDbCommands();
+  const all = getDbCommands();
+  let commands = all;
   if (params.tag)
     commands = commands.filter((x) => (x.tags || []).includes(params.tag));
   if (params.program)
@@ -147,6 +148,7 @@ const list = (params = {}) => {
   }
   return {
     total: commands.length,
+    tags: listTags(all),
     commands: commands.map((x) => summarize(x, activatedCodes)),
   };
 };
@@ -216,9 +218,9 @@ const setEnabled = (codes, enabled) => {
   return changed;
 };
 
-const listTags = () => {
-  const counts = {};
-  getDbCommands().forEach((x) => {
+const listTags = (commands = getDbCommands()) => {
+  const counts = Object.create(null);
+  commands.forEach((x) => {
     const tags = x.tags && x.tags.length ? x.tags : ["未分类"];
     tags.forEach((t) => (counts[t] = (counts[t] || 0) + 1));
   });

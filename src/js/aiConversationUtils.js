@@ -46,6 +46,47 @@ function sanitizeConversationMessage(message) {
   };
 }
 
+// 工具开始时结束当前文本段。每轮单独关联调用，避免不同请求复用相同 ID。
+function createTimeline(messages) {
+  const pending = new Map();
+  let text;
+  function append(message) {
+    messages.push(message);
+    return messages[messages.length - 1];
+  }
+  return {
+    onStream(chunk) {
+      if (!chunk) return;
+      text ||= append({ role: "assistant", content: "" });
+      text.content += chunk;
+    },
+    onToolStart({ id, name, args }) {
+      text = null;
+      pending.set(
+        id,
+        append({ role: "tool", id, toolName: name, args, status: "running" })
+      );
+    },
+    onToolEnd({ id, success, result }) {
+      const message = pending.get(id);
+      if (!message) return;
+      message.status = success ? "success" : "error";
+      message.result = result;
+      pending.delete(id);
+    },
+    finish(note) {
+      for (const message of pending.values()) {
+        message.status = "error";
+        message.result = { error: note || "未收到工具结果" };
+      }
+      pending.clear();
+      if (note || !text?.content.trim())
+        append({ role: "assistant", content: note || "任务已结束。" });
+    },
+  };
+}
+
 module.exports = {
+  createTimeline,
   sanitizeConversationMessage,
 };

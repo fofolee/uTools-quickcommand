@@ -1,89 +1,115 @@
 <template>
-  <q-card class="ai-assistant">
-    <div class="header">
-      <div class="row items-center q-gutter-x-xs no-wrap">
-        <q-icon name="smart_toy" size="20px" />
-        <div class="text-subtitle1">AI 助手</div>
-        <q-icon
-          name="help"
-          size="12px"
-          class="cursor-pointer"
-          @click="openAIAssistantHelp"
-        />
-        <AISelector v-model="selectedApi" :dense="true" />
-      </div>
-      <q-btn icon="close" size="sm" flat dense @click.stop="$emit('close')" />
-    </div>
+  <section class="ai-assistant">
+    <header class="row items-center no-wrap">
+      <q-icon name="auto_awesome" color="primary" size="16px" />
+      <strong>Agent</strong>
+      <span class="ellipsis col">{{ commandContext.name || language }}</span>
+      <q-btn
+        flat
+        dense
+        round
+        size="sm"
+        icon="help_outline"
+        aria-label="帮助"
+        @click="openAIAssistantHelp"
+      />
+      <q-btn
+        flat
+        dense
+        round
+        size="sm"
+        icon="close"
+        aria-label="切换到 IDE"
+        @click="$emit('close')"
+      />
+    </header>
 
     <AIChatHistory
+      v-if="chatHistory.length"
       :messages="chatHistory"
+      :streaming="streamingResponse"
       :render-md="renderMd"
       @undo-edit="undoLastEdit"
     />
+    <div v-else class="welcome">
+      <strong>想对当前脚本做什么？</strong>
+      <button
+        v-for="item in suggestions"
+        :key="item.text"
+        @click="suggest(item.text)"
+      >
+        <q-icon :name="item.icon" size="16px" />{{ item.text }}
+      </button>
+    </div>
 
-    <div class="input-container q-px-sm q-py-xs">
+    <div class="composer">
       <q-input
+        ref="input"
         v-model="prompt"
         type="textarea"
         borderless
         dense
         autogrow
-        autofocus
         :disable="streamingResponse"
-        :placeholder="`描述需求，Agent 将直接编辑 ${language} 脚本`"
-        @keydown.enter.exact.prevent="handleSubmit"
-        @keydown.shift.enter.prevent="prompt += '\n'"
+        placeholder="描述需求，或询问选中的代码…"
+        @keydown.enter.exact="submitOnEnter"
       />
-      <div class="row items-center justify-between q-gutter-x-xs">
-        <div class="row items-center q-gutter-x-xs">
-          <q-btn
-            flat
-            dense
-            size="sm"
-            icon="html"
-            :color="renderMd ? 'primary' : 'grey'"
-            @click="renderMd = !renderMd"
-          >
-            <q-tooltip>切换 Markdown 渲染</q-tooltip>
-          </q-btn>
-          <q-btn
-            flat
-            dense
-            size="sm"
-            icon="undo"
-            :disable="!hasTaskChanges || streamingResponse"
-            @click="rollbackTask"
-          >
-            <q-tooltip>回滚本次 Agent 任务</q-tooltip>
-          </q-btn>
-          <q-btn
-            flat
-            dense
-            size="sm"
-            icon="clear_all"
-            :disable="streamingResponse"
-            @click="clearHistory"
-          >
-            <q-tooltip>清空当前脚本的对话</q-tooltip>
-          </q-btn>
-        </div>
+      <div class="row items-center no-wrap">
+        <AISelector v-model="selectedApi" dense />
         <q-btn
           flat
           dense
+          round
           size="sm"
-          :label="streamingResponse ? '停止' : '发送'"
+          icon="more_horiz"
+          aria-label="对话设置"
+        >
+          <q-menu auto-close>
+            <q-list dense>
+              <q-item clickable @click="renderMd = !renderMd">
+                <q-item-section>{{
+                  renderMd ? "查看原文" : "渲染 Markdown"
+                }}</q-item-section>
+              </q-item>
+              <q-item
+                clickable
+                :disable="streamingResponse"
+                @click="clearHistory"
+              >
+                <q-item-section>清空当前对话</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
+        <q-btn
+          v-if="hasTaskChanges"
+          flat
+          dense
+          round
+          size="sm"
+          icon="undo"
+          :disable="streamingResponse"
+          @click="rollbackTask"
+        >
+          <q-tooltip>回滚本次任务</q-tooltip>
+        </q-btn>
+        <q-btn
+          round
+          unelevated
+          size="sm"
+          :aria-label="streamingResponse ? '停止' : '发送'"
           :disable="!streamingResponse && !prompt.trim()"
           :color="streamingResponse ? 'negative' : 'primary'"
-          :icon="streamingResponse ? 'stop' : 'send'"
+          :icon="streamingResponse ? 'stop' : 'arrow_upward'"
           @click="handleSubmit"
         >
-          <q-tooltip v-if="!streamingResponse">
-            Enter 发送，Shift+Enter 换行
-          </q-tooltip>
+          <q-tooltip>{{
+            streamingResponse ? "停止" : "Enter 发送，Shift+Enter 换行"
+          }}</q-tooltip>
         </q-btn>
       </div>
     </div>
-  </q-card>
+  </section>
 </template>
 
 <script>
@@ -92,6 +118,8 @@ import AISelector from "components/ai/AISelector.vue";
 import AIChatHistory from "components/ai/AIChatHistory.vue";
 import { runEditorAgent } from "js/ai/editorAgent.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
+
+const { createTimeline } = require("js/aiConversationUtils.js");
 
 const CHANGE_TOOL_NAMES = [
   "replace_code",
@@ -107,10 +135,6 @@ export default defineComponent({
     AIChatHistory,
   },
   props: {
-    code: {
-      type: String,
-      default: "",
-    },
     language: {
       type: String,
       default: "",
@@ -141,10 +165,24 @@ export default defineComponent({
       chatHistory: [],
       currentRequest: null,
       renderMd: true,
+      suggestions: [
+        { icon: "add", text: "帮我编写一个脚本" },
+        { icon: "code", text: "解释选中的代码" },
+        { icon: "bug_report", text: "检查当前脚本的问题" },
+      ],
       hasTaskChanges: false,
     };
   },
   methods: {
+    suggest(text) {
+      this.prompt = text;
+      this.$refs.input.focus();
+    },
+    submitOnEnter(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      this.handleSubmit();
+    },
     async handleSubmit() {
       if (this.streamingResponse) {
         this.stopStreaming();
@@ -160,21 +198,11 @@ export default defineComponent({
       this.editorAdapter.beginTask();
       this.commandAdapter?.beginTask?.();
       this.hasTaskChanges = false;
-      const assistantMessage = {
-        role: "assistant",
-        content: "",
-        streaming: true,
-      };
-      this.chatHistory.push(
-        { role: "user", content: userPrompt },
-        assistantMessage
-      );
-      const reactiveAssistantMessage =
-        this.chatHistory[this.chatHistory.length - 1];
+      const history = this.chatHistory.slice();
+      this.chatHistory.push({ role: "user", content: userPrompt });
       this.prompt = "";
       this.streamingResponse = true;
-
-      const history = this.chatHistory.slice(0, -2);
+      const timeline = createTimeline(this.chatHistory);
       const response = await runEditorAgent({
         prompt: userPrompt,
         language: this.language,
@@ -187,45 +215,24 @@ export default defineComponent({
           onFetch: (controller) => {
             this.currentRequest = controller;
           },
-          onStream: (text) => {
-            if (text) reactiveAssistantMessage.content += text;
-          },
-          onToolStart: (event) => {
-            const message = {
-              role: "tool",
-              id: event.id,
-              toolName: event.name,
-              args: event.args,
-              status: "running",
-            };
-            this.chatHistory.push(message);
-          },
+          ...timeline,
           onToolEnd: (event) => {
-            const message = this.chatHistory.find(
-              (item) => item.role === "tool" && item.id === event.id
-            );
-            if (message) {
-              message.status = event.success ? "success" : "error";
-              message.result = event.result;
-            }
+            timeline.onToolEnd(event);
             if (event.success && CHANGE_TOOL_NAMES.includes(event.name)) {
               this.hasTaskChanges = true;
             }
           },
         },
-      });
+      }).catch((error) => ({ success: false, error: error.message }));
 
-      reactiveAssistantMessage.streaming = false;
       this.streamingResponse = false;
       this.currentRequest = null;
       if (response.cancelled) {
-        reactiveAssistantMessage.content ||= "已停止本次任务。";
+        timeline.finish("已停止本次任务。");
       } else if (!response.success) {
-        reactiveAssistantMessage.content ||= `Agent 执行失败：${response.error}`;
-      } else if (!reactiveAssistantMessage.content.trim()) {
-        reactiveAssistantMessage.content = this.hasTaskChanges
-          ? "代码修改已完成。"
-          : "任务已完成，代码无需修改。";
+        timeline.finish(`Agent 执行失败：${response.error}`);
+      } else {
+        timeline.finish();
       }
       this.saveChatHistory();
     },
@@ -241,6 +248,7 @@ export default defineComponent({
           status: "success",
           result,
         });
+        this.saveChatHistory();
       }
     },
     rollbackTask() {
@@ -257,6 +265,7 @@ export default defineComponent({
           description: "已回滚本次 AI 任务中的代码和命令配置修改",
         },
       });
+      this.saveChatHistory();
     },
     clearHistory() {
       this.chatHistory = [];
@@ -284,7 +293,7 @@ export default defineComponent({
   },
   beforeUnmount() {
     this.currentRequest?.abort?.();
-    this.saveChatHistory();
+    if (this.streamingResponse) this.saveChatHistory();
   },
 });
 </script>
@@ -294,32 +303,64 @@ export default defineComponent({
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 5px;
+  background: color-mix(in srgb, var(--utools-bg-color) 88%, transparent);
+  font-size: 12px;
 }
-
-.body--dark .ai-assistant {
-  background-color: #1e1e1e;
-  box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.5);
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px 8px;
+header {
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
   border-bottom: 1px solid var(--border-color);
 }
-
-.input-container {
-  flex-shrink: 0;
-  background: var(--utools-bg-color);
-  border-radius: 4px;
+header span {
+  opacity: 0.6;
+  margin-left: 4px;
 }
-
-.input-container :deep(textarea) {
+.welcome {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: flex-start;
+}
+.welcome strong {
+  padding: 8px;
+  font-size: 14px;
+}
+.welcome button {
+  border: none;
+  background: none;
+  color: inherit;
+  opacity: 0.75;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.welcome button:hover {
+  opacity: 1;
+  background: var(--transparent-bg-color);
+}
+.welcome i {
+  margin-right: 8px;
+}
+.composer {
+  margin: 9px;
+  padding: 4px 9px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: var(--transparent-bg-color);
+  border-radius: 12px;
+}
+.composer:focus-within {
+  border-color: var(--q-primary);
+}
+.composer .row {
+  gap: 4px;
+}
+.composer :deep(textarea) {
+  min-height: 54px;
   max-height: 120px;
   overflow-y: auto;
   font-size: 13px;
-  padding: 2px 4px !important;
 }
 </style>

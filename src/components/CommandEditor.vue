@@ -1,7 +1,7 @@
 <template>
   <div class="command-editor">
     <CommandConfig
-      v-if="!isRunCodePage && showCommandConfig"
+      v-if="!isRunCodePage"
       v-model="commandManager.state.currentCommand"
       :can-save="canCommandSave"
       @action="handleAction"
@@ -19,10 +19,20 @@
         :command-code="agentSessionKey"
         :current-content="currentCommand.cmd || ''"
         :current-program="currentCommand.program"
-        :show-controls="isRunCodePage || !showCommandConfig"
+        :show-controls="isRunCodePage"
         :can-command-save="canCommandSave"
         @action="handleAction"
       />
+      <div class="mode-switch" role="group" aria-label="编辑模式">
+        <q-btn
+          v-for="mode in ['Agent', 'IDE']"
+          :key="mode"
+          flat dense no-caps
+          :label="mode"
+          :aria-pressed="agentMode === (mode === 'Agent')"
+          @click="agentMode = mode === 'Agent'"
+        />
+      </div>
     </div>
 
     <!-- 编辑器 -->
@@ -36,7 +46,7 @@
       :command-adapter="agentCommandAdapter"
       :session-key="agentSessionKey"
       @saveHistory="saveToHistory"
-      @request-full-screen="requestFullScreen"
+      v-model:agent-mode="agentMode"
       placeholder="在这里编写脚本，点击运行查看结果"
       class="codeEditor"
       ref="editor"
@@ -107,7 +117,7 @@ export default {
     return {
       programLanguages: Object.keys(programs),
       showComposer: false,
-      showCommandConfig: true,
+      agentMode: true,
       listener: null,
       agentCommandTaskSnapshot: null,
       draftAgentSessionKey: `draft-command-${getUniqueId({ short: true })}`,
@@ -332,9 +342,6 @@ export default {
           break;
       }
     },
-    requestFullScreen(value) {
-      this.showCommandConfig = !value;
-    },
   },
 };
 </script>
@@ -353,6 +360,18 @@ export default {
 
 .body--dark .command-editor {
   background-color: #1e1e1e;
+}
+
+.mode-switch {
+  display: flex;
+  padding: 2px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: var(--transparent-bg-color);
+}
+.mode-switch [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--q-primary) 15%, transparent);
+  color: var(--q-primary);
 }
 
 .command-editor-header {

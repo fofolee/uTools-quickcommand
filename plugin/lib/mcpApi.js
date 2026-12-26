@@ -1,6 +1,6 @@
 // 只探测类型索引中的已知路径，不调用 API，不向模型返回宿主对象或属性值。
 const guide =
-  "优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。需要这些能力时先 qc_search_api 再 qc_get_api 核对签名和可用性。以上指 program=quickcommand，HTML iframe 只可能注入 quickcommand 和 utools，外部解释器没有这些全局对象。";
+  "优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。需要这些能力时先用 qc_api 传 query 搜索，再传 name 核对签名和可用性。以上指 program=quickcommand，HTML iframe 只可能注入 quickcommand 和 utools，外部解释器没有这些全局对象。";
 
 function runtime() {
   return {
@@ -76,7 +76,7 @@ function get({ name }) {
   const key = Object.keys(index).find(
     (n) => n.toLowerCase() === normalize(name)
   );
-  if (!key) throw Error("索引中没有该接口，请通过 qc_search_api 查找完整名称");
+  if (!key) throw Error("索引中没有该接口，请通过 qc_api 查找完整名称");
   const entry = index[key];
   return {
     ok: true,

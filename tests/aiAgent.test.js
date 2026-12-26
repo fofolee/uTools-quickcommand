@@ -6,6 +6,7 @@ const {
   mergeToolCall,
 } = require("../plugin/lib/ai.js");
 const {
+  editorTools,
   trimHistory,
   createInitialContext,
   findUniqueText,
@@ -21,6 +22,35 @@ const {
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
+
+test("内置 AI 只复用环境、API 和原有运行工具", () => {
+  const tools = Object.keys(require("../plugin/plugin.json").tools).map(
+    (name) => ({ function: { name } })
+  );
+  assert.deepStrictEqual(
+    editorTools(tools).map((t) => t.function.name).sort(),
+    ["qc_api", "qc_get_environment", "qc_run_command"]
+  );
+  const run = tools.find((t) => t.function.name === "qc_run_command");
+  assert.ok(editorTools(tools).includes(run));
+});
+
+test("文本和工具调用按时间排列，重复 ID 不覆盖上一轮", () => {
+  const { createTimeline } = require("../src/js/aiConversationUtils.js");
+  const messages = [];
+  for (const n of [1, 2]) {
+    const timeline = createTimeline(messages);
+    timeline.onStream("先");
+    timeline.onStream("运行");
+    timeline.onToolStart({ id: "same", name: "qc_run_command" });
+    timeline.onToolEnd({ id: "same", success: n === 2, result: { n } });
+    timeline.onStream("分析结果");
+    timeline.finish();
+  }
+  assert.deepStrictEqual(messages.map(m => m.content || m.status),
+    ["先运行", "error", "分析结果", "先运行", "success", "分析结果"]);
+  assert.strictEqual(messages[1].result.n, 1);
+});
 
 test("解析对象和 JSON 工具参数", () => {
   assert.deepStrictEqual(parseToolArguments('{"old_text":"a"}'), {

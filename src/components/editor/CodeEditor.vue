@@ -1,11 +1,6 @@
 <template>
   <div class="code-editor" :style="{ height: height + 'px' }">
-    <div
-      class="editor-container"
-      :style="{
-        width: showAIAssistant ? `calc(100% - ${aiAssistantWidth}px)` : '100%',
-      }"
-    >
+    <div class="editor-container">
       <div ref="editorContainer" class="monaco-container" />
       <div class="placeholder-wrapper" v-show="showPlaceholder">
         <div class="placeholder">
@@ -15,24 +10,23 @@
     </div>
 
     <!-- AI助手侧边栏 -->
-    <Transition name="slide">
+    <AssistantPane
+      v-if="hasAIAssistant && (showAIAssistant || assistantMounted)"
+      v-show="showAIAssistant"
+      :default-width="aiAssistantWidth"
+    >
       <AIAssistantSideBar
-        v-if="showAIAssistant && hasAIAssistant"
-        class="ai-assistant-panel"
-        :style="{ width: aiAssistantWidth + 'px' }"
-        :code="modelValue"
         :language="language"
         :editor-adapter="editorAdapter"
         :command-context="commandContext"
         :command-adapter="commandAdapter"
         :session-key="sessionKey"
         @close="toggleAIAssistant(false)"
-        @update-code="updateEditorValue"
       />
-    </Transition>
+    </AssistantPane>
 
     <!-- AI助手按钮 -->
-    <div class="ai-button-wrapper" v-if="hasAIAssistant">
+    <div class="ai-button-wrapper" v-if="hasAIAssistant && agentMode === undefined">
       <q-btn
         round
         dense
@@ -50,6 +44,7 @@
 import * as monaco from "monaco-editor";
 import importAll from "js/common/importAll.js";
 import { defineComponent } from "vue";
+import AssistantPane from "components/ai/AssistantPane.vue";
 import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
 import editorOptions from "js/options/editorOptions.js";
 const { findUniqueText } = require("js/ai/editorAgentUtils.js");
@@ -79,6 +74,7 @@ const typeDefinitions = {
 export default defineComponent({
   name: "CodeEditor",
   components: {
+    AssistantPane,
     AIAssistantSideBar,
   },
   props: {
@@ -117,6 +113,7 @@ export default defineComponent({
       type: Object,
       default: () => ({}),
     },
+    agentMode: { type: Boolean, default: undefined },
     hasAIAssistant: {
       type: Boolean,
       default: true,
@@ -142,18 +139,25 @@ export default defineComponent({
     "update:modelValue",
     "update:cursorPosition",
     "saveHistory",
-    "requestFullScreen",
+    "update:agentMode",
   ],
   data() {
     return {
       resizeTimeout: null,
-      showAIAssistant: false,
+      localAgentMode: false,
+      assistantMounted: false,
       wordWrap: "off",
       agentTaskSnapshot: null,
       agentEditSnapshots: [],
     };
   },
   watch: {
+    showAIAssistant: {
+      immediate: true,
+      handler(visible) {
+        if (visible) this.assistantMounted = true;
+      },
+    },
     // 监听 v-model 值变化
     modelValue: {
       immediate: true,
@@ -249,6 +253,7 @@ export default defineComponent({
     },
     // 销毁编辑器
     destroyEditor() {
+      clearTimeout(this.resizeTimeout);
       window.removeEventListener("resize", this.resizeEditor);
       if (!this.codeEditor) return;
       this.codeEditor.dispose();
@@ -634,11 +639,14 @@ export default defineComponent({
       }
     },
     toggleAIAssistant(value) {
-      this.showAIAssistant = value;
-      this.$emit("requestFullScreen", value);
+      this.localAgentMode = value;
+      this.$emit("update:agentMode", value);
     },
   },
   computed: {
+    showAIAssistant() {
+      return this.agentMode ?? this.localAgentMode;
+    },
     editorAdapter() {
       return {
         read: () => this.readEditorContext(),
@@ -663,6 +671,7 @@ export default defineComponent({
 <style scoped>
 .code-editor {
   width: 100%;
+  container-type: inline-size;
   overflow: hidden;
   position: relative;
   border-radius: 4px;
@@ -670,6 +679,8 @@ export default defineComponent({
 }
 
 .editor-container {
+  position: relative;
+  min-width: 0;
   flex: 1;
   height: 100%;
 }
@@ -677,21 +688,6 @@ export default defineComponent({
 .monaco-container {
   width: 100%;
   height: 100%;
-}
-
-.ai-assistant-panel {
-  height: 100%;
-  transition: width 0.3s ease;
-}
-
-.slide-enter-active,
-.slide-leave-active {
-  transition: transform 0.3s ease;
-}
-
-.slide-enter-from,
-.slide-leave-to {
-  transform: translateX(100%);
 }
 
 .ai-button-wrapper {

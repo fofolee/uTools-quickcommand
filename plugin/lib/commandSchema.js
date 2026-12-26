@@ -1,5 +1,5 @@
 /**
- * 快捷命令的数据结构说明，qc_get_schema 直接返回这段文本给 AI Agent
+ * 快捷命令的数据结构说明，qc_get_environment 直接返回这段文本给 AI Agent
  */
 module.exports = `# 快捷命令数据结构
 
@@ -91,8 +91,8 @@ module.exports = `# 快捷命令数据结构
 }
 
 ## 开发流程
-先 qc_get_environment，再查 API。用 qc_validate_command 校验，qc_preview_command 实跑，确认后 qc_create_command。调试时看 logs、output、error、durationMs。仅等待脚本返回的 Promise，超时不会中止脚本。不要将不可信输入直接插入 {{input}}。
-更新前 qc_get_command，传回 revision 避免并发覆盖。qc_patch_command 支持旧文本唯一替换或合并配置。qc_list_versions、qc_get_version、qc_restore_version 共用编辑器的脚本版本历史，不恢复触发等配置。
+先 qc_get_environment，再查 API。用 qc_run_command 传 command 和 validateOnly=true 校验，去掉 validateOnly 实跑，确认后 qc_create_command。调试时看 logs、output、error、durationMs。仅等待脚本返回的 Promise，超时不会中止脚本。不要将不可信输入直接插入 {{input}}。
+更新前 qc_get_command，传回 revision 避免并发覆盖。qc_update_command 支持旧文本唯一替换或合并配置。qc_get_versions、qc_restore_version 共用编辑器的脚本版本历史，不恢复触发等配置。
 
 ## 返回值约定
 

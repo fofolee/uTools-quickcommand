@@ -7,25 +7,36 @@
     <div class="chat-history">
       <div
         v-for="(message, index) in messages"
-        :key="message.id || index"
+        :key="index"
         :class="['chat-message-wrapper', message.role]"
       >
         <div v-if="message.role === 'tool'" class="tool-card">
-          <div class="tool-header">
-            <q-icon
-              :name="getToolIcon(message)"
-              :color="getToolColor(message)"
-              size="16px"
-            />
-            <div class="tool-content">
-              <div class="tool-title">{{ getToolTitle(message) }}</div>
-              <div v-if="getToolSummary(message)" class="tool-summary">
-                {{ getToolSummary(message) }}
+          <div class="row items-center no-wrap">
+            <button
+              class="tool-header"
+              :aria-expanded="isExpanded(message, index)"
+              @click="toggleExpanded(message, index)"
+            >
+              <q-icon
+                :name="getToolIcon(message)"
+                :color="getToolColor(message)"
+                size="16px"
+              />
+              <div class="tool-content">
+                <div class="tool-title">{{ getToolTitle(message) }}</div>
+                <div v-if="getToolSummary(message)" class="tool-summary">
+                  {{ getToolSummary(message) }}
+                </div>
               </div>
-            </div>
-            <q-spinner v-if="message.status === 'running'" size="14px" />
+              <q-spinner v-if="message.status === 'running'" size="14px" />
+              <q-icon
+                :name="
+                  isExpanded(message, index) ? 'expand_less' : 'expand_more'
+                "
+              />
+            </button>
             <q-btn
-              v-else-if="isUndoableEdit(message)"
+              v-if="!streaming && index === undoIndex"
               flat
               dense
               round
@@ -37,6 +48,21 @@
             </q-btn>
           </div>
 
+          <div v-if="isExpanded(message, index)" class="tool-details">
+            <strong>{{ message.toolName }}</strong>
+            <template v-if="message.args">
+              <div>参数</div>
+              <pre>{{ formatData(message.args) }}</pre>
+            </template>
+            <div>
+              {{
+                message.persisted
+                  ? "历史摘要（完整结果仅本次会话可见）"
+                  : "调用结果"
+              }}
+            </div>
+            <pre>{{ formatData(message.result) || "等待返回…" }}</pre>
+          </div>
           <CodeDiffViewer
             v-if="hasDiff(message)"
             class="tool-diff"
@@ -58,7 +84,9 @@
               dense
               no-caps
               size="xs"
-              :icon-right="isExpanded(message, index) ? 'expand_less' : 'expand_more'"
+              :icon-right="
+                isExpanded(message, index) ? 'expand_less' : 'expand_more'
+              "
               :label="isExpanded(message, index) ? '收起' : '展开完整提问'"
               class="expand-btn"
               @click="toggleExpanded(message, index)"
@@ -75,12 +103,10 @@
             class="message-content pre-text"
             v-text="message.content"
           />
-          <q-spinner-dots
-            v-if="message.role === 'assistant' && message.streaming"
-            color="primary"
-            size="18px"
-          />
         </div>
+      </div>
+      <div v-if="streaming" class="q-px-sm">
+        <q-spinner-dots color="primary" size="18px" />
       </div>
     </div>
   </q-scroll-area>
@@ -91,6 +117,9 @@ import { defineComponent } from "vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 
 const toolLabels = {
+  qc_api: "查阅 API",
+  qc_get_environment: "读取运行环境",
+  qc_run_command: "运行命令",
   read_code: "读取最新代码",
   replace_code: "局部修改代码",
   replace_selection: "修改选中代码",
@@ -111,6 +140,7 @@ export default defineComponent({
       type: Array,
       default: () => [],
     },
+    streaming: Boolean,
     renderMd: {
       type: Boolean,
       default: true,
@@ -122,24 +152,48 @@ export default defineComponent({
       expandedItems: {},
     };
   },
+  computed: {
+    undoIndex() {
+      for (let i = this.messages.length - 1; i >= 0; i--) {
+        const message = this.messages[i];
+        if (message.role !== "tool") continue;
+        if (["rollback", "undo"].includes(message.toolName)) break;
+        if (this.isUndoableEdit(message)) return i;
+      }
+      return -1;
+    },
+    lastUpdate() {
+      const m = this.messages[this.messages.length - 1];
+      return [this.messages.length, m?.content, m?.status, this.streaming];
+    },
+  },
+  mounted() {
+    this.scrollToBottom();
+  },
   methods: {
+    formatData(value) {
+      return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    },
     scrollToBottom() {
       this.$nextTick(() => {
         const scrollArea = this.$refs.scrollArea;
         if (!scrollArea) return;
         const target = scrollArea.getScrollTarget();
-        scrollArea.setScrollPosition("vertical", target.scrollHeight, 200);
+        scrollArea.setScrollPosition("vertical", target.scrollHeight, 0);
       });
     },
     getAssistantMsg(content) {
       return window.aiResponseParser(content || "");
     },
     getToolTitle(message) {
+      if (message.toolName === "qc_run_command" && message.args?.validateOnly)
+        return "校验草稿";
       return toolLabels[message.toolName] || message.toolName || "Agent 工具";
     },
     getToolIcon(message) {
       if (message.status === "error") return "error_outline";
       if (message.status === "running") return "pending";
+      if (message.toolName === "qc_run_command") return "play_arrow";
       if (message.toolName === "get_diagnostics") return "fact_check";
       if (message.toolName === "update_command_config") return "tune";
       if (["undo", "rollback"].includes(message.toolName)) return "undo";
@@ -166,10 +220,12 @@ export default defineComponent({
         const count = message.result?.diagnostics?.length || 0;
         return count ? `发现 ${count} 条诊断信息` : "未发现语法问题";
       }
+      if (message.toolName === "qc_run_command" && message.result?.durationMs != null)
+        return `耗时 ${message.result.durationMs} ms`;
       return message.result?.description || "";
     },
     getItemKey(message, index) {
-      return message.id || `${message.role}-${index}`;
+      return `${message.role}-${index}`;
     },
     isExpanded(message, index) {
       return Boolean(this.expandedItems[this.getItemKey(message, index)]);
@@ -184,10 +240,7 @@ export default defineComponent({
     },
     getVisibleUserContent(message, index) {
       const content = message.content || "";
-      if (
-        !this.isLongUserMessage(message) ||
-        this.isExpanded(message, index)
-      ) {
+      if (!this.isLongUserMessage(message) || this.isExpanded(message, index)) {
         return content;
       }
       const lines = content.split("\n").slice(0, 6).join("\n");
@@ -241,11 +294,10 @@ export default defineComponent({
     },
   },
   watch: {
-    messages: {
-      handler() {
+    lastUpdate() {
+      const el = this.$refs.scrollArea?.getScrollTarget();
+      if (el && el.scrollHeight - el.clientHeight - el.scrollTop < 40)
         this.scrollToBottom();
-      },
-      deep: true,
     },
   },
 });
@@ -268,18 +320,38 @@ export default defineComponent({
 }
 
 .chat-message-wrapper {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-color);
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
 }
 
 .chat-message-wrapper.user {
-  color: var(--q-primary);
-  background: rgba(127, 127, 127, 0.05);
+  margin: 12px 10px 6px 24px;
+  padding: 8px 11px;
+  border-radius: 12px 12px 3px 12px;
+  background: color-mix(in srgb, var(--q-primary) 12%, transparent);
 }
 
 .message-content {
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.65;
+  user-select: text;
+}
+.message-content :deep(p) {
+  margin: 3px 0;
+}
+.tool-details {
+  font-size: 11px;
+  margin-top: 6px;
+  user-select: text;
+}
+.tool-details pre {
+  max-height: 190px;
+  padding: 8px;
+  margin: 3px 0 6px;
+  background: var(--transparent-bg-color);
+  border-radius: 5px;
+  white-space: pre-wrap;
+  overflow: auto;
 }
 
 .message-content.pre-text {
@@ -319,7 +391,14 @@ export default defineComponent({
 }
 
 .tool-header {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -337,8 +416,8 @@ export default defineComponent({
 
 .tool-summary {
   margin-top: 1px;
-  color: #888;
-  font-size: 10px;
+  opacity: 0.72;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

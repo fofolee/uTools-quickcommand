@@ -180,7 +180,7 @@
         </q-toggle>
       </div>
       <div class="text-grey-7 q-mt-xs" style="font-size: 12px">
-        权限适用于内置 AI 的命令工具和外部 MCP。开启运行后，Agent 可直接执行临时脚本，请仅连接可信的 Agent。
+        运行开关同时控制内置 AI 和外部 MCP 的脚本执行。读取、写入和删除权限用于外部 MCP 的命令管理。
       </div>
     </div>
     <div class="flex justify-end q-gutter-sm q-px-sm q-mt-md">

@@ -45,7 +45,14 @@ function findUniqueText(code, oldText) {
   return firstIndex;
 }
 
+function editorTools(tools = []) {
+  return tools.filter(({ function: spec }) =>
+    ["qc_api", "qc_get_environment", "qc_run_command"].includes(spec.name)
+  );
+}
+
 module.exports = {
+  editorTools,
   trimHistory,
   createInitialContext,
   findUniqueText,

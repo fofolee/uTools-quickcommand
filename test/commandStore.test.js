@@ -132,3 +132,59 @@ assert.ok(!features.has(code));
 assert.throws(() => store.get(code), /没有找到/);
 
 console.log("commandStore 自检通过");
+
+// 沿用上面的内存数据库，验证合并后的工具分流，不修改真实插件权限。
+async function testMergedTools() {
+  window.utools.getNativeId = () => "test";
+  db.set("cfg_test_profile", { mcpPermissions: { delete: true } });
+  const { internal: { call } } = require("../plugin/lib/quickcommandMcp");
+  const history = [];
+  window.qcBridge = {
+    history: {
+      appendVersion(_, entry) {
+        if (history[0]?.content !== entry.content)
+          history.unshift({ ...entry, id: String(history.length) });
+      },
+      listVersions: () => history,
+      getVersionContent: (_, id) => history.find(v => v.id === id).content,
+    },
+    removeHistory() {},
+    runCommand: command => ({ output: [command.cmd] }),
+  };
+  const use = async (name, args) => {
+    const result = await call("qc_" + name, args);
+    assert.strictEqual(result.ok, true, result.error);
+    return result;
+  };
+  const command = { ...draft, tags: ["合并验收"] };
+  const size = db.size;
+  await use("run_command", { command });
+  assert.strictEqual(db.size, size);
+  const { code } = await use("create_command", { command });
+  const second = await use("create_command", { command });
+  const list = await use("list_commands", { keyword: "不存在" });
+  assert.strictEqual(list.total, 0);
+  assert(list.tags.some(t => t.tag === "合并验收" && t.count === 2));
+  await use("update_command", { codes: [code, second.code], enabled: false });
+  assert(!features.has(code) && !features.has(second.code));
+  await use("update_command", { code, enabled: true });
+  assert(features.has(code));
+  await use("update_command", { code, oldText: "1", newText: "2" });
+  assert.deepStrictEqual((await use("run_command", { code })).output, ["console.log(2)"]);
+  await use("update_command", { code, patch: { features: { explain: "修改后" } } });
+  const { versions } = await use("get_versions", { code });
+  const versionId = versions[1].id;
+  assert.strictEqual((await use("get_versions", { code, versionId })).cmd, draft.cmd);
+  await use("restore_version", { code, versionId });
+  assert.strictEqual(store.get(code).cmd, draft.cmd);
+  assert.strictEqual(store.get(code).features.explain, "修改后");
+  await use("update_command", { code, command });
+  await use("delete_command", { code });
+  await use("delete_command", { code: second.code });
+  assert.strictEqual(db.size, size);
+  console.log("MCP 合并工具分流通过");
+}
+testMergedTools().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -93,13 +93,22 @@ quasar build
 
 把快捷命令的增删改查开放给外部 AI Agent（Claude Code、Codex、Cursor 等），让它帮你批量写命令、改命令。
 
-使用步骤：
+命令编辑器默认以 Agent 模式打开，可切换到 IDE 模式专注写代码。内置 AI 使用 6 个编辑器工具，另复用环境查询、API 查阅和命令运行这 3 个工具。点击对话中的工具记录可查看参数和结果。已保存命令和版本的管理工具仅对外部 MCP 提供。内置 AI 直接调用插件内部接口，无需启用 uTools MCP 服务。
 
-1. 在 uTools 的 `设置 → MCP 服务` 里开启本地 MCP 服务，并用它的一键写入功能把 uTools 加进 AI Agent 的 MCP 配置
-2. 打开任意命令的编辑器，点右侧 AI 助手里的齿轮图标，在 `API配置` 弹窗底部按需打开 AI Agent 的 `读取` / `写入` / `运行` 开关
-3. 让 Agent 调用 `qc_get_schema` 了解命令格式后再动手
+外部 Agent 需要在 uTools 的「设置 → MCP 服务」中连接。「AI 配置」中的运行开关也适用于内置 AI。默认只关闭删除。运行权限允许执行临时脚本，请仅连接可信的 Agent。
 
-提供的工具：`qc_list_commands`、`qc_get_command`、`qc_list_tags`、`qc_get_schema`、`qc_create_command`、`qc_update_command`、`qc_delete_command`、`qc_set_enabled`、`qc_run_command`。
+| 工具 | 用法 |
+| --- | --- |
+| `qc_get_environment` | 查询环境和权限，传 `includeSchema: true` 获取命令格式 |
+| `qc_api` | 用 `query` 搜索或用 `name` 查看完整接口文档 |
+| `qc_run_command` | 用 `code` 运行已保存命令，或用 `command` 执行临时草稿。草稿加 `validateOnly: true` 只校验，无需运行权限 |
+| `qc_list_commands` | 返回命令摘要和全局标签统计 |
+| `qc_get_command` | 读取命令及版本号 `revision` |
+| `qc_create_command` | 保存新命令并注册触发规则 |
+| `qc_update_command` | 按 `code` 传完整命令、补丁或精确替换文本。启停操作单独传 `enabled` 和 `code` 或 `codes` |
+| `qc_delete_command` | 删除自建命令及其历史 |
+| `qc_get_versions` | 按 `code` 列出历史，附加 `versionId` 查看脚本 |
+| `qc_restore_version` | 恢复历史脚本和语言，保留当前配置 |
 
 插件自带的默认命令（code 以 `default_` 开头）不能被读写。
 

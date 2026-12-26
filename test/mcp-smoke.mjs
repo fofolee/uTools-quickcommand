@@ -100,8 +100,8 @@ async function use(method, args = {}, expected = true) {
   return result;
 }
 
-const env = await use("get_environment");
-assert((await use("get_schema")).schema.includes("quickcommand.payload"));
+const env = await use("get_environment", { includeSchema: true });
+assert(env.schema.includes("quickcommand.payload"));
 const api = {};
 for (const [namespace, query] of [
   ["quickcommand", "解析 HTML"],
@@ -109,9 +109,9 @@ for (const [namespace, query] of [
   ["quickcomposer", "反转字符串"],
   ["electron", "availableFormats"],
 ]) {
-  const search = await use("search_api", { namespace, query });
+  const search = await use("api", { namespace, query });
   const { name } = search.results[0];
-  const info = await use("get_api", { name });
+  const info = await use("api", { name });
   assert(info.available && info.signatures.length);
   api[namespace] = name;
 }
@@ -130,16 +130,16 @@ const command = {
   })()`,
 };
 await use(
-  "validate_command",
-  { command: { ...command, cmd: "console.log(" } },
+  "run_command",
+  { validateOnly: true, command: { ...command, cmd: "console.log(" } },
   false
 );
-await use("validate_command", { command });
+await use("run_command", { command, validateOnly: true });
 if (!["read", "write", "run", "delete"].every((k) => env.permissions[k])) {
   console.log("已验证文档和校验工具，跳过需要四项权限的端到端测试");
   process.exit(0);
 }
-const preview = await use("preview_command", { command, input }, false);
+const preview = await use("run_command", { command, input }, false);
 assert.equal(preview.logs[0].args[0], "开始提取");
 const list = async () => (await use("list_commands", { tag: label })).commands;
 assert.equal((await list()).length, 0);
@@ -155,7 +155,7 @@ try {
   ]);
   assert.equal(original.command.triggerByName, true);
   await use("run_command", { code, input }, false);
-  const fixed = await use("patch_command", {
+  const fixed = await use("update_command", {
     code,
     oldText: '"h2"',
     newText: '"h1"',
@@ -166,7 +166,7 @@ try {
   assert.equal(result.output[1].reverse, "令命捷快");
   assert.equal(typeof result.durationMs, "number");
   await use(
-    "patch_command",
+    "update_command",
     { code, patch: { output: "text" }, revision: original.revision },
     false
   );
@@ -180,10 +180,10 @@ try {
     },
   });
   assert.deepEqual(updated.command.features.cmds, [label + "改名"]);
-  const versions = (await use("list_versions", { code })).versions;
+  const versions = (await use("get_versions", { code })).versions;
   const versionId = versions[1].id;
   assert.equal(
-    (await use("get_version", { code, versionId })).cmd,
+    (await use("get_versions", { code, versionId })).cmd,
     fixed.command.cmd
   );
   const restored = await use("restore_version", {
@@ -193,9 +193,9 @@ try {
   });
   assert.equal(restored.command.cmd, fixed.command.cmd);
   assert.equal(restored.command.features.explain, label + "改名");
-  await use("preview_command", { command: restored.command, input });
+  await use("run_command", { command: restored.command, input });
   const timeout = await use(
-    "preview_command",
+    "run_command",
     {
       command: { ...command, cmd: "quickcommand.asyncSleep(500)" },
       timeout: 80,
@@ -203,12 +203,16 @@ try {
     false
   );
   assert.match(timeout.error, /未响应/);
-  await use("set_enabled", { codes: [code], enabled: false });
+  await use("update_command", { codes: [code], enabled: false });
   assert.equal((await list())[0].enabled, false);
-  assert((await use("list_tags")).tags.some((t) => t.tag === label));
+  assert(
+    (await use("list_commands", { tag: label })).tags.some(
+      (t) => t.tag === label
+    )
+  );
 } finally {
   await use("delete_command", { code });
   assert.equal((await list()).length, 0);
 }
-assert.equal(checked.size, 18);
-console.log("18 个 MCP 工具全部通过");
+assert.equal(checked.size, 10);
+console.log("10 个 MCP 工具全部通过");
