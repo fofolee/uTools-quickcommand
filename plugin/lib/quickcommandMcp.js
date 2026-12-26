@@ -85,7 +85,7 @@ const HANDLERS = {
   },
   qc_run_command: async (params) => {
     // 先确认命令真的存在，避免把空对象丢给界面侧的运行器
-    store.get(params.code);
+    const command = store.get(params.code);
     // 运行要靠界面侧的命令运行器（需要窗口、输出面板配合），插件页面没加载时用不了
     if (!window.qcBridge || typeof window.qcBridge.runCommand !== "function") {
       return {
@@ -95,7 +95,7 @@ const HANDLERS = {
       };
     }
     const output = await window.qcBridge.runCommand(
-      params.code,
+      command,
       params.input,
       params.timeout || 10000
     );
@@ -143,5 +143,9 @@ const applyPermissions = () => {
 
 // 权限在每次调用时从 profile 里读，所以不需要再暴露重注册的接口
 applyPermissions();
+
+if (utoolsFull.isDev?.()) {
+  require("../../test/dev-mcp.cjs")(withPermissionCheck);
+}
 
 module.exports = { applyPermissions, getPermissions, TOOL_GROUPS };

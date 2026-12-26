@@ -62,8 +62,17 @@ export default defineComponent({
   created: function () {
     // 给 preload 里的 MCP 工具用的桥接（运行命令需要界面侧的命令运行器）
     window.qcBridge = {
-      runCommand: (code, input, timeout) =>
-        this.runCommand(code, input, timeout),
+      runCommand: async (command, input, timeout) => {
+        if (command.program !== "html")
+          return this.runCommand(command, input, timeout);
+        const result = this.$refs.view?.$refs.result;
+        if (this.$route.name !== "configuration" || !result)
+          throw new Error("请先打开快捷命令主页再预览 HTML");
+        result.runResult = [];
+        command.cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");
+        await result.runCurrentCommand({ ...command, output: "html" });
+        return ["已请求在插件中预览 HTML"];
+      },
     };
     // Agent 改了命令后刷新列表
     window.addEventListener("qc:mcp-changed", () => {
@@ -267,13 +276,17 @@ export default defineComponent({
         this.runCommandSilently(featureCode);
       });
     },
-    runCommand(featureCode, mainInput, timeout = false) {
+    runCommand(target, mainInput, timeout = false) {
+      // MCP 已校验并读取命令，其他入口仍按 featureCode 查询。
+      const fromMcp = typeof target !== "string";
       return new Promise((reslove, reject) => {
         timeout &&
           setTimeout(() => {
-            reslove([`超过${timeout}ms未响应`]);
+            const message = `超过${timeout}ms未响应`;
+            if (fromMcp) reject(new Error(message));
+            else reslove([message]);
           }, timeout);
-        let command = dbManager.getDB("qc_" + featureCode);
+        const command = fromMcp ? target : dbManager.getDB("qc_" + target);
         let commandCode =
           command.program === "quickcomposer"
             ? generateFlowsCode(command.flows)
@@ -281,10 +294,14 @@ export default defineComponent({
         if (mainInput)
           commandCode = commandCode.replace(/\{\{input\}\}/g, mainInput);
         if (["quickcommand", "quickcomposer"].includes(command.program)) {
-          window.runCodeInSandbox(commandCode, (stdout, stderr) => {
-            stderr && reslove([stderr.toString()]);
-            reslove(stdout);
-          });
+          window.runCodeInSandbox(
+            commandCode,
+            (stdout, stderr) => {
+              if (fromMcp && stderr) return reject(new Error(String(stderr)));
+              reslove(stderr ? [stderr.toString()] : stdout);
+            },
+            fromMcp ? { enterData: { type: "text", payload: mainInput } } : {}
+          );
         } else {
           let option =
             command.program === "custom"
@@ -297,6 +314,7 @@ export default defineComponent({
             option,
             false,
             (stdout, stderr) => {
+              if (fromMcp && stderr) return reject(new Error(String(stderr)));
               stderr && reslove([stderr.toString()]);
               reslove([stdout]);
             },

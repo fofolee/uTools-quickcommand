@@ -34,7 +34,7 @@ const OUTPUTS = [
   "send",
   "notice",
 ];
-const PLATFORMS = ["win32", "darwin", "linux"];
+const PLATFORMS = ["win32", "linux", "darwin"];
 const CMD_TYPES = [
   "key",
   "regex",
@@ -190,9 +190,11 @@ const validateCommand = (command) => {
 };
 
 // 补齐派生字段，等价于 commandManager 里的 getValidCommand
-const normalizeCommand = (command) => {
+const normalizeCommand = (command, platforms = PLATFORMS) => {
   const normalized = JSON.parse(JSON.stringify(command));
   const { cmds, explain } = normalized.features;
+  // 新建与编辑器保持一致，更新时省略平台则沿用已有范围。
+  if (!normalized.features.platform) normalized.features.platform = [...platforms];
   normalized.features.cmds = cmds.map((cmd) =>
     typeof cmd === "string" ? cmd : { ...cmd, label: explain }
   );
@@ -286,7 +288,10 @@ const update = (code, command) => {
   if (!current) throw new Error(`没有找到 ${code} 这条命令，先用 qc_list_commands 查一下`);
   const errors = validateCommand(command);
   if (errors.length) return { errors };
-  const normalized = normalizeCommand({ ...command, features: { ...command.features, code } });
+  const normalized = normalizeCommand(
+    { ...command, features: { ...command.features, code } },
+    current.features.platform?.length ? current.features.platform : undefined
+  );
   return { command: persist(normalized) };
 };
 

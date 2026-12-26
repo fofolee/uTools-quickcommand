@@ -45,14 +45,26 @@ const code = command.features.code;
 assert.match(code, /^key_[0-9a-f]{8}$/);
 assert.strictEqual(command.features.cmds[0], "测试命令");
 assert.strictEqual(command.features.mainHide, false);
+const platforms = ["win32", "linux", "darwin"];
+assert.deepStrictEqual(command.features.platform, platforms);
+assert.deepStrictEqual(store.get(code).features.platform, platforms);
+assert.deepStrictEqual(features.get(code).platform, platforms);
+assert.strictEqual(draft.features.platform, undefined);
+assert.ok(store.create({ ...draft, features: { ...draft.features, platform: [] } }).errors.length);
 // 不带图标时用该执行方式的默认图标
 assert.strictEqual(command.features.icon, "logo/quickcommand.png");
 const pyCommand = store.create({
   program: "python",
   cmd: "print(1)",
-  features: { explain: "py", cmds: ["py"] },
+  features: { explain: "py", cmds: ["py"], platform: ["darwin"] },
 }).command;
 assert.strictEqual(pyCommand.features.icon, "logo/python.png");
+const pyCode = pyCommand.features.code;
+assert.deepStrictEqual(features.get(pyCode).platform, ["darwin"]);
+store.update(pyCode, { ...pyCommand, features: { explain: "py", cmds: ["py"] } });
+assert.deepStrictEqual(features.get(pyCode).platform, ["darwin"]);
+delete db.get("qc_" + pyCode).features.platform;
+assert.deepStrictEqual(store.update(pyCode, draft).command.features.platform, platforms);
 const customCommand = store.create({
   program: "custom",
   cmd: "x",
