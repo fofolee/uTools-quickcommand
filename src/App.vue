@@ -15,6 +15,7 @@ import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
 import defaultProfile from "./js/options/defaultProfile.js";
 import Cron from "croner";
+import { createMcpBridge, executeScript } from "./js/mcpBridge";
 import { supportsAcrylic } from "./js/windowAppearance";
 import {
   supportsSchedules,
@@ -61,22 +62,11 @@ export default defineComponent({
   },
   created: function () {
     // 给 preload 里的 MCP 工具用的桥接（运行命令需要界面侧的命令运行器）
-    window.qcBridge = {
-      runCommand: async (command, input, timeout) => {
-        if (command.program !== "html")
-          return this.runCommand(command, input, timeout);
-        const result = this.$refs.view?.$refs.result;
-        if (this.$route.name !== "configuration" || !result)
-          throw new Error("请先打开快捷命令主页再预览 HTML");
-        result.runResult = [];
-        command.cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");
-        await result.runCurrentCommand({ ...command, output: "html" });
-        return ["已请求在插件中预览 HTML"];
-      },
-    };
+    window.qcBridge = createMcpBridge(this);
     // Agent 改了命令后刷新列表
     window.addEventListener("qc:mcp-changed", () => {
       this.commandManager.getAllQuickCommands();
+      this.commandManager.getActivatedFeatures();
     });
     this.init();
   },
@@ -235,40 +225,7 @@ export default defineComponent({
     async runScheduledCommand(code) {
       const command = dbManager.getDB("qc_" + code);
       if (!command.program) throw new Error("定时命令已删除");
-      // 无输出脚本也要正常结束，异步编排的异常交由 uTools 记录。
-      if (["quickcommand", "quickcomposer"].includes(command.program)) {
-        const source =
-          command.program === "quickcomposer"
-            ? generateFlowsCode(command.flows)
-            : command.cmd;
-        await window.evalCodeInSandbox(source, {
-          console: { log() {}, clear() {}, error: console.error },
-        });
-        return;
-      }
-      const option =
-        command.program === "custom"
-          ? command.customOptions
-          : this.programs[command.program];
-      if (!option?.bin) throw new Error("该命令无法在后台执行");
-      await new Promise((resolve, reject) => {
-        const child = window.runCodeFile(
-          command.cmd,
-          {
-            ...option,
-            charset: command.charset || {},
-            scptarg: command.scptarg || "",
-            envPath: this.nativeProfile.envPath,
-            alias: this.nativeProfile.alias,
-          },
-          false,
-          () => {}
-        );
-        child.once("error", reject);
-        child.once("close", (status) =>
-          status === 0 ? resolve() : reject(new Error("退出码 " + status))
-        );
-      });
+      await executeScript(this, command, { log() {}, clear() {}, error: console.error });
     },
     runCronTask(featureCode, cronExp) {
       this.cronJobs[featureCode]?.stop();
@@ -276,17 +233,10 @@ export default defineComponent({
         this.runCommandSilently(featureCode);
       });
     },
-    runCommand(target, mainInput, timeout = false) {
-      // MCP 已校验并读取命令，其他入口仍按 featureCode 查询。
-      const fromMcp = typeof target !== "string";
-      return new Promise((reslove, reject) => {
-        timeout &&
-          setTimeout(() => {
-            const message = `超过${timeout}ms未响应`;
-            if (fromMcp) reject(new Error(message));
-            else reslove([message]);
-          }, timeout);
-        const command = fromMcp ? target : dbManager.getDB("qc_" + target);
+    runCommand(featureCode, mainInput, timeout = false) {
+      return new Promise((resolve) => {
+        if (timeout) setTimeout(() => resolve([`超过${timeout}ms未响应`]), timeout);
+        const command = dbManager.getDB("qc_" + featureCode);
         let commandCode =
           command.program === "quickcomposer"
             ? generateFlowsCode(command.flows)
@@ -294,14 +244,9 @@ export default defineComponent({
         if (mainInput)
           commandCode = commandCode.replace(/\{\{input\}\}/g, mainInput);
         if (["quickcommand", "quickcomposer"].includes(command.program)) {
-          window.runCodeInSandbox(
-            commandCode,
-            (stdout, stderr) => {
-              if (fromMcp && stderr) return reject(new Error(String(stderr)));
-              reslove(stderr ? [stderr.toString()] : stdout);
-            },
-            fromMcp ? { enterData: { type: "text", payload: mainInput } } : {}
-          );
+          window.runCodeInSandbox(commandCode, (stdout, stderr) => {
+            resolve(stderr ? [stderr.toString()] : stdout);
+          });
         } else {
           let option =
             command.program === "custom"
@@ -314,9 +259,8 @@ export default defineComponent({
             option,
             false,
             (stdout, stderr) => {
-              if (fromMcp && stderr) return reject(new Error(String(stderr)));
-              stderr && reslove([stderr.toString()]);
-              reslove([stdout]);
+              stderr && resolve([stderr.toString()]);
+              resolve([stdout]);
             },
             false
           );

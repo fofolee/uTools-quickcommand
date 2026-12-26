@@ -90,7 +90,7 @@
       }
     },
     "qc_get_command": {
-      "description": "按 code 取一条快捷命令的完整 JSON（含脚本正文、匹配规则、输出方式）。修改前先读一次，改完用 qc_update_command 整体写回。",
+      "description": "按 code 取一条快捷命令的完整 JSON（含脚本正文、匹配规则、输出方式）。修改前先读一次，改完优先用 qc_patch_command，写入时携带返回的 revision 防止覆盖并发修改。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -109,25 +109,25 @@
       "inputSchema": { "type": "object", "additionalProperties": false }
     },
     "qc_create_command": {
-      "description": "新建一条快捷命令。传入命令对象（字段说明见 qc_get_schema），服务端会补齐 code、匹配规则的 label 等派生字段，并注册到 uTools 让它可以被关键词唤起。返回新建命令的完整内容和 code。参数不合法时返回 errors 数组，按提示改完重试。",
+      "description": "新建一条快捷命令。先读 qc_get_schema、qc_get_environment，使用宿主接口前通过 qc_search_api 和 qc_get_api 查证，再传入命令对象，服务端会补齐 code、匹配规则的 label 等派生字段，并注册到 uTools 让它可以被关键词唤起。返回新建命令的完整内容和 code。参数不合法时返回 errors 数组，按提示改完重试。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "command": {
             "type": "object",
-            "description": "完整命令对象，至少包含 program、features.explain、features.cmds，其余字段参考 qc_get_schema",
+            "description": "完整命令对象，至少包含 program、features.explain 和脚本 cmd（编排传 flows），其余字段参考 qc_get_schema",
             "properties": {
               "program": { "type": "string", "description": "执行方式，如 quickcommand、shell、python" },
               "features": {
                 "type": "object",
                 "properties": {
                   "explain": { "type": "string", "description": "命令名称，不能为空" },
-                  "cmds": { "type": "array", "description": "触发方式数组：关键词字符串，或 {type, match} 形式的匹配规则" },
+                  "cmds": { "type": "array", "description": "省略或空数组按名称触发，提供自定义规则将替换默认名称。关键词字符串，或 {type, match} 形式的匹配规则" },
                   "icon": { "type": "string", "description": "建议留空，留空时自动用该执行方式的默认图标" },
                   "platform": { "type": "array", "items": { "type": "string" }, "description": "生效平台，默认三个平台都生效" }
                 },
-                "required": ["explain", "cmds"]
+                "required": ["explain"]
               },
               "cmd": { "type": "string", "description": "脚本正文，program 为 quickcommand 等脚本类型时必填" },
               "output": { "type": "string", "enum": ["ignore", "nothing", "text", "html", "terminal", "clip", "send", "notice"], "description": "输出方式，默认 text" },
@@ -146,7 +146,8 @@
         "additionalProperties": false,
         "properties": {
           "code": { "type": "string", "description": "要修改的命令的 code" },
-          "command": { "type": "object", "description": "修改后的完整命令对象，字段说明见 qc_get_schema" }
+          "command": { "type": "object", "description": "修改后的完整命令对象，字段说明见 qc_get_schema" },
+          "revision": { "type": "string", "description": "qc_get_command 返回的版本，传入后检查冲突" }
         },
         "required": ["code", "command"]
       }
@@ -175,16 +176,195 @@
       }
     },
     "qc_run_command": {
-      "description": "运行一条命令并返回它的输出，等价于点界面上命令卡片的运行按钮。需要 uTools 保持运行，插件进程被回收时会返回提示。只返回第一次输出的内容，输出方式为剪贴板/通知/终端的命令不会回传结果。",
+      "description": "运行已保存命令，返回 output、logs、durationMs 和错误。异步脚本应返回 Promise。HTML 仅在插件主页预览，不回传 DOM。超时仅停止等待。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "code": { "type": "string", "description": "要运行的命令的 code" },
-          "input": { "type": "string", "description": "替换脚本里 {{input}} 占位符的输入内容，可选" },
+          "input": { "type": "string", "description": "quickcommand 脚本优先通过 quickcommand.payload 读取；兼容 {{input}} 源码替换，请勿将不可信数据拼入源码" },
           "timeout": { "type": "number", "description": "等待输出的毫秒数，默认 10000" }
         },
         "required": ["code"]
+      }
+    },
+    "qc_get_environment": {
+      "description": "首先获取平台、版本、可用 Electron 模块、API 选用指南和 MCP 权限。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    "qc_search_api": {
+      "description": "按中文需求或名称搜索当前环境存在的接口，返回完整名称。再调用 qc_get_api 了解参数。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "例如 反转字符串、剪贴板、htmlParse"
+          },
+          "namespace": {
+            "type": "string",
+            "enum": [
+              "utools",
+              "quickcommand",
+              "quickcomposer",
+              "electron"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    "qc_get_api": {
+      "description": "按完整路径返回运行时可用性、函数签名和声明中的注释与示例。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "例如 quickcomposer.data.string.reverse"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "qc_validate_command": {
+      "description": "只校验配置和支持的脚本语法，返回检查范围，不执行、不保存。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "object",
+            "description": "同 qc_create_command 的 command，先查 qc_get_schema"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    "qc_preview_command": {
+      "description": "执行未保存的完整草稿，有实际副作用，受运行权限控制。返回 output、logs、durationMs 和错误。异步脚本应返回 Promise。HTML 仅在插件主页预览，不回传 DOM。超时仅停止等待。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "object",
+            "description": "同 qc_create_command 的 command，先查 qc_get_schema"
+          },
+          "input": {
+            "type": "string",
+            "description": "quickcommand 脚本优先通过 quickcommand.payload 读取；兼容 {{input}} 源码替换，请勿将不可信数据拼入源码"
+          },
+          "timeout": {
+            "type": "number",
+            "description": "等待输出的毫秒数，默认 10000"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    "qc_patch_command": {
+      "description": "局部更新命令，patch 合并顶层字段及 features，数组整体替换。也可用 oldText/newText 唯一精确替换代码。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "已保存的命令 code"
+          },
+          "revision": {
+            "type": "string",
+            "description": "qc_get_command 返回的 revision，传入后检查冲突"
+          },
+          "patch": {
+            "type": "object",
+            "description": "例如 {\"features\":{\"explain\":\"新名称\"}}"
+          },
+          "oldText": {
+            "type": "string",
+            "description": "唯一原文"
+          },
+          "newText": {
+            "type": "string",
+            "description": "替换文本，可为空"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    },
+    "qc_list_versions": {
+      "description": "列出与编辑器共享的脚本历史，最新在前，仅包含脚本及语言版本，不含配置。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "已保存的命令 code"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    },
+    "qc_get_version": {
+      "description": "查看指定历史版本的脚本和语言，供对比、调试和恢复前核对。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string" },
+          "versionId": { "type": "string", "description": "qc_list_versions 返回的 id" }
+        },
+        "required": ["code", "versionId"]
+      }
+    },
+    "qc_restore_version": {
+      "description": "恢复指定历史脚本与语言，保留当前配置并追加历史记录，建议先读取命令和版本列表。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "已保存的命令 code"
+          },
+          "versionId": {
+            "type": "string",
+            "description": "qc_list_versions 返回的 id"
+          },
+          "revision": {
+            "type": "string",
+            "description": "qc_get_command 返回的 revision，传入后检查冲突"
+          }
+        },
+        "required": [
+          "code",
+          "versionId"
+        ]
       }
     }
   }

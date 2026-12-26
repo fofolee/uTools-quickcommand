@@ -1,12 +1,10 @@
-import { editableTriggers, resolveTriggers } from "./commandRules";
+import { editableTriggers, getDefaultCommand, getFeatureCode } from "./commandRules";
+import { finalizeCommand } from "./ai/editorCommandUtils";
 import { reactive, nextTick } from "vue";
 import quickcommandParser from "js/common/quickcommandParser.js";
 import importAll from "js/common/importAll.js";
 import { utoolsFull, dbManager } from "js/utools.js";
-import { getUniqueId } from "js/common/uuid.js";
 import { findCommandByValue } from "js/composer/composerConfig";
-import programs from "js/options/programs.js";
-import outputTypes from "js/options/outputTypes.js";
 import { editorVersionStore } from "js/editorVersionStore.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
 
@@ -25,39 +23,6 @@ const state = reactive({
   commandSearchKeyword: "",
   currentCommand: {},
 });
-
-const getCmdType = (cmds) => {
-  const firstCmdType = cmds[0].type || "key";
-  if (!cmds.find((x) => typeof x !== "string")) return "key";
-  if (!cmds.find((x) => x.type !== firstCmdType)) return firstCmdType;
-  return "professional";
-};
-
-const getFeatureCode = (cmds) => {
-  return `${getCmdType(cmds)}_${getUniqueId({ short: true })}`;
-};
-
-const getValidCommand = (command) => {
-  const { cmds, explain } = command.features;
-  if (!explain) throw "名称不能为空";
-  if (!Array.isArray(cmds)) throw "匹配规则格式错误";
-
-  const triggers = resolveTriggers(command.features);
-
-  // 不需要显示输入框的输入类型，添加mainHide属性
-  command.features.mainHide = outputTypes[command.output].outPlugin || false;
-
-  // 生成唯一code
-  if (!command.features.code) {
-    command.features.code = getFeatureCode(triggers.cmds);
-  }
-
-  return window.lodashM.cloneDeep({
-    ...command,
-    triggerByName: triggers.triggerByName,
-    features: { ...command.features, cmds: triggers.cmds },
-  });
-};
 
 // 使用函数工厂模式，确保每个组件获取自己的状态副本
 export function useCommandManager() {
@@ -104,7 +69,9 @@ export function useCommandManager() {
   const saveCommand = (command, options = {}) => {
     const { showMessage = true } = options;
     try {
-      command = getValidCommand(command);
+      const draft = command;
+      command = finalizeCommand(draft, draft.features.code);
+      draft.features.code = command.features.code;
     } catch (e) {
       showMessage && quickcommand.showMessageBox(e.toString(), "error");
       return false;
@@ -285,38 +252,6 @@ export function useCommandManager() {
         behavior: "smooth",
       });
     });
-  };
-
-  const getDefaultCommand = (program = "quickcommand") => {
-    const quickcomposerCommand = {
-      program,
-      features: {
-        icon: programs.quickcommand.icon,
-        explain: "",
-        platform: ["win32", "linux", "darwin"],
-        mainPush: false,
-        cmds: [],
-      },
-      output: "text",
-      tags: [],
-    };
-    const quickcommandCommand = {
-      ...quickcomposerCommand,
-      cmd: "",
-      scptarg: "",
-      charset: {
-        scriptCode: "",
-        outputCode: "",
-      },
-      customOptions: {
-        bin: "",
-        argv: "",
-        ext: "",
-      },
-    };
-    return program === "quickcomposer"
-      ? quickcomposerCommand
-      : quickcommandCommand;
   };
 
   const getFullComposerCommand = (command) => {

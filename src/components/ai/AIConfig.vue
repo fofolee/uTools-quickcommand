@@ -170,14 +170,17 @@
           <q-tooltip>允许 Agent 查询命令列表和内容</q-tooltip>
         </q-toggle>
         <q-toggle dense v-model="mcpPermissions.write" label="写入">
-          <q-tooltip>允许 Agent 新建、修改、删除、启用/禁用命令</q-tooltip>
+          <q-tooltip>允许 Agent 新建、修改、恢复版本及启用或禁用命令</q-tooltip>
         </q-toggle>
         <q-toggle dense v-model="mcpPermissions.run" label="运行">
-          <q-tooltip>允许 Agent 直接运行命令，建议只在需要时开</q-tooltip>
+          <q-tooltip>允许 Agent 运行已保存命令和临时脚本</q-tooltip>
+        </q-toggle>
+        <q-toggle dense v-model="mcpPermissions.delete" label="删除">
+          <q-tooltip>允许 Agent 删除命令和关联历史</q-tooltip>
         </q-toggle>
       </div>
       <div class="text-grey-7 q-mt-xs" style="font-size: 12px">
-        开启后，外部 AI Agent 可以通过 uTools 的本地 MCP 服务增删改查快捷命令（需先在 uTools 设置 → MCP 服务里开启本地服务，并把地址写进 Agent 的配置）
+        权限适用于内置 AI 的命令工具和外部 MCP。开启运行后，Agent 可直接执行临时脚本，请仅连接可信的 Agent。
       </div>
     </div>
     <div class="flex justify-end q-gutter-sm q-px-sm q-mt-md">
@@ -197,6 +200,7 @@
 import { defineComponent, ref } from "vue";
 import { dbManager } from "js/utools.js";
 import draggable from "vuedraggable";
+import mcpDefaults from "../../../plugin/lib/mcpDefaults.json";
 import { getUniqueId } from "js/common/uuid.js";
 
 export default defineComponent({
@@ -224,7 +228,7 @@ export default defineComponent({
       aiConfigs: [],
       models: [],
       tokenInputTypes: [],
-      mcpPermissions: { read: true, write: true, run: false },
+      mcpPermissions: { ...mcpDefaults },
     };
   },
   emits: ["save"],

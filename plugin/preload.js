@@ -46,7 +46,7 @@ window.getuToolsLite = require("./lib/utoolsLite");
 window.quickcommand = require("./lib/quickcommand");
 window.quickcomposer = require("./lib/quickcomposer");
 // 注册 AI Agent 可调用的 MCP 工具（声明在 plugin.json 的 tools 字段里）
-require("./lib/quickcommandMcp");
+window.qcMcp = require("./lib/quickcommandMcp").internal;
 window.showUb = require("./lib/showDocs");
 window.getQuickcommandTempFile =
   require("./lib/getQuickcommandFile").getQuickcommandTempFile;
@@ -163,9 +163,18 @@ let liteErr = (e) => {
 };
 
 // vm 模块将无法在渲染进程中使用，改用 ses 来执行代码
+const commandContext = (addVars, sandbox) => {
+  const context = Object.assign(addVars, sandbox);
+  context.quickcommand = window.lodashM.cloneDeep(quickcommand);
+  if (addVars.enterData) {
+    context.quickcommand.enterData = addVars.enterData;
+    context.quickcommand.payload = addVars.enterData.payload;
+  }
+  return context;
+};
+
 window.evalCodeInSandbox = (code, addVars = {}) => {
-  let sandboxWithAD = Object.assign(addVars, getSandboxFuns());
-  sandboxWithAD.quickcommand = window.lodashM.cloneDeep(quickcommand);
+  const sandboxWithAD = commandContext(addVars, getSandboxFuns());
   try {
     return new Compartment(sandboxWithAD).evaluate(code);
   } catch (error) {
@@ -188,12 +197,7 @@ window.runCodeInSandbox = (code, callback, addVars = {}) => {
       callback({ __clearQuickcommandRunResult: true }, null);
     },
   };
-  let sandboxWithAD = Object.assign(addVars, sandbox);
-  sandboxWithAD.quickcommand = window.lodashM.cloneDeep(quickcommand);
-  if (addVars.enterData) {
-    sandboxWithAD.quickcommand.enterData = addVars.enterData;
-    sandboxWithAD.quickcommand.payload = addVars.enterData.payload;
-  }
+  const sandboxWithAD = commandContext(addVars, sandbox);
   try {
     new Compartment(sandboxWithAD).evaluate(code);
   } catch (e) {

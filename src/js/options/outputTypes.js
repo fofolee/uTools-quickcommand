@@ -2,12 +2,13 @@
  * 所有的输出类型
  */
 
+import { HIDDEN_OUTPUTS } from "../ai/editorCommandUtils";
+
 const outputTypes = {
     ignore: {
         name: "ignore",
         label: "忽略输出并隐藏",
         icon: "more_horiz",
-        outPlugin: true,
         action: result => null
     },
     nothing: {
@@ -32,7 +33,6 @@ const outputTypes = {
         name: "terminal",
         label: "在终端显示",
         icon: "terminal",
-        outPlugin: true,
         action: result => null
 
     },
@@ -40,23 +40,22 @@ const outputTypes = {
         name: "clip",
         label: "复制到剪贴板",
         icon: "content_paste",
-        outPlugin: true,
         action: result => window.utools.copyText(result)
     },
     send: {
         name: "send",
         label: "发送到活动窗口",
         icon: "web_asset",
-        outPlugin: true,
         action: result => window.utools.hideMainWindowPasteText(result)
     },
     notice: {
         name: "notice",
         label: "发送系统通知",
         icon: "sms",
-        outPlugin: true,
         action: result => window.utools.showNotification(result)
     },
 };
+
+HIDDEN_OUTPUTS.forEach(name => { outputTypes[name].outPlugin = true; });
 
 export default outputTypes

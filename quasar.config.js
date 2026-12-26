@@ -16,6 +16,7 @@ const path = require("path");
 const { configure } = require("quasar/wrappers");
 
 module.exports = configure(function (ctx) {
+  require("./scripts/buildApiIndex.cjs")();
   return {
     // https://v2.quasar.dev/quasar-cli-webpack/supporting-ts
     supportTS: false,

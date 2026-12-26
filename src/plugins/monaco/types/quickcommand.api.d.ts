@@ -128,7 +128,7 @@ interface quickcommandApi {
    * 显示一个文本框，并返回用户输入的值
    *
    * ```js
-   * quickcommand.showTextAera("请输入文本").then(text=>{
+   * quickcommand.showTextArea("请输入文本").then(text=>{
    *   console.log(`输入的文本为${text}`)
    * })
    * ```
@@ -440,6 +440,9 @@ interface quickcommandApi {
    *
    */
   enterData: { code: string; type: string; payload: any };
+
+  /** 当前命令输入，相当于 quickcommand.enterData.payload。MCP 运行时传入 input 参数。 */
+  payload: any;
 
   /**
    * 模拟复制操作

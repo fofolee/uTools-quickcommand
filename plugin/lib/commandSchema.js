@@ -22,13 +22,13 @@ module.exports = `# 快捷命令数据结构
 
 ## program（执行方式）
 
-- quickcommand：JavaScript，跑在插件沙箱里，可以用 quickcommand.* / utools.* / fs / require 等，输出的对象里带 code 字段时会把 code 当结果输出
+- quickcommand：JavaScript，跑在插件沙箱里，可以用 quickcommand.* / utools.* / fs / require 等，通过 console.log 输出，输入优先读取 quickcommand.payload。异步脚本用返回 Promise 的表达式，例如 (async()=>{ ... })()
 - quickcomposer：可视化编排，内容在 flows 数组里（见下文）
-- html：HTML 页面
+- html：HTML 页面，默认输出 html。预览仅请求界面渲染，不能读取 DOM。
 - shell / applescript / cmd / powershell / python / javascript / ruby / php / c / csharp / lua / perl：对应语言的脚本文件
 - custom：自定义解释器，额外需要 customOptions: { bin, argv, ext }
 
-除了 quickcommand 和 quickcomposer，其它 program 都要求 cmd 是脚本正文，额外可选：
+除了 quickcomposer，其它 program 都要求 cmd 是脚本正文，额外可选：
 - scptarg：命令行参数
 - charset: { scriptCode: "gbk", outputCode: "gbk" }（Windows 中文环境常见）
 
@@ -36,7 +36,7 @@ module.exports = `# 快捷命令数据结构
 
 - code：命令的唯一标识，由插件生成。创建时不用填（填了也会重新生成），更新时不要改这个字段。
 - explain：必填，同时会作为匹配规则的 label
-- cmds：必填数组，每个元素是「触发方式」：
+- cmds：省略或 [] 默认按名称触发，改名后跟随。指定自定义规则后只按规则触发，需要保留名称请显式加入。数组中，每个元素是「触发方式」：
   - 字符串：关键词，如 "翻译"
   - { type: "regex", match: "/^\\\\d+$/i" }：正则匹配主输入框或选中的文本
   - { type: "over" }：匹配任意文本（未被其它插件占用时）
@@ -44,7 +44,7 @@ module.exports = `# 快捷命令数据结构
   - { type: "img" }：匹配剪贴板图片
   - { type: "window", match: { app: ["chrome.exe"], title: "/github/", class: ["..." ] } }：匹配当前活动窗口
   - 多种类型混用时会自动变成 "professional"
-- platform：命令生效的系统，默认三个平台都生效
+- platform：命令生效的系统，新建默认三个平台都生效，更新省略沿用原配置
 - mainPush：为 true 时命令出现在 uTools 主输入框的推送列表里（输出类型会被限制）
 - icon：data URL 或相对路径。**建议留空**，留空时会自动用该执行方式的默认图标（如 shell 命令用 logo/shell.png），用户可以在界面里改成自己喜欢的。自己传的话超过 32KB 会报错
 
@@ -71,11 +71,8 @@ module.exports = `# 快捷命令数据结构
 
 {
   "program": "quickcommand",
-  "cmd": "quickcommand.showInputBox(['要加密的内容']).then(([text]) => {\\n  console.log(quickcommand.md5(text))\\n})",
-  "features": {
-    "explain": "计算 MD5",
-    "cmds": ["计算md5"]
-  },
+  "cmd": "console.log(quickcomposer.data.string.reverse(quickcommand.payload || 'Hello'))",
+  "features": { "explain": "反转字符串" },
   "output": "text",
   "tags": ["日常"]
 }
@@ -92,6 +89,10 @@ module.exports = `# 快捷命令数据结构
   "output": "text",
   "tags": []
 }
+
+## 开发流程
+先 qc_get_environment，再查 API。用 qc_validate_command 校验，qc_preview_command 实跑，确认后 qc_create_command。调试时看 logs、output、error、durationMs。仅等待脚本返回的 Promise，超时不会中止脚本。不要将不可信输入直接插入 {{input}}。
+更新前 qc_get_command，传回 revision 避免并发覆盖。qc_patch_command 支持旧文本唯一替换或合并配置。qc_list_versions、qc_get_version、qc_restore_version 共用编辑器的脚本版本历史，不恢复触发等配置。
 
 ## 返回值约定
 

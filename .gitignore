@@ -33,3 +33,6 @@ yarn-error.log*
 *.sln
 .vscode
 .vscode/**
+
+# Generated from Monaco declarations
+/plugin/lib/apiIndex.json
