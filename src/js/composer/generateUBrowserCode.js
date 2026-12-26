@@ -70,10 +70,12 @@ export function generateUBrowserCode(argvs) {
   // 添加其他操作
   if (argvs.operations?.length) {
     argvs.operations.forEach(({ value, args }) => {
-      const stringifiedArgs = args
-        .map((arg) => stringifyArgv(arg))
-        .filter(Boolean);
-
+      // 空缺的可选参数不输出，保留反向判断 false 和坐标 0。
+      const params = [...args];
+      while (params.length && params[params.length - 1] == null) params.pop();
+      const stringifiedArgs = params.map(
+        (arg) => stringifyArgv(arg) ?? "undefined"
+      );
       lines.push(`  .${value}(${stringifiedArgs.join(", ")})`);
     });
   }

@@ -110,7 +110,7 @@ export default {
         ...this.modelValue,
         argvs,
         summary: this.summary,
-        code: this.generateCode(),
+        code: generateUBrowserCode(argvs),
       });
     },
   },

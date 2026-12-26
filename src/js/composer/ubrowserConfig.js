@@ -1,5 +1,69 @@
 import { deviceName, userAgent } from "js/options/httpOptions";
 
+const selector = {
+  label: "元素选择器",
+  icon: "find_in_page",
+  component: "VariableInput",
+  placeholder: "CSS 选择器，例如 iframe >> input",
+  width: 12,
+};
+const position = ["X", "Y"].map((axis) => ({
+  component: "NumberInput",
+  label: axis + " 坐标",
+  defaultValue: 0,
+  width: 6,
+}));
+const button = {
+  component: "QSelect",
+  label: "点击方式",
+  width: 12,
+  options: [
+    { label: "默认", value: null },
+    { label: "物理左键", value: "left" },
+    { label: "物理中键", value: "middle" },
+    { label: "物理右键", value: "right" },
+  ],
+};
+const presence = {
+  component: "QSelect",
+  label: "元素状态",
+  width: 12,
+  defaultValue: true,
+  options: [
+    { label: "存在", value: true },
+    { label: "不存在", value: false },
+  ],
+};
+const text = { component: "VariableInput", label: "输入文本", width: 12 };
+const file = {
+  component: "VariableInput",
+  label: "文件路径、路径数组变量或图片数据",
+  width: 12,
+};
+const pointerOperations = {};
+for (const [value, label] of Object.entries({
+  click: "点击",
+  dblclick: "双击",
+  mousedown: "按下鼠标",
+  mouseup: "释放鼠标",
+  hover: "悬停",
+  drop: "拖放文件",
+})) {
+  const tail = value === "hover" ? [] : value === "drop" ? [file] : [button];
+  pointerOperations[value] = {
+    value,
+    label,
+    icon: "mouse",
+    config: [selector, ...tail],
+  };
+  pointerOperations[value + "At"] = {
+    value,
+    label: "坐标" + label,
+    icon: "my_location",
+    config: [...position, ...tail],
+  };
+}
+
 // ubrowser 浏览器操作配置
 export const ubrowserOperationConfigs = {
   waitTime: {
@@ -21,14 +85,7 @@ export const ubrowserOperationConfigs = {
     value: "wait",
     label: "等待元素",
     icon: "find_in_page",
-    config: [
-      {
-        label: "等待元素的CSS选择器",
-        icon: "find_in_page",
-        component: "VariableInput",
-        width: 12,
-      },
-    ],
+    config: [selector, presence],
   },
   waitCondition: {
     value: "wait",
@@ -55,18 +112,18 @@ export const ubrowserOperationConfigs = {
       },
     ],
   },
-  click: {
-    value: "click",
-    label: "点击",
-    icon: "mouse",
-    config: [
-      {
-        label: "点击元素的CSS选择器",
-        icon: "mouse",
-        component: "VariableInput",
-        width: 12,
-      },
-    ],
+  ...pointerOperations,
+  input: {
+    value: "input",
+    label: "输入文本",
+    icon: "keyboard",
+    config: [selector, text],
+  },
+  inputFocused: {
+    value: "input",
+    label: "当前焦点输入",
+    icon: "keyboard",
+    config: [text],
   },
   css: {
     value: "css",
@@ -402,14 +459,7 @@ export const ubrowserOperationConfigs = {
     value: "when",
     label: "判断元素",
     icon: "rule",
-    config: [
-      {
-        label: "判断元素的CSS选择器",
-        icon: "find_in_page",
-        component: "VariableInput",
-        width: 12,
-      },
-    ],
+    config: [selector, presence],
   },
   whenCondition: {
     value: "when",
@@ -435,32 +485,7 @@ export const ubrowserOperationConfigs = {
     icon: "stop",
     config: [],
   },
-  mousedown: {
-    value: "mousedown",
-    label: "按下鼠标",
-    icon: "mouse",
-    config: [
-      {
-        label: "按下元素选择器",
-        icon: "mouse",
-        component: "VariableInput",
-        width: 12,
-      },
-    ],
-  },
-  mouseup: {
-    value: "mouseup",
-    label: "释放鼠标",
-    icon: "mouse",
-    config: [
-      {
-        label: "释放元素选择器",
-        icon: "mouse",
-        component: "VariableInput",
-        width: 12,
-      },
-    ],
-  },
+
   file: {
     value: "file",
     label: "上传文件",

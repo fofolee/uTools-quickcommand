@@ -30,11 +30,14 @@
       </div>
     </div>
 
+    <div class="text-caption text-grey q-mt-sm">
+      可用 &gt;&gt; 进入 iframe，例如 iframe &gt;&gt; input。物理操作需元素可见。
+    </div>
     <!-- 已选操作列表 -->
     <q-list separator class="operation-list q-mt-md">
       <div
         v-for="(selectedActionKey, index) in selectedActionKeys"
-        :key="selectedActionKey"
+        :key="selectedActionKey + index"
         class="operation-item"
       >
         <div class="row items-center justify-between">
