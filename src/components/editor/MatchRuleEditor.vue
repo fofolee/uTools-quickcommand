@@ -1,18 +1,7 @@
 <template>
   <div class="match-rule-editor">
-    <!-- JSON编辑模式 -->
-    <div v-if="showJson" class="json-editor">
-      <q-input
-        :model-value="jsonText"
-        @update:model-value="updateJsonText($event)"
-        type="textarea"
-        filled
-        autogrow
-      />
-    </div>
-
     <!-- 可视化编辑模式 -->
-    <div v-else class="visual-editor">
+    <div class="visual-editor">
       <div class="rule-type-buttons">
         <q-btn
           v-for="type in ruleTypeOptions"
@@ -258,10 +247,6 @@ export default defineComponent({
       type: Array,
       required: true,
     },
-    showJson: {
-      type: Boolean,
-      default: false,
-    },
   },
 
   emits: ["update:modelValue"],
@@ -290,11 +275,6 @@ export default defineComponent({
     // 非关键词规则
     nonKeyRules() {
       return this.modelValue.filter((rule) => typeof rule !== "string");
-    },
-
-    // JSON文本
-    jsonText() {
-      return JSON.stringify(this.modelValue, null, 2);
     },
 
     // 计算每种规则类型的数量
@@ -330,19 +310,6 @@ export default defineComponent({
       const newRules = [...this.localRules];
       newRules.splice(index, 1);
       this.updateModelValue(newRules);
-    },
-
-    updateJsonText(newJsonText) {
-      try {
-        const parsed = JSON.parse(newJsonText);
-        const validConfig = parsed.filter((rule) => {
-          if (typeof rule === "string") return true;
-          return Object.values(commandTypes).some(
-            (type) => type.name === rule.type
-          );
-        });
-        this.updateModelValue(validConfig);
-      } catch (_) {}
     },
 
     updateModelValue(newRules) {
@@ -437,16 +404,6 @@ export default defineComponent({
 
 .key-input-wrapper :deep(.q-icon:hover) {
   opacity: 1;
-}
-
-/* 合并编辑器样式 */
-.json-editor,
-.json-editor :deep(.q-field__native) {
-  font-family: consolas, Monaco, monospace;
-}
-
-.json-editor :deep(.q-field__native) {
-  min-height: 200px;
 }
 
 /* 隐藏数字输入框箭头 */

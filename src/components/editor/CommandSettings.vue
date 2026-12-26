@@ -45,15 +45,20 @@
             @click="showMatchRuleJson = !showMatchRuleJson"
           />
         </div>
-        <p class="muted">
+        <p v-if="!showMatchRuleJson" class="muted">
           {{
             hasTriggers
               ? "仅按下方规则触发。清空规则后恢复按名称触发。"
               : "默认按名称触发，改名后自动更新。添加规则后仅按规则触发。"
           }}
         </p>
+        <MatchRuleJson
+          v-if="showMatchRuleJson"
+          :features="modelValue.features"
+          @update="updateFeatures({ cmds: $event })"
+        />
         <MatchRuleEditor
-          :show-json="showMatchRuleJson"
+          v-else
           :model-value="modelValue.features.cmds"
           @update:model-value="updateFeatures({ cmds: $event })"
         />
@@ -172,10 +177,11 @@ import outputTypes from "js/options/outputTypes";
 import platformTypes from "js/options/platformTypes";
 import CheckGroup from "components/composer/common/CheckGroup.vue";
 import MatchRuleEditor from "./MatchRuleEditor.vue";
+import MatchRuleJson from "./MatchRuleJson.vue";
 import { useCommandManager } from "js/commandManager";
 
 export default {
-  components: { CheckGroup, MatchRuleEditor },
+  components: { CheckGroup, MatchRuleEditor, MatchRuleJson },
   props: {
     modelValue: { type: Object, required: true },
     initialSection: { type: String, required: true },
