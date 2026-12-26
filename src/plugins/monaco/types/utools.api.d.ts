@@ -798,3 +798,159 @@ interface PromiseLike<T> extends Promise<T> {
 }
 
 declare var utools: UToolsApi;
+
+// uTools 7.5 起，选择器可用 iframe >> input 进入嵌套页面。
+type UBrowserMouseButton = "left" | "middle" | "right";
+interface UBrowser {
+  /** 悬停在元素上，支持 iframe >> selector。 */
+  hover(selector: string): this;
+  hover(x: number, y: number): this;
+  /** 传入鼠标按钮时使用物理双击。 */
+  dblclick(selector: string, button?: UBrowserMouseButton): this;
+  dblclick(x: number, y: number, button?: UBrowserMouseButton): this;
+  /** 向当前焦点或指定元素输入文本。 */
+  input(text: string): this;
+  input(selector: string, text: string): this;
+  /** 拖放文件或图片数据。 */
+  drop(selector: string, files: string | string[] | Uint8Array): this;
+  drop(x: number, y: number, files: string | string[] | Uint8Array): this;
+  /** 指定按钮时进行物理点击，目标必须可见。 */
+  click(selector: string, button: UBrowserMouseButton): this;
+  click(x: number, y: number, button?: UBrowserMouseButton): this;
+  mousedown(selector: string, button: UBrowserMouseButton): this;
+  mousedown(x: number, y: number, button?: UBrowserMouseButton): this;
+  mouseup(selector: string, button: UBrowserMouseButton): this;
+  mouseup(x: number, y: number, button?: UBrowserMouseButton): this;
+  /** false 表示等待元素消失。 */
+  wait(
+    selector: string,
+    result: boolean | { result?: boolean; timeout?: number; interval?: number }
+  ): this;
+  /** false 表示元素不存在时执行。 */
+  when(selector: string, result: boolean): this;
+  endWhen(): this;
+}
+
+interface UToolsSchedule {
+  code: string;
+  label: string;
+  /** 一次性任务传毫秒时间戳，重复任务使用五段 Cron。 */
+  trigger: number | { cron: string; startTime?: number; endTime?: number };
+}
+interface UToolsScheduleInfo extends UToolsSchedule {
+  successCount: number;
+  failureCount: number;
+  lastExecuteAt?: number;
+  lastStatus?: "success" | "failure";
+}
+interface UToolsFFmpegProgress {
+  bitrate: string;
+  fps: number;
+  frame: number;
+  percent?: number;
+  q: number | string;
+  size: string;
+  speed: string;
+  time: string;
+}
+interface UToolsSharp {
+  resize(width?: number | null, height?: number | null, options?: object): this;
+  resize(options: object): this;
+  rotate(angle?: number, options?: object): this;
+  extract(area: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }): this;
+  flip(): this;
+  flop(): this;
+  grayscale(enabled?: boolean): this;
+  blur(sigma?: number): this;
+  composite(images: object[]): this;
+  png(options?: object): this;
+  webp(options?: object): this;
+  jpeg(options?: object): this;
+  toFormat(format: string, options?: object): this;
+  metadata(): Promise<{
+    width: number;
+    height: number;
+    format: string;
+    [key: string]: any;
+  }>;
+  toBuffer(): Promise<Uint8Array>;
+  toFile(
+    path: string
+  ): Promise<{ width: number; height: number; size: number; format: string }>;
+}
+interface UToolsApi {
+  /** 7.5+ 内置 Sharp 图片处理。 */
+  sharp(
+    input?: string | Uint8Array | ArrayBuffer | object,
+    options?: object
+  ): UToolsSharp;
+  /** 7.6+ 注册 plugin.json 已声明的 MCP 工具。 */
+  registerTool(
+    name: string,
+    handler: (
+      params: Record<string, any>,
+      context?: {
+        requestId: string | number;
+        sendProgress?: (event: {
+          progress: number;
+          total?: number;
+          message?: string;
+        }) => Promise<void>;
+      }
+    ) => any
+  ): void;
+  /** 7.6+ 传入进度回调或日志和进度选项。 */
+  runFFmpeg(
+    args: string[],
+    options?:
+      | ((progress: UToolsFFmpegProgress) => void)
+      | {
+          onLog?: (text: string) => void;
+          onProgress?: (progress: UToolsFFmpegProgress) => void;
+        }
+  ): Promise<void> & { kill(): void; quit(): void };
+  /** 8.0+ 无交互截图，不指定 displayId 时返回所有显示器。 */
+  captureDisplay(options?: { displayId?: number }): Promise<
+    Array<{
+      display: Display;
+      image: {
+        toDataURL(): string;
+        toPNG(): Uint8Array;
+        toJPEG(quality: number): Uint8Array;
+        getSize(): { width: number; height: number };
+      };
+    }>
+  >;
+  /** 8.0+ 框选截图，返回图片 Data URL。 */
+  screenCapture(): Promise<string>;
+  /** 8.0+ 交互取色。 */
+  screenColorPick(): Promise<{ hex: string; rgb: string }>;
+  /** 8.0+ 查询指令的全局快捷键，未设置时返回 null。 */
+  getCmdHotKey(cmdLabel: string): string | null;
+  /** 8.0+ 插件本地持久化目录。 */
+  getPluginLocalDataPath(): string;
+  /** 8.0+ 插件退出时自动清理的临时目录。 */
+  getPluginTempPath(): string;
+  /** 8.0+ 请求创建定时任务，授权结果请通过 getSchedules 核实。 */
+  requestSchedule(schedule: UToolsSchedule): Promise<void>;
+  /** 8.0+ 接收定时任务触发事件。 */
+  onScheduleTrigger(
+    callback: (action: { code: string }) => void | Promise<void>
+  ): void;
+  /** 8.0+ 获取当前插件的定时任务和执行记录。 */
+  getSchedules(): UToolsScheduleInfo[];
+  /** 8.0+ 按任务唯一标识删除。 */
+  removeSchedule(code: string): void;
+}
+
+interface UToolsApi {
+  /** 8.1.1+ 使用本机密钥加密，调用前检查当前版本是否支持。 */
+  localEncrypt(data: unknown): unknown;
+  /** 8.1.1+ 解密本机加密的数据。 */
+  localDecrypt(data: unknown): unknown;
+}
