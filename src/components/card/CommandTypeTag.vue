@@ -1,20 +1,5 @@
 <template>
-  <div
-    class="matchTypesBox"
-    :style="{
-      '--max-tag-width': maxTagWidth + 'px',
-      maxWidth: maxContainerWidth + 'px',
-    }"
-  >
-    <kbd v-if="hotkeys.length" class="command-hotkey">
-      {{ hotkeys[0].key
-      }}{{ hotkeys.length > 1 ? " +" + (hotkeys.length - 1) : "" }}
-      <q-tooltip>
-        <div v-for="entry of hotkeys" :key="entry.label">
-          {{ entry.label }} · {{ entry.key }}
-        </div>
-      </q-tooltip>
-    </kbd>
+  <div class="matchTypesBox" :style="{ '--max-tag-width': maxTagWidth + 'px' }">
     <!-- 遍历显示可见的标签 -->
     <template v-for="(cmd, index) in visibleCommands" :key="index">
       <CommandBadge
@@ -105,23 +90,6 @@ export default {
     cardStyleCode: Number,
   },
   computed: {
-    hotkeys() {
-      if (typeof window.utools.getCmdHotKey !== "function") return [];
-      const labels = new Set(
-        this.cmds.map((cmd) => (typeof cmd === "string" ? cmd : cmd.label))
-      );
-      const result = [];
-      for (const label of labels) {
-        if (!label) continue;
-        try {
-          const key = window.utools.getCmdHotKey(label);
-          if (key) result.push({ label, key });
-        } catch {
-          // 未注册的指令或旧版宿主仍显示原有标签。
-        }
-      }
-      return result;
-    },
     // 根据卡片样式确定最大显示标签数
     maxTagNums() {
       return { 1: 2, 2: 3, 3: 3 }[this.cardStyleCode];
@@ -225,19 +193,6 @@ export default {
 </script>
 
 <style scoped>
-.command-hotkey {
-  flex: 0 0 auto;
-  max-width: 75%;
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--q-primary-opacity-30);
-  background: var(--q-primary-opacity-10);
-  color: var(--utools-font-color);
-  font: 11px/15px system-ui, sans-serif;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .matchTypesBox {
   height: 23px;
   display: flex;
