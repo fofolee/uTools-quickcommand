@@ -1,24 +1,11 @@
 <template>
   <div
     class="background-layer"
-    :class="{ 'host-acrylic': $root.acrylic && !wallpaper }"
-    :style="{ backgroundImage: wallpaper ? `url('${wallpaper}')` : 'none' }"
+    :style="{
+      backgroundImage: $root.wallpaper ? `url('${$root.wallpaper}')` : 'none',
+    }"
   ></div>
 </template>
-
-<script>
-export default {
-  name: "BackgroundLayer",
-  computed: {
-    wallpaper() {
-      const profile = this.$root.profile;
-      return this.$q.dark.isActive
-        ? profile.backgroundImgDark
-        : profile.backgroundImgLight;
-    },
-  },
-};
-</script>
 
 <style scoped>
 .background-layer {

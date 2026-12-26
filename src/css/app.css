@@ -1,3 +1,5 @@
+@import "./acrylic.css";
+
 /* app global css */
 :root {
   --utools-bg-color: #f4f4f4;
@@ -315,30 +317,5 @@ body.body--dark.glass-effect-menu .q-menu {
 
   75% {
     transform: rotate(10deg);
-  }
-}
-
-/* 仅在主窗口的命令列表与面板上透出 uTools 的亚克力背景。 */
-@media not (prefers-reduced-transparency: reduce) {
-  /* 宿主已合成底色与模糊，页面和底栏不再叠加整层蒙版。 */
-  body:has(.config-page-container .host-acrylic) {
-    background: transparent;
-    --search-tint: rgba(255, 255, 255, 0.48);
-  }
-
-  body.body--dark:has(.config-page-container .host-acrylic) {
-    --search-tint: rgba(255, 255, 255, 0.1);
-  }
-
-  .host-acrylic ~ .footer-bar {
-    background: transparent;
-  }
-
-  .host-acrylic ~ .footer-bar .search-input .q-field__control {
-    background: var(--search-tint) !important;
-  }
-
-  .host-acrylic ~ .footer-bar .q-field--focused .q-field__control {
-    box-shadow: inset 0 -2px var(--q-primary);
   }
 }

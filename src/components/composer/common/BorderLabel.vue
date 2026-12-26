@@ -1,6 +1,6 @@
 <template>
-  <div class="border-label" :class="{ collapsed }" :data-label="label">
-    <div class="label-header row items-center" @click="toggleCollapse">
+  <fieldset class="border-label" :class="{ collapsed }" :data-label="label">
+    <legend class="label-header row items-center" @click="toggleCollapse">
       <q-icon
         v-if="icon"
         :name="icon"
@@ -13,11 +13,11 @@
         size="16px"
         class="collapse-icon"
       />
-    </div>
+    </legend>
     <div class="content" :class="{ collapsed }">
       <slot></slot>
     </div>
-  </div>
+  </fieldset>
 </template>
 
 <script>
@@ -70,16 +70,15 @@ export default {
   border: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
   border-radius: 6px;
   position: relative;
-  margin-top: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
   transition: border 0.3s cubic-bezier(0.4, 0, 0.2, 1),
     border-radius 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .label-header {
-  position: absolute;
-  top: -9px;
-  left: 16px;
-  background-color: #fafafa;
+  margin-left: 4px;
   color: rgba(0, 0, 0, 0.6);
   font-size: 12px;
   line-height: 16px;
@@ -90,7 +89,6 @@ export default {
   gap: 4px;
   cursor: pointer;
   user-select: none;
-  margin-left: -12px;
   transition: none;
 }
 
@@ -115,7 +113,7 @@ export default {
 
 .content {
   position: relative;
-  padding: 16px 8px 8px 8px;
+  padding: 8px;
   opacity: 1;
   overflow: hidden;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -134,17 +132,6 @@ export default {
   border-width: 0;
   border-top-width: 1px;
   border-radius: 0;
-  margin: 8px 0;
-}
-
-.border-label::after {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: inherit;
 }
 
 /* 暗黑模式适配 */
@@ -154,7 +141,6 @@ export default {
 
 .body--dark .label-header {
   color: rgba(255, 255, 255, 0.7);
-  background-color: #2e2e2e;
 }
 
 /* 动画优化 */

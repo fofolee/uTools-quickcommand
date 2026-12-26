@@ -49,6 +49,16 @@ export default defineComponent({
       acrylic: false,
     };
   },
+  computed: {
+    wallpaper() {
+      return this.$q.dark.isActive
+        ? this.profile.backgroundImgDark
+        : this.profile.backgroundImgLight;
+    },
+    useHostAcrylic() {
+      return this.acrylic && !this.wallpaper;
+    },
+  },
   created: function () {
     // 给 preload 里的 MCP 工具用的桥接（运行命令需要界面侧的命令运行器）
     window.qcBridge = {
@@ -344,6 +354,9 @@ export default defineComponent({
     },
   },
   watch: {
+    useHostAcrylic(enabled) {
+      document.body.classList.toggle("host-acrylic", enabled);
+    },
     // 监听 glassEffect 值变化
     "profile.glassEffect": {
       immediate: true,

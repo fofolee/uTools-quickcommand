@@ -1,0 +1,59 @@
+/* 仅让主窗口的命令页面透出宿主背景，保留系统减少透明度选项。 */
+@media not (prefers-reduced-transparency: reduce) {
+  body.host-acrylic:has(.config-page-container, .command-editor, .command-composer, .command-run-result) {
+    background: transparent;
+    --editor-surface: rgba(255, 255, 255, 0.36);
+    --search-tint: rgba(255, 255, 255, 0.48);
+  }
+
+  body.host-acrylic.body--dark {
+    --editor-surface: rgba(20, 20, 20, 0.24);
+    --search-tint: rgba(255, 255, 255, 0.1);
+  }
+
+  .host-acrylic .footer-bar .search-input .q-field__control {
+    background: var(--search-tint) !important;
+  }
+
+  .host-acrylic .footer-bar .q-field--focused .q-field__control {
+    box-shadow: inset 0 -2px var(--q-primary);
+  }
+
+  /* 子元素的 transition: all 会延迟隐藏，直接隐藏整层并保留滚动位置。 */
+  .host-acrylic
+    .config-page-container:has(> .editor-container)
+    > .main-content {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .host-acrylic
+    #q-app
+    :is(.footer-bar, .config-page-container
+      > .editor-container, .command-editor, .command-composer, .composer-list) {
+    background: transparent;
+  }
+
+  .host-acrylic #q-app :is(.command-section, .command-editor > .codeEditor) {
+    background: var(--editor-surface);
+  }
+
+  .host-acrylic #q-app .tabs-container .q-tabs,
+  .host-acrylic
+    .command-editor
+    > .codeEditor
+    .monaco-container
+    :is(.monaco-editor, .monaco-editor-background, .monaco-editor .margin) {
+    background-color: transparent !important;
+  }
+
+  /* 直接运行的结果为全屏对话框，编辑器里的试运行弹窗保持原样。 */
+  .host-acrylic
+    .q-dialog:has(> .q-dialog__inner--maximized > .command-run-result)
+    > .q-dialog__backdrop,
+  .host-acrylic .q-dialog__inner--maximized > .command-run-result {
+    background: transparent;
+    box-shadow: none;
+  }
+}
