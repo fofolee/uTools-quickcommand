@@ -15,13 +15,8 @@
       :options="Object.keys(programs)"
     >
       <template v-slot:prepend>
-        <q-badge
-          label="环境"
-          color="primary"
-          text-color="white"
-          class="q-ml-sm"
-          style="height: 20px"
-        />
+        <q-icon name="terminal" size="18px" class="q-ml-sm" />
+        <q-tooltip>切换运行环境</q-tooltip>
       </template>
       <template v-slot:append>
         <q-avatar size="20px" square v-if="isRunCodePage">
@@ -49,7 +44,6 @@
           :key="index"
           dense
           flat
-          color="primary"
           class="settings-btn"
           :label="['文档', '可视化'][index]"
           :icon="item"
@@ -147,6 +141,7 @@
 </template>
 
 <script>
+import { outputRestriction } from "js/commandRules";
 import programs from "js/options/programs.js";
 
 export default {
@@ -179,9 +174,16 @@ export default {
       if (newProgram === "custom") {
         this.isSettingsVisible = true;
       }
-      if (newProgram === "html") {
+      if (newProgram === "html" && !newCommand.features.mainPush) {
         newCommand.output = "html";
-      } else if (this.isRunCodePage) {
+      } else if (
+        this.isRunCodePage ||
+        outputRestriction(
+          newProgram,
+          newCommand.features.mainPush,
+          newCommand.output
+        )
+      ) {
         newCommand.output = "text";
       }
       const featuresIcon = this.currentCommand.features.icon || "";
@@ -215,6 +217,8 @@ export default {
 <style scoped>
 .command-language {
   flex: 1;
+  min-width: 0;
+  gap: 5px;
 }
 
 .command-language :deep(.q-field__control),
@@ -227,5 +231,11 @@ export default {
 .command-language {
   display: flex;
   align-items: center;
+}
+.command-language :deep(.q-select) {
+  min-width: 0;
+  background: var(--transparent-bg-color);
+  border-radius: 7px;
+  font-size: 13px;
 }
 </style>

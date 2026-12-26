@@ -72,13 +72,6 @@
       :key="flow.id"
       v-show="activeTab === flow.id"
     >
-      <CommandConfig
-        class="command-config-panel"
-        v-if="flow.id === 'main' && showCommandConfig"
-        :model-value="commandConfig"
-        from="quickcomposer"
-        @update:model-value="updateCommandConfig"
-      />
       <ComposerFlow
         class="flow-wrapper"
         v-model="flow.commands"
@@ -107,7 +100,6 @@ import draggable from "vuedraggable";
 import ComposerFlow from "components/composer/ComposerFlow.vue";
 import ComposerButtons from "components/composer/flow/ComposerButtons.vue";
 import FlowManager from "components/composer/flow/FlowManager.vue";
-import CommandConfig from "components/editor/CommandConfig.vue";
 import { generateUniqSuffix } from "js/composer/variableManager";
 import { getUniqueId } from "js/common/uuid";
 
@@ -118,7 +110,6 @@ export default defineComponent({
     ComposerButtons,
     draggable,
     FlowManager,
-    CommandConfig,
   },
   emits: ["update:modelValue", "action"],
   props: {
@@ -159,11 +150,6 @@ export default defineComponent({
     }
 
     const flows = computed(() => props.modelValue.flows || []);
-
-    const commandConfig = computed(() => {
-      const { tags, output, features, program } = props.modelValue;
-      return { tags, output, features, program };
-    });
 
     const mainFlow = computed({
       get: () => flows.value[0],
@@ -305,13 +291,11 @@ export default defineComponent({
       flows,
       mainFlow,
       subFlows,
-      commandConfig,
       activeTab,
       getOutputVariables,
       pluginGlobalVariables,
       updateFlows,
       clearFlows,
-      isRunComposerPage,
     };
   },
   data() {
@@ -320,11 +304,6 @@ export default defineComponent({
       showFlowManager: false,
       outputVariables: [],
     };
-  },
-  computed: {
-    showCommandConfig() {
-      return !this.isRunComposerPage && !!this.commandConfig.features;
-    },
   },
   methods: {
     generateFlowName(baseName = "func_") {
@@ -464,13 +443,6 @@ export default defineComponent({
       this.activeTab = flow.id;
       this.toggleFlowManager();
     },
-    updateCommandConfig(newVal) {
-      const newModelValue = {
-        ...this.modelValue,
-        ...newVal,
-      };
-      this.$emit("update:modelValue", newModelValue);
-    },
   },
 });
 </script>
@@ -484,7 +456,8 @@ export default defineComponent({
 
 .tabs-header {
   flex-shrink: 0;
-  height: 30px;
+  height: 40px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -594,12 +567,6 @@ export default defineComponent({
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-
-.command-config-panel {
-  flex-shrink: 0;
-  padding: 8px;
-  z-index: 1;
 }
 
 .flow-wrapper {

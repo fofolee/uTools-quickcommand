@@ -202,31 +202,6 @@ export default {
   background: rgba(0, 0, 0, 0.2) !important;
 }
 
-/* 底栏毛玻璃效果 */
-:deep(body.glass-effect-menu) .footer-bar {
-  background: rgba(
-    255,
-    255,
-    255,
-    calc(0.15 + var(--glass-effect-strength) * 0.01)
-  ) !important;
-  backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px)) !important;
-  -webkit-backdrop-filter: blur(
-    calc(var(--glass-effect-strength) * 1px)
-  ) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-:deep(body.body--dark.glass-effect-menu) .footer-bar {
-  background: rgba(
-    0,
-    0,
-    0,
-    calc(0.2 + var(--glass-effect-strength) * 0.02)
-  ) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
 /* 按钮动画 */
 .share-btn,
 .new-btn {

@@ -5,7 +5,16 @@
     v-model="commandManager.state.currentCommand"
     :disabled-control-buttons="disabledControlButtons"
     class="fixed-full"
-  />
+  >
+    <template v-if="!isRunComposerPage" #header>
+      <CommandConfig
+        v-model="commandManager.state.currentCommand"
+        @action="
+          handleComposerAction($event, commandManager.state.currentCommand)
+        "
+      />
+    </template>
+  </CommandComposer>
   <q-dialog v-model="showHelpDialog">
     <q-card style="width: 450px">
       <div class="q-pa-md">
@@ -22,18 +31,13 @@
           </q-btn>
         </div>
         <div class="row items-center">
-          <div>你随时可以点击右上角的</div>
-          <q-icon name="help" class="q-ml-xs" size="13px" />
-          <div>帮助按钮，再次查看教程</div>
+          <div>随时可以在右上角的</div>
+          <q-icon name="more_horiz" class="q-mx-xs" size="16px" />
+          <div>菜单中打开编排帮助</div>
         </div>
       </div>
       <div class="flex justify-end q-pa-sm">
-        <q-btn
-          flat
-          dense
-          label="我知道了"
-          @click="showHelpDialog = false"
-        />
+        <q-btn flat dense label="我知道了" @click="showHelpDialog = false" />
       </div>
     </q-card>
   </q-dialog>
@@ -42,6 +46,7 @@
 </template>
 
 <script>
+import CommandConfig from "components/editor/CommandConfig.vue";
 import CommandComposer from "components/composer/CommandComposer.vue";
 import CommandRunResult from "components/CommandRunResult";
 import { useCommandManager } from "js/commandManager.js";
@@ -49,7 +54,7 @@ import { dbManager } from "js/utools";
 import { ref } from "vue";
 
 export default {
-  components: { CommandComposer, CommandRunResult },
+  components: { CommandConfig, CommandComposer, CommandRunResult },
   setup() {
     const hasRunComposer = dbManager.getStorage("st_hasRunComposer");
     const showHelpDialog = ref(false);
@@ -80,7 +85,9 @@ export default {
       return this.$route.name === "composer";
     },
     disabledControlButtons() {
-      return this.isRunComposerPage ? ["close", "save", "apply"] : ["apply"];
+      return this.isRunComposerPage
+        ? ["close", "save", "apply"]
+        : ["close", "save", "apply", "run"];
     },
   },
   methods: {
@@ -88,6 +95,7 @@ export default {
       switch (actionType) {
         case "run":
           return this.runCurrentCommand(command);
+        case "back":
         case "close":
           return this.$emit("editorEvent", "back");
         case "save":

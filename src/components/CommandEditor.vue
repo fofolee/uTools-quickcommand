@@ -1,5 +1,11 @@
 <template>
   <div class="command-editor">
+    <CommandConfig
+      v-if="!isRunCodePage && showCommandConfig"
+      v-model="commandManager.state.currentCommand"
+      :can-save="canCommandSave"
+      @action="handleAction"
+    />
     <div class="command-editor-header">
       <!-- 语言选择器及相关配置 -->
       <CommandLanguage
@@ -13,19 +19,11 @@
         :command-code="agentSessionKey"
         :current-content="currentCommand.cmd || ''"
         :current-program="currentCommand.program"
+        :show-controls="isRunCodePage || !showCommandConfig"
         :can-command-save="canCommandSave"
         @action="handleAction"
       />
     </div>
-
-    <!-- 命令设置栏 -->
-    <CommandConfig
-      v-if="!isRunCodePage && showCommandConfig"
-      v-model="commandManager.state.currentCommand"
-      from="quickcommand"
-      :expand-on-focus="true"
-      class="command-config"
-    />
 
     <!-- 编辑器 -->
     <CodeEditor
@@ -39,7 +37,7 @@
       :session-key="agentSessionKey"
       @saveHistory="saveToHistory"
       @request-full-screen="requestFullScreen"
-      placeholder="请输入代码"
+      placeholder="在这里编写脚本，点击运行查看结果"
       class="codeEditor"
       ref="editor"
     />
@@ -361,11 +359,16 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 30px;
+  flex: none;
+  height: 43px;
+  padding: 0 12px;
+  gap: 5px;
 }
 
 .command-editor-header :deep(.q-btn) {
-  padding: 0 5px;
+  padding: 0 8px;
+  min-height: 28px;
+  border-radius: 7px;
 }
 
 .command-editor-header :deep(.q-btn__content) {
@@ -385,14 +388,22 @@ export default {
   transition: all 0.2s ease;
 }
 
-.codeEditor {
+.command-editor > .codeEditor {
   flex: 1;
   min-height: 0;
-  border-radius: 0 0 10px 10px;
+  border-radius: 10px;
+  margin: 0 10px 10px;
+  width: auto;
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
   overflow: hidden;
 }
 
-.command-config {
-  padding: 4px 10px;
+.codeEditor :deep(.editor-container) {
+  padding: 9px 0;
+}
+
+.codeEditor :deep(.placeholder-wrapper) {
+  top: 9px;
+  line-height: 20px;
 }
 </style>

@@ -6,7 +6,6 @@
       dense
       flat
       stretch
-      color="primary"
       :icon="isSaving ? 'check_circle' : 'history'"
       :class="{ 'saving-animation': isSaving }"
       @click="$refs.history.open()"
@@ -17,7 +16,6 @@
       flat
       stretch
       label="变量"
-      color="primary"
       icon="data_object"
     >
       <q-list>
@@ -50,39 +48,40 @@
         </q-item>
       </q-list>
     </q-btn-dropdown>
-    <q-separator vertical class="q-my-xs" />
-    <q-btn
-      v-if="!isRunCodePage"
-      class="action-btn run-btn"
-      dense
-      flat
-      stretch
-      color="primary"
-      icon="arrow_back"
-      label="退出"
-      @click="$emit('action', 'back')"
-    ></q-btn>
-    <q-btn
-      class="action-btn run-btn"
-      dense
-      flat
-      color="primary"
-      icon="play_arrow"
-      :label="`运行(${ctrlKey}B)`"
-      @click="$emit('action', 'run')"
-    ></q-btn>
-    <q-btn
-      v-if="!isRunCodePage"
-      :disable="!canCommandSave"
-      :color="canCommandSave ? 'primary' : 'grey'"
-      class="action-btn save-btn"
-      flat
-      dense
-      icon="save"
-      :label="`保存(${ctrlKey}S)`"
-      @click="$emit('action', 'save')"
-    ></q-btn>
-
+    <template v-if="showControls">
+      <q-separator vertical class="q-my-xs" />
+      <q-btn
+        v-if="!isRunCodePage"
+        class="action-btn run-btn"
+        dense
+        flat
+        stretch
+        color="primary"
+        icon="arrow_back"
+        label="退出"
+        @click="$emit('action', 'back')"
+      ></q-btn>
+      <q-btn
+        class="action-btn run-btn"
+        dense
+        flat
+        color="primary"
+        icon="play_arrow"
+        :label="`运行(${ctrlKey}B)`"
+        @click="$emit('action', 'run')"
+      ></q-btn>
+      <q-btn
+        v-if="!isRunCodePage"
+        :disable="!canCommandSave"
+        :color="canCommandSave ? 'primary' : 'grey'"
+        class="action-btn save-btn"
+        flat
+        dense
+        icon="save"
+        :label="`保存(${ctrlKey}S)`"
+        @click="$emit('action', 'save')"
+      ></q-btn>
+    </template>
     <q-dialog v-model="showUserData">
       <UserData
         @insertText="
@@ -117,6 +116,7 @@ export default {
     EditorHistory,
   },
   props: {
+    showControls: Boolean,
     canCommandSave: {
       type: Boolean,
       default: true,
@@ -159,11 +159,7 @@ export default {
       this.$emit("action", "insert-text", `"${text}"`);
     },
     tryToSave(content, program, options = {}) {
-      const saved = this.$refs.history.tryToSave(
-        content,
-        program,
-        options
-      );
+      const saved = this.$refs.history.tryToSave(content, program, options);
       if (saved) this.showSaveAnimation();
     },
     showSaveAnimation() {

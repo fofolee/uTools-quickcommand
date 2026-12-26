@@ -243,8 +243,7 @@ export default defineComponent({
 
 <style scoped>
 /* 基础样式 */
-.q-list.variable-list {
-  background: var(--utools-bg-color) !important;
+.variable-list {
   padding: 4px;
 }
 

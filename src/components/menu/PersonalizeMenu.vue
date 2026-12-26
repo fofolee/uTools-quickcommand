@@ -88,12 +88,12 @@
         <q-item-section side>
           <q-icon name="blur_on" />
         </q-item-section>
-        <q-item-section>毛玻璃效果</q-item-section>
-        <q-tooltip>启用毛玻璃界面，并调节效果强度，会员限定 😎</q-tooltip>
+        <q-item-section>面板毛玻璃</q-item-section>
+        <q-tooltip>会员可调节命令卡片、侧栏和底栏的毛玻璃强度，0 为关闭。搭配自定义壁纸效果更明显。</q-tooltip>
         <q-item-section side>
           <div class="flex items-center justify-center" style="width: 56px">
             <q-knob
-              v-model="$root.profile.glassEffect"
+              :model-value="$root.profile.glassEffect"
               :min="0"
               :max="12"
               :step="1"

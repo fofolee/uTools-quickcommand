@@ -5,13 +5,13 @@
         v-model="searchQuery"
         dense
         borderless
-        placeholder="搜索命令..."
+        placeholder="搜索操作或拼音首字母"
         class="search-input"
         ref="searchInput"
         autofocus
       >
         <template v-slot:prepend>
-          <q-icon name="search" size="sm" />
+          <q-icon name="search" size="18px" />
         </template>
       </q-input>
     </div>
@@ -32,7 +32,7 @@
                   <q-icon
                     :name="category.icon"
                     color="primary"
-                    size="sm"
+                    size="19px"
                     class="category-icon"
                   />
                   <span class="text-weight-medium">{{ category.label }}</span>
@@ -199,7 +199,9 @@ export default defineComponent({
 .section-header {
   flex-shrink: 0;
   padding: 0 8px;
-  height: 30px;
+  height: 40px;
+  display: flex;
+  align-items: center;
   border-bottom: 1px solid rgba(0, 0, 0, 0.05);
 }
 
@@ -216,8 +218,9 @@ export default defineComponent({
 
 .search-input :deep(.q-field__control) {
   height: 100%;
-  padding: 0 4px;
-  border-radius: 10px;
+  padding: 0 8px;
+  background: var(--transparent-bg-color);
+  border-radius: 7px;
 }
 
 .search-input :deep(.q-field__native) {
@@ -276,8 +279,9 @@ export default defineComponent({
 
 .category-header-content span {
   flex: 1;
-  text-align: center;
-  padding: 0 24px;
+  text-align: left;
+  font-size: 13px;
+  padding: 0 20px 0 34px;
   line-height: 1;
 }
 

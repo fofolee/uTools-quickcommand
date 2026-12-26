@@ -1,0 +1,39 @@
+/* 会员可调的是插件内的前景材质，宿主亚克力和弹出层不依赖此设置。 */
+@media not (prefers-reduced-transparency: reduce) {
+  body.panel-glass {
+    --card-glass: rgba(
+      255,
+      255,
+      255,
+      calc(0.3 + var(--glass-effect-strength) * 0.01)
+    );
+    --bar-glass: rgba(
+      255,
+      255,
+      255,
+      calc(0.15 + var(--glass-effect-strength) * 0.01)
+    );
+  }
+
+  body.panel-glass.body--dark {
+    --card-glass: rgba(
+      30,
+      30,
+      30,
+      calc(0.3 + var(--glass-effect-strength) * 0.02)
+    );
+    --bar-glass: rgba(0, 0, 0, calc(0.2 + var(--glass-effect-strength) * 0.02));
+  }
+
+  .panel-glass
+    #q-app
+    .main-content
+    :is(.q-card.command, .tag-bar .q-tabs, .footer-bar) {
+    background: var(--bar-glass) !important;
+    backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px));
+  }
+
+  .panel-glass #q-app .main-content .q-card.command {
+    background: var(--card-glass) !important;
+  }
+}

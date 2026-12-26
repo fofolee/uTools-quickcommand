@@ -30,6 +30,7 @@
 </template>
 
 <script>
+import { editableTriggers } from "js/commandRules";
 import { defineAsyncComponent } from "vue";
 import { useCommandManager } from "js/commandManager.js";
 import { utoolsFull } from "js/utools.js";
@@ -185,8 +186,9 @@ export default {
         command.program === "quickcomposer"
           ? "ComposerEditor"
           : "CommandEditor";
-      this.commandManager.state.currentCommand =
-        window.lodashM.cloneDeep(command);
+      const draft = window.lodashM.cloneDeep(command);
+      draft.features.cmds = editableTriggers(draft);
+      this.commandManager.state.currentCommand = draft;
       this.isEditorShow = true;
     },
     // 新建命令

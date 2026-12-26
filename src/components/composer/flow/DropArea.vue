@@ -15,8 +15,9 @@
     </template>
     <template v-else-if="type === 'empty'">
       <div class="empty-area">
-        <q-icon name="drag_indicator" size="32px" />
-        <div class="text-body2">从左侧拖拽命令到这里开始编排</div>
+        <q-icon name="account_tree" size="26px" class="flow-icon" />
+        <strong>添加第一个操作</strong>
+        <span>从左侧搜索或展开分类，将操作拖到这里</span>
       </div>
     </template>
   </div>
@@ -46,9 +47,8 @@ export default defineComponent({
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed #e0e0e0;
-  border-radius: 4px;
-  transition: all 0.3s ease;
+  border: 1px dashed color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 10px;
   flex: 1;
   user-select: none;
   transition: all 0.3s ease;
@@ -58,16 +58,9 @@ export default defineComponent({
   margin: 8px 0;
 }
 
-.body--dark .drop-area {
-  border-color: #676666;
-}
-
-.drop-area:hover,
 .drop-area-dragging {
-  background-color: var(--utools-bg-color);
-}
-
-.drop-area-dragging {
+  background-color: var(--q-primary-opacity-10);
+  border-color: var(--q-primary);
   position: relative;
   animation: shake 0.5s ease-in-out infinite;
 }
@@ -98,6 +91,21 @@ export default defineComponent({
 }
 
 .empty-area {
-  height: 200px;
+  height: 230px;
+  flex-direction: column;
+  gap: 8px;
+  color: inherit;
+  pointer-events: none;
+}
+.empty-area span {
+  opacity: 0.65;
+  font-size: 13px;
+}
+.flow-icon {
+  padding: 12px;
+  margin-bottom: 6px;
+  color: var(--q-primary);
+  background: var(--q-primary-opacity-10);
+  border-radius: 14px;
 }
 </style>

@@ -1,5 +1,6 @@
 <template>
   <div class="command-composer">
+    <slot name="header" />
     <!-- 主体内容 -->
     <div class="composer-body row no-wrap">
       <!-- 左侧命令列表 -->

@@ -1,3 +1,4 @@
+const { outputRestriction } = require("../commandRules");
 const OUTPUT_TYPES = [
   "ignore",
   "nothing",
@@ -65,8 +66,8 @@ function normalizeLengthRange(rule, index) {
 }
 
 function normalizeMatchRules(rules) {
-  if (!Array.isArray(rules) || !rules.length) {
-    throw new Error("匹配规则必须是非空数组");
+  if (!Array.isArray(rules)) {
+    throw new Error("匹配规则必须是数组");
   }
   return rules.map((sourceRule, index) => {
     if (typeof sourceRule === "string") {
@@ -128,12 +129,7 @@ function normalizePlatforms(platforms) {
 }
 
 function getAllowedOutputs(program, mainPush) {
-  if (mainPush) return ["text"];
-  if (program === "html") return ["html"];
-  if (["quickcommand", "quickcomposer"].includes(program)) {
-    return OUTPUT_TYPES.filter((output) => output !== "terminal");
-  }
-  return OUTPUT_TYPES;
+  return OUTPUT_TYPES.filter((output) => !outputRestriction(program, mainPush, output));
 }
 
 function validateMainPushRules(rules) {

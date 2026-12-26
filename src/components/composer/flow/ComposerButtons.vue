@@ -20,7 +20,8 @@
         <q-tooltip>{{ isAllCollapsed ? "展开所有" : "折叠所有" }}</q-tooltip>
       </q-btn>
       <q-btn
-        icon="settings"
+        icon="account_tree"
+        label="流程管理"
         dense
         flat
         @click="$emit('action', 'toggleFlowManager')"
@@ -29,20 +30,10 @@
         <q-tooltip>流程管理</q-tooltip>
       </q-btn>
       <q-btn
-        @click="$q.dark.toggle()"
-        :icon="$q.dark.isActive ? 'dark_mode' : 'light_mode'"
-        flat
-        dense
-        v-if="isDev"
-      >
-      </q-btn>
-      <q-btn flat dense icon="help" @click="showHelp">
-        <q-tooltip>帮助</q-tooltip>
-      </q-btn>
-      <q-btn
         dense
         flat
         icon="done_all"
+        label="插入脚本"
         @click="handleApply"
         v-if="!disabledButtons.includes('apply')"
       >
@@ -57,28 +48,52 @@
       >
         <q-tooltip>保存</q-tooltip>
       </q-btn>
-      <q-btn
-        dense
-        flat
-        icon="delete_sweep"
-        @click="handleClear"
-        v-if="!disabledButtons.includes('clear')"
-      >
-        <q-tooltip>清空所有流程</q-tooltip>
+      <q-btn flat dense icon="more_horiz" aria-label="更多操作">
+        <q-menu>
+          <q-list dense class="flow-tools">
+            <q-item
+              v-if="!disabledButtons.includes('preview')"
+              clickable
+              v-close-popup
+              @click="handlePreviewCode"
+            >
+              <q-item-section avatar><q-icon name="code" /></q-item-section
+              ><q-item-section>预览代码</q-item-section>
+            </q-item>
+            <q-item clickable v-close-popup @click="showHelp">
+              <q-item-section avatar
+                ><q-icon name="help_outline" /></q-item-section
+              ><q-item-section>编排帮助</q-item-section>
+            </q-item>
+            <q-item
+              v-if="isDev"
+              clickable
+              v-close-popup
+              @click="$q.dark.toggle()"
+            >
+              <q-item-section avatar><q-icon name="contrast" /></q-item-section
+              ><q-item-section>切换主题</q-item-section>
+            </q-item>
+            <q-separator v-if="!disabledButtons.includes('clear')" />
+            <q-item
+              v-if="!disabledButtons.includes('clear')"
+              clickable
+              v-close-popup
+              class="text-negative"
+              @click="handleClear"
+            >
+              <q-item-section avatar
+                ><q-icon name="delete_sweep" /></q-item-section
+              ><q-item-section>清空所有流程</q-item-section>
+            </q-item>
+          </q-list>
+        </q-menu>
       </q-btn>
       <q-btn
-        flat
-        dense
-        icon="preview"
-        @click="handlePreviewCode"
-        v-if="!disabledButtons.includes('preview')"
-      >
-        <q-tooltip>预览代码</q-tooltip>
-      </q-btn>
-      <q-btn
         dense
         flat
-        icon="play_circle"
+        icon="play_arrow"
+        label="运行"
         @click="$emit('action', 'run')"
         v-if="!disabledButtons.includes('run')"
       >
@@ -152,7 +167,7 @@ export default defineComponent({
     },
     handleClear() {
       quickcommand
-        .showConfirmBox("确定要清空所有流程吗？", "FBI WARNING")
+        .showConfirmBox("确定要清空所有流程吗？", "清空流程")
         .then((isConfirm) => {
           if (!isConfirm) return;
           this.$emit("action", "clear");
@@ -182,7 +197,7 @@ export default defineComponent({
 .right-buttons .q-btn {
   height: 28px;
   min-height: 28px;
-  opacity: 0.6;
+  opacity: 0.85;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-size: 12px;
 }
@@ -193,6 +208,18 @@ export default defineComponent({
   color: var(--q-primary);
 }
 
+.q-list.flow-tools {
+  padding: 5px;
+  border-radius: 8px;
+}
+.flow-tools .q-item {
+  font-size: 13px;
+  border-radius: 5px;
+}
+.flow-tools :deep(.q-item__section--avatar) {
+  min-width: 28px;
+  padding-right: 8px;
+}
 .preview-code {
   margin: 0;
   padding: 14px;

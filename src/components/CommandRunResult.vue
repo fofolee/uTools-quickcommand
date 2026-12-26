@@ -71,6 +71,7 @@
 </template>
 
 <script>
+import { resolveTriggers } from "js/commandRules";
 import outputTypes from "js/options/outputTypes.js";
 import specialVars from "js/options/specialVars.js";
 import commandTypes from "js/options/commandTypes.js";
@@ -277,7 +278,8 @@ export default {
     },
     // payload 临时赋值
     async getTempPayload(currentCommand) {
-      const firstCmd = currentCommand.features?.cmds?.[0];
+      const { features } = currentCommand;
+      const firstCmd = features?.cmds && resolveTriggers(features).cmds[0];
       if (!firstCmd) return;
       const type = firstCmd.type || "text";
       const getPayload = async () => {

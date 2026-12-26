@@ -1,3 +1,4 @@
+import { editableTriggers, resolveTriggers } from "./commandRules";
 import { reactive, nextTick } from "vue";
 import quickcommandParser from "js/common/quickcommandParser.js";
 import importAll from "js/common/importAll.js";
@@ -36,37 +37,26 @@ const getFeatureCode = (cmds) => {
   return `${getCmdType(cmds)}_${getUniqueId({ short: true })}`;
 };
 
-const getLabeledCmds = (cmds, explain) => {
-  if (cmds.length === 0) return [explain];
-  return cmds.map((cmd) => {
-    if (typeof cmd === "string") {
-      return cmd || explain;
-    }
-    return {
-      ...cmd,
-      // 非关键字的cmd.label均使用explain
-      label: explain,
-    };
-  });
-};
-
 const getValidCommand = (command) => {
   const { cmds, explain } = command.features;
   if (!explain) throw "名称不能为空";
   if (!Array.isArray(cmds)) throw "匹配规则格式错误";
 
-  // 根据explain设置label和关键字
-  command.features.cmds = getLabeledCmds(cmds, explain);
+  const triggers = resolveTriggers(command.features);
 
   // 不需要显示输入框的输入类型，添加mainHide属性
   command.features.mainHide = outputTypes[command.output].outPlugin || false;
 
   // 生成唯一code
   if (!command.features.code) {
-    command.features.code = getFeatureCode(command.features.cmds);
+    command.features.code = getFeatureCode(triggers.cmds);
   }
 
-  return window.lodashM.cloneDeep(command);
+  return window.lodashM.cloneDeep({
+    ...command,
+    triggerByName: triggers.triggerByName,
+    features: { ...command.features, cmds: triggers.cmds },
+  });
 };
 
 // 使用函数工厂模式，确保每个组件获取自己的状态副本
@@ -245,6 +235,7 @@ export function useCommandManager() {
   const createCommandCopy = (code) => {
     const command = window.lodashM.cloneDeep(state.allQuickCommands[code]);
     command.features.code = getFeatureCode(command.features.cmds);
+    command.features.cmds = editableTriggers(command);
     saveCommand(command, {
       showMessage: false,
     });

@@ -361,8 +361,7 @@ export default defineComponent({
     "profile.glassEffect": {
       immediate: true,
       handler(val) {
-        // 给 body 添加 glass-effect-menu 类和强度值
-        document.body.classList.toggle("glass-effect-menu", val > 0);
+        document.body.classList.toggle("panel-glass", val > 0);
         document.body.style.setProperty("--glass-effect-strength", val);
       },
     },

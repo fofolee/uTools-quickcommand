@@ -66,10 +66,6 @@ export default {
   user-select: none;
   transition: all 0.3s ease;
   background: rgba(255, 255, 255, 0.3) !important;
-  backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px)) !important;
-  -webkit-backdrop-filter: blur(
-    calc(var(--glass-effect-strength) * 1px)
-  ) !important;
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 4px 16px 0 rgba(31, 38, 135, 0.07);
 }

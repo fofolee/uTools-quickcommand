@@ -1,4 +1,5 @@
 @import "./acrylic.css";
+@import "./panelGlass.css";
 
 /* app global css */
 :root {
@@ -61,30 +62,23 @@ body {
   transition: opacity 0.3s ease;
 }
 
-/* 优化 Tooltip 样式 */
+/* 菜单与提示跨越不同内容层，始终使用不透明的主题底色。 */
+.q-menu,
 .q-tooltip {
-  font-size: 11px;
+  background: var(--utools-bg-color) !important;
+  color: var(--utools-font-color);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .q-tooltip {
-  background: rgba(255, 255, 255, 0.18) !important;
   border-radius: 6px;
-  backdrop-filter: blur(8px);
   padding: 6px 10px;
   font-size: 0.85rem;
   font-weight: 400;
   letter-spacing: 0.3px;
-  color: rgba(35, 35, 35, 0.98) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   transform-origin: center;
   animation: tooltip-appear 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* 暗色模式适配 */
-.body--dark .q-tooltip {
-  background: rgba(35, 35, 35, 0.18) !important;
-  color: rgba(255, 255, 255, 0.98) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 /* Tooltip 动画 */
@@ -129,68 +123,9 @@ body {
   height: 100vh;
 }
 
-/* 毛玻璃效果叠加 */
-body.glass-effect-menu .q-card.command {
-  background: rgba(255, 255, 255, calc(0.3 + var(--glass-effect-strength) * 0.01)) !important;
-}
-
-body.body--dark.glass-effect-menu .q-card.command {
-  background: rgba(30, 30, 30, calc(0.3 + var(--glass-effect-strength) * 0.02)) !important;
-}
-
-/* 标签栏毛玻璃效果 */
-body.glass-effect-menu .tag-bar .q-tabs {
-  background: rgba(255, 255, 255, calc(0.15 + var(--glass-effect-strength) * 0.01)) !important;
-  backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px)) !important;
-  -webkit-backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px)) !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-body.body--dark.glass-effect-menu .tag-bar .q-tabs {
-  background: rgba(0, 0, 0, calc(0.2 + var(--glass-effect-strength) * 0.02)) !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-/* 基础菜单样式 - 始终保持最小毛玻璃效果 */
-.q-menu {
-  background: rgba(255, 255, 255, 0.15) !important;
-  backdrop-filter: blur(5px) !important;
-  -webkit-backdrop-filter: blur(5px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 16px 0 rgba(31, 38, 135, 0.07);
-}
-
-.body--dark .q-menu {
-  background: rgba(0, 0, 0, 0.2) !important;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-/* 毛玻璃菜单效果 - 叠加用户设置的效果 */
-body.glass-effect-menu .q-menu {
-  background: rgba(255,
-      255,
-      255,
-      calc(0.15 + var(--glass-effect-strength) * 0.01)) !important;
-  backdrop-filter: blur(calc(5px + var(--glass-effect-strength) * 1px)) !important;
-  -webkit-backdrop-filter: blur(calc(5px + var(--glass-effect-strength) * 1px)) !important;
-}
-
-/* 暗色模式菜单 */
-body.body--dark.glass-effect-menu .q-menu {
-  background: rgba(0,
-      0,
-      0,
-      calc(0.2 + var(--glass-effect-strength) * 0.02)) !important;
-}
-
-/* 菜单列表透明背景 */
-.q-menu .q-list {
-  background: transparent !important;
-}
-
 /* 菜单项浮效果 */
 .q-menu .q-item:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(0, 0, 0, 0.05) !important;
 }
 
 .body--dark .q-menu .q-item:hover {

@@ -73,7 +73,7 @@ export const EDITOR_AGENT_TOOLS = [
           match_rules: {
             type: "array",
             description:
-              "完整匹配规则数组。关键词直接使用字符串，其他规则使用 uTools features.cmds 对象格式。",
+              "完整匹配规则数组。空数组恢复按命令名称触发。关键词直接使用字符串，其他规则使用 uTools features.cmds 对象格式。",
             items: {
               anyOf: [{ type: "string" }, { type: "object" }],
             },
