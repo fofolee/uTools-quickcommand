@@ -1,7 +1,10 @@
 const assert = require("assert");
 
 global.window = {};
-const { parseTextAgentResponse } = require("../plugin/lib/ai.js");
+const {
+  parseToolArguments,
+  mergeToolCall,
+} = require("../plugin/lib/ai.js");
 const {
   trimHistory,
   createInitialContext,
@@ -19,57 +22,37 @@ const {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
-test("解析文本协议操作", () => {
-  assert.deepStrictEqual(
-    parseTextAgentResponse(
-      '<quickcommand-action>{"name":"replace_code","arguments":{"old_text":"a","new_text":"b"}}</quickcommand-action>'
-    ),
-    {
-      type: "action",
-      name: "replace_code",
-      arguments: { old_text: "a", new_text: "b" },
-    }
-  );
-});
-
-test("解析文本协议最终回复", () => {
-  assert.deepStrictEqual(
-    parseTextAgentResponse("<quickcommand-final>修改完成</quickcommand-final>"),
-    {
-      type: "final",
-      content: "修改完成",
-    }
-  );
-});
-
-test("无协议标签的普通回复降级为最终文本", () => {
-  assert.deepStrictEqual(parseTextAgentResponse("无需修改。"), {
-    type: "final",
-    content: "无需修改。",
-    fallback: true,
+test("解析对象和 JSON 工具参数", () => {
+  assert.deepStrictEqual(parseToolArguments('{"old_text":"a"}'), {
+    old_text: "a",
   });
+  assert.deepStrictEqual(parseToolArguments({ code: "x" }), { code: "x" });
+  assert.throws(() => parseToolArguments("{bad json}"), /有效 JSON/);
 });
 
-test("拒绝非法 JSON 和单轮多个操作", () => {
-  assert.match(
-    parseTextAgentResponse(
-      '<quickcommand-action>{"name":bad}</quickcommand-action>'
-    ).error,
-    /JSON 无效/
+test("合并 OpenAI 流式工具调用片段", () => {
+  const calls = [];
+  mergeToolCall(
+    calls,
+    {
+      index: 0,
+      id: "call_1",
+      function: { name: "replace_", arguments: '{"old_' },
+    },
+    0
   );
-  assert.match(
-    parseTextAgentResponse(
-      '<quickcommand-action>{"name":"read_code","arguments":{}}</quickcommand-action>' +
-        '<quickcommand-action>{"name":"get_diagnostics","arguments":{}}</quickcommand-action>'
-    ).error,
-    /每轮只能返回一个/
+  mergeToolCall(
+    calls,
+    {
+      index: 0,
+      function: { name: "code", arguments: 'text":"a"}' },
+    },
+    0
   );
-  assert.match(
-    parseTextAgentResponse(
-      '正在读取\n<quickcommand-action>{"name":"read_code","arguments":{}}</quickcommand-action>'
-    ).error,
-    /标签外不能包含/
-  );
+  assert.strictEqual(calls[0].function.name, "replace_code");
+  assert.deepStrictEqual(parseToolArguments(calls[0].function.arguments), {
+    old_text: "a",
+  });
 });
 
 test("上下文裁剪保留最近的完整消息", () => {
