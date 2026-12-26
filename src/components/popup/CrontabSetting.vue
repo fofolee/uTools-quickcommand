@@ -1,26 +1,39 @@
 <template>
-  <q-card>
-    <q-card-section class="text-h5 text-center">定时执行</q-card-section>
-    <q-card-section class="q-py-none">
-      <div class="text-caption">
-        {{
-          task
-            ? "uTools 原生任务"
-            : cronExp
-            ? "本地任务，仅插件运行期间有效"
-            : $root.supportsSchedules
-            ? "由 uTools 调度，创建时需要确认"
-            : "本地任务，仅插件运行期间有效"
-        }}
+  <q-card class="schedule">
+    <q-card-section class="row items-center no-wrap">
+      <q-icon name="alarm" size="24px" class="schedule-icon" />
+      <div class="col q-mx-md overflow-hidden">
+        <div class="text-h6">定时执行</div>
+        <div class="muted ellipsis" :title="label">{{ label }}</div>
       </div>
-      <div v-if="task?.lastExecuteAt">
-        上次执行 {{ new Date(task.lastExecuteAt).toLocaleString() }} ·
-        {{ task.lastStatus === "success" ? "成功" : "失败" }}
+      <div class="text-right">
+        <span class="scheduler">{{
+          nativeSchedule ? "uTools 调度" : "本地调度"
+        }}</span>
+        <div class="muted q-mt-xs">
+          {{
+            !nativeSchedule
+              ? "仅在插件运行时有效"
+              : task
+              ? "已创建"
+              : "启用时需在 uTools 中确认"
+          }}
+        </div>
       </div>
-      <q-toggle
-        v-if="$root.supportsSchedules && !task && !cronExp"
+    </q-card-section>
+    <q-separator />
+    <q-card-section>
+      <q-btn-toggle
+        v-if="nativeSchedule && !task"
         v-model="once"
-        label="仅执行一次"
+        spread
+        unelevated
+        no-caps
+        class="mode q-mb-md"
+        :options="[
+          { label: '重复执行', value: false, icon: 'repeat' },
+          { label: '仅执行一次', value: true, icon: 'event' },
+        ]"
       />
       <q-input
         v-if="once"
@@ -28,60 +41,71 @@
         v-model="date"
         :readonly="!!task"
         label="执行时间"
+        outlined
+        stack-label
       />
-    </q-card-section>
-    <q-card-section v-if="!once" class="flex">
-      <div
-        v-for="item in Object.keys(cronDetail)"
-        :key="item"
-        class="q-pa-sm"
-        :style="{
-          width: '20%',
-        }"
-      >
-        <q-input
-          v-model="cronDetail[item].value"
-          stack-label
-          :readonly="!!task || !!cronExp"
-          type="text"
-          standout="bg-primary text-white"
-          :label="cronDetail[item].label"
-        >
-        </q-input>
-      </div>
-    </q-card-section>
-    <q-card-section v-if="!once" class="q-px-lg q-gutter-md">
-      <div class="flex items-center">
-        <div class="text-primary text-weight-bolder">表达式</div>
-        <div class="q-px-sm">
-          {{ cronConverted }}
+      <template v-else>
+        <div class="fields">
+          <q-input
+            v-for="(field, key) in cronDetail"
+            :key="key"
+            v-model="field.value"
+            stack-label
+            :readonly="!!task || !!cronExp"
+            type="text"
+            outlined
+            :label="field.label"
+            :placeholder="field.range"
+          />
         </div>
-      </div>
-      <div class="flex">
-        <div class="text-primary text-weight-bolder">距下次</div>
-        <div class="q-px-sm">
-          {{ nextLeftTime }}
+        <div class="preview q-mt-md">
+          <div class="row items-center no-wrap">
+            <span class="muted">Cron 表达式</span>
+            <code class="col text-right">{{ previewExpression }}</code>
+          </div>
+          <q-separator class="q-my-sm" />
+          <template v-if="nextTasks?.length">
+            <div class="row items-center justify-between">
+              <span class="muted">距下次执行</span>
+              <span class="text-weight-medium">{{ nextLeftTime }}</span>
+            </div>
+            <div class="row justify-between q-mt-xs">
+              <span class="muted">接下来三次</span>
+              <div class="text-right">
+                <div v-for="time in nextTasks" :key="time">{{ time }}</div>
+              </div>
+            </div>
+          </template>
+          <div v-else class="examples muted">
+            <div>
+              <q-icon name="info_outline" size="16px" class="q-mr-xs" />
+              {{
+                incomplete
+                  ? "填完时间即可预览，星号（*）表示任意值"
+                  : "未找到下次执行时间，请检查表达式"
+              }}
+            </div>
+            <div class="row justify-between">
+              <span>每天 09:00</span><code>0 9 * * *</code>
+            </div>
+            <div class="row justify-between">
+              <span>周一至周五 18:30</span><code>30 18 * * 1-5</code>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="flex">
-        <div class="text-primary text-weight-bolder">下三次</div>
-        <div v-for="time in nextTasks" :key="time" class="q-px-sm">
-          {{ time }}
-        </div>
+      </template>
+      <div v-if="task?.lastExecuteAt" class="muted q-mt-sm">
+        上次执行 {{ new Date(task.lastExecuteAt).toLocaleString() }} ·
+        {{ task.lastStatus === "success" ? "成功" : "失败" }}
       </div>
     </q-card-section>
-    <q-card-actions align="right" class="q-px-lg">
+    <q-card-actions class="q-px-md q-pt-none q-pb-md">
+      <q-btn flat dense icon="help_outline" label="帮助" @click="showHelp" />
+      <q-space />
+      <q-btn flat label="返回" v-close-popup />
       <q-btn
         flat
-        color="grey"
-        icon="arrow_back_ios_new"
-        label="返回"
-        v-close-popup
-      />
-      <q-btn flat color="info" icon="help" label="帮助" @click="showHelp" />
-      <q-btn
-        flat
-        color="negative"
+        :color="$q.dark.isActive ? 'red-4' : 'negative'"
         icon="alarm_off"
         v-if="!!cronExp || task"
         :disable="busy"
@@ -89,7 +113,8 @@
         label="禁用"
       />
       <q-btn
-        flat
+        unelevated
+        no-caps
         color="primary"
         icon="alarm_on"
         v-if="!task && (!cronExp || $root.supportsSchedules)"
@@ -108,8 +133,8 @@ export default {
   data() {
     return {
       default: {
-        min: { label: "分钟", value: "" },
-        hour: { label: "小时", value: "" },
+        min: { label: "分钟", range: "0–59", value: "" },
+        hour: { label: "小时", range: "0–23", value: "" },
         day: { label: "天", value: "*" },
         month: { label: "月", value: "*" },
         week: { label: "星期", value: "*" },
@@ -119,7 +144,6 @@ export default {
       date: "",
       cronDetail: {},
       intervalId: null,
-      nextLeftTime: null,
       now: Date.now(),
     };
   },
@@ -130,11 +154,20 @@ export default {
     cronExp: String,
   },
   computed: {
+    nativeSchedule() {
+      return !!this.task || (!this.cronExp && this.$root.supportsSchedules);
+    },
+    fieldValues() {
+      return Object.values(this.cronDetail).map((field) => field.value);
+    },
+    incomplete() {
+      return this.fieldValues.some((value) => !value);
+    },
+    previewExpression() {
+      return this.fieldValues.map((value) => value || "–").join(" ");
+    },
     cronConverted() {
-      return window.lodashM
-        .values(this.cronDetail)
-        .map((x) => x.value)
-        .join(" ");
+      return this.fieldValues.join(" ");
     },
     cronJob() {
       try {
@@ -142,6 +175,9 @@ export default {
       } catch (error) {
         return null;
       }
+    },
+    nextLeftTime() {
+      return this.formatDuring(this.cronJob?.msToNext(new Date(this.now)));
     },
     nextTasks() {
       return this.cronJob
@@ -165,7 +201,6 @@ export default {
       this.intervalId = setInterval(() => {
         this.now = Date.now();
         if (this.task) this.$root.refreshSchedules();
-        this.nextLeftTime = this.formatDuring(this.cronJob?.msToNext());
       }, 1000);
     },
     showHelp() {
@@ -230,3 +265,74 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.schedule {
+  width: 510px;
+  border-radius: 14px;
+}
+.schedule-icon,
+.scheduler {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 12%, transparent);
+}
+.body--dark .schedule-icon,
+.body--dark .scheduler {
+  color: color-mix(in srgb, var(--q-primary) 58%, white);
+}
+.schedule-icon {
+  padding: 10px;
+  border-radius: 12px;
+}
+.scheduler {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 16px;
+  font-weight: 500;
+  font-size: 13px;
+}
+.muted {
+  font-size: 13px;
+  opacity: 0.72;
+}
+.mode,
+.preview {
+  border-radius: 9px;
+  background: var(--transparent-bg-color);
+}
+.mode {
+  padding: 3px;
+}
+.mode :deep(.q-btn) {
+  border-radius: 7px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.preview {
+  padding: 12px 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+}
+.examples {
+  min-height: 97px;
+  display: grid;
+  align-content: space-between;
+}
+.fields :deep(.q-field__control) {
+  border-radius: 8px;
+}
+.fields :deep(.q-field__control::before) {
+  border-color: rgba(0, 0, 0, 0.22);
+}
+.fields :deep(.q-field--dark .q-field__control::before) {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.preview code {
+  font-size: 15px;
+  word-spacing: 4px;
+  overflow-wrap: anywhere;
+}
+</style>
