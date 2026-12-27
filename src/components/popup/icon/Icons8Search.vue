@@ -23,6 +23,7 @@
 </template>
 <script setup>
 import { ref, watch } from "vue";
+import { searchIcons, iconUrl as url } from "js/commandIcon/icons8";
 defineEmits(["select"]);
 const query = ref(""),
   items = ref([]),
@@ -30,14 +31,6 @@ const query = ref(""),
   message = ref("");
 const platform =
   "office80,color,fluent,nolan,3d-fluency,isometric,emoji,dusk,stickers,plasticine,bubbles,cotton,clouds,doodle,arcade,pulsar-color,clr-gls,ultraviolet,flat_round,parakeet,neon,matisse,tiny-color,stencil,avantgarde,water-color,retro,3d-plastilina,stitch";
-const url = (item, size) =>
-  "https://img.icons8.com/" +
-  item.platform +
-  "/" +
-  size +
-  "x/" +
-  encodeURIComponent(item.commonName) +
-  ".png";
 watch(query, async (term, _, cleanup) => {
   items.value = [];
   message.value = "";
@@ -47,19 +40,7 @@ watch(query, async (term, _, cleanup) => {
   cleanup(() => controller.abort());
   loading.value = true;
   try {
-    const params = new URLSearchParams({
-      term,
-      amount: 300,
-      offset: 0,
-      platform,
-      language: /[\u4e00-\u9fa5]/.test(term) ? "zh" : "en",
-    });
-    const response = await fetch(
-      "https://search.icons8.com/api/iconsets/v5/search?" + params,
-      { signal: controller.signal }
-    );
-    if (!response.ok) throw Error();
-    items.value = (await response.json()).icons;
+    items.value = await searchIcons(term, platform, controller.signal);
     message.value = "未找到匹配图标";
   } catch {
     if (!controller.signal.aborted) message.value = "搜索失败，请稍后重试";

@@ -137,6 +137,8 @@ console.log("commandStore 自检通过");
 async function testMergedTools() {
   window.utools.getNativeId = () => "test";
   db.set("cfg_test_profile", { mcpPermissions: { delete: true } });
+  const external = {};
+  window.utools.registerTool = (name, handler) => (external[name] = handler);
   const { internal: { call } } = require("../plugin/lib/quickcommandMcp");
   const history = [];
   window.qcBridge = {
@@ -185,14 +187,18 @@ async function testMergedTools() {
   console.log("MCP 合并工具分流通过");
 
   const png = "data:image/png;base64,AAAA";
-  let calls = 0, complete;
+  let calls = 0, complete, search;
   window.qcBridge.icons = {
     auto: () => true,
     normalize: async value => {
       assert.equal(value, "/tmp/logo.png");
       return png;
     },
-    generate: () => new Promise(resolve => { calls++; complete = resolve; }),
+    generate: (name, keywords) => new Promise(resolve => {
+      calls++;
+      search = { name, keywords };
+      complete = resolve;
+    }),
   };
   const imported = await use("create_command", {
     command, icon: {type: "file", value: "/tmp/logo.png"},
@@ -204,12 +210,32 @@ async function testMergedTools() {
   assert.equal(calls, 0);
   const generated = await use("create_command", {command});
   assert.equal(generated.iconStatus, "generating");
+  assert.deepStrictEqual(search, { name: command.features.explain, keywords: undefined });
   assert.equal((await use("get_command", {code:generated.code})).iconStatus, "generating");
   complete(png);
   await new Promise(setImmediate);
   assert.equal(store.get(generated.code).features.icon, png);
   assert.equal((await use("get_command", {code:generated.code})).iconStatus, undefined);
-  await use("update_command", {code: imported.code, icon:{type:"ai"}});
+  const icon = { type: "icons8", keywords: ["color picker", "eyedropper"] };
+  const matched = await external.qc_create_command({ command, icon });
+  assert.equal(matched.iconStatus, "generating");
+  assert.deepStrictEqual(search.keywords, icon.keywords);
+  complete(png);
+  await new Promise(setImmediate);
+  assert.equal(store.get(matched.code).features.icon, png);
+  assert(!JSON.stringify(store.get(matched.code)).includes("eyedropper"));
+  const custom = await use("create_command", {
+    command: { ...command, features: { ...command.features, icon: "/tmp/logo.png" } },
+    icon,
+  });
+  assert.equal(store.get(custom.code).features.icon, png);
+  await use("create_command", { command, icon: { type: "default" } });
+  window.qcBridge.icons.auto = () => false;
+  await use("create_command", { command, icon });
+  assert.equal(calls, 2);
+  await use("update_command", { code: imported.code, icon });
+  assert.equal(calls, 3);
+  assert.deepStrictEqual(search.keywords, icon.keywords);
   db.set("cfg_test_profile", {mcpPermissions:{write:false}});
   complete(png + "changed");
   await new Promise(setImmediate);

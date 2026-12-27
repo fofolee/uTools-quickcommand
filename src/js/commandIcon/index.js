@@ -1,3 +1,4 @@
+import { matchIcon } from "./icons8";
 import { iconPrompt } from "./design";
 import { dbManager } from "js/utools";
 import { readConfigs } from "js/ai/modelConfig";
@@ -50,13 +51,10 @@ export async function generateIcon(
 
 export const iconBridge = {
   normalize: normalizeIcon,
-  available() {
-    return !!(readIconConfig().provider || selectedChat()?.model);
-  },
   auto() {
-    return readIconConfig().auto && this.available();
+    return readIconConfig().auto;
   },
-  async generate(name, style) {
-    return (await generateIcon(name, { style })).icon;
+  generate(name, keywords) {
+    return matchIcon(name, keywords, normalizeIcon);
   },
 };

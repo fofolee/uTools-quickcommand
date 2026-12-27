@@ -1,5 +1,7 @@
 const { getDefaultCommand } = require("./commandRules");
 const jobs = new Map();
+// 旧客户端的 ai 请求也只查 Icons8，不再调用生图模型。
+const isLookup = (type) => type === "icons8" || type === "ai";
 
 function withIconStatus(result) {
   const job = jobs.get(result.command.features.code);
@@ -9,7 +11,11 @@ function withIconStatus(result) {
 
 // 外部提供的图标优先。已有插件资源保持相对路径，其余必须在写入前转成 PNG。
 async function prepareIcon(params, creating) {
-  const { command, patch, icon } = params;
+  const { command, patch } = params;
+  const icon =
+    creating && command?.features?.icon && isLookup(params.icon?.type)
+      ? undefined
+      : params.icon;
   if (!creating && params.enabled !== undefined) {
     if (icon) throw Error("启停操作不能同时设置图标");
     return params;
@@ -37,14 +43,9 @@ async function prepareIcon(params, creating) {
   });
   if (typeof source === "object") {
     const { type, value } = source;
-    if (type === "default" || type === "ai") {
-      if (
-        type === "ai" &&
-        (!service || (value !== undefined && typeof value !== "string"))
-      )
-        throw Error("请检查图标服务和生成参数");
-      if (type === "ai" && service.available?.() === false)
-        throw Error("请先在 AI 设置中添加模型");
+    if (type === "default" || isLookup(type)) {
+      if (!creating && isLookup(type) && !service)
+        throw Error("请先打开快捷命令以加载图标服务");
       return withIcon(undefined);
     }
     if (
@@ -81,20 +82,20 @@ function scheduleIcon(params, result, creating, store, canWrite) {
   const { command, code, revision } = result;
   const { features, program } = command;
   const type = params.icon?.type;
-  if (!creating && type !== "ai") return;
-  if (
-    type !== "ai" &&
-    (params.icon ||
+  if (creating) {
+    if (
+      (params.icon && !isLookup(type)) ||
       features.icon !== getDefaultCommand(program).features.icon ||
-      !service?.auto())
-  )
-    return;
+      !service?.auto()
+    )
+      return;
+  } else if (!isLookup(type)) return;
   const job = { revision, status: "generating" };
   jobs.set(code, job);
   result.iconStatus = job.status;
   // 先返回创建结果。等待期间若用户又编辑、删除或撤销写权限，则不写回。
   service
-    .generate(features.explain, params.icon?.value || "")
+    .generate(features.explain, params.icon?.keywords)
     .then((icon) => {
       if (jobs.get(code) !== job) return;
       if (!canWrite() || store.read(code).revision !== revision) {

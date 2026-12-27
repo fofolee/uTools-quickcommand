@@ -6,17 +6,17 @@
         dense
         color="primary"
         :model-value="modelValue.auto"
-        label="新建时自动生成"
+        label="新建时匹配 Icons8"
         @update:model-value="patch({ auto: $event })"
       />
     </div>
-    <small>仅对未自带图标的 AI 工作台和 MCP 新建命令生效。生成可能计费。</small>
+    <small>AI 工作台和 MCP 新建命令未自带图标时，向 Icons8 发送搜索词（缺省用命令名）。以下模型仅用于手动生成和测试，可能计费。</small>
     <q-select
       outlined
       dense
       emit-value
       map-options
-      label="生成方式"
+      label="手动生成方式"
       :options="options"
       :model-value="modelValue.provider"
       @update:model-value="select"

@@ -167,6 +167,7 @@ async function test() {
   delete window.qcBridge;
   await testAgentScopes();
   await require("./iconProviders.test")();
+  await require("./icons8.test")();
 }
 test().catch((e) => {
   console.error(e);

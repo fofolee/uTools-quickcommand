@@ -189,22 +189,17 @@ export function useCommandManager() {
   };
 
   // 定位命令, 包含changeCurrentTag
-  const locateToCommand = (tags = ["默认"], code) => {
-    state.currentTag = !tags || !tags.length ? "未分类" : tags[0];
+  const locateToCommand = async (tags, code) => {
+    state.currentTag = tags?.[0] || "未分类";
     if (!code) return;
-    // 等待 dom 渲染
-    nextTick(() => {
-      let el = document.getElementById(code);
-      if (!el) return;
-      el.scrollIntoViewIfNeeded();
-      el.querySelector(".q-card").style.boxShadow =
-        "0 1px 5px var(--q-primary), 0 2px 2px var(--q-primary), 0 3px 1px -2px var(--q-primary)";
-      setTimeout(() => {
-        el.querySelector(".q-card").style.boxShadow = "";
-      }, 5000);
-      // 跳转标签
-      scrollToCurrentTag();
-    });
+    await nextTick();
+    scrollToCurrentTag();
+    const card = document.getElementById(code)?.querySelector(".q-card");
+    if (!card) return false;
+    card.scrollIntoView({ block: "center", inline: "nearest" });
+    card.setAttribute("data-located", "");
+    setTimeout(() => card.removeAttribute("data-located"), 4000);
+    return true;
   };
 
   // 创建命令副本
@@ -327,6 +322,7 @@ export function useCommandManager() {
     clearAllFeatures,
     clearAllCommands,
     changeCurrentTag,
+    locateToCommand,
     getDefaultCommand,
     getFullComposerCommand,
     getLitedComposerCommand,

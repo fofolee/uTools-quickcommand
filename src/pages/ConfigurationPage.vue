@@ -16,6 +16,7 @@
         :tab-bar-width="tabBarWidth"
       />
       <CommandPanels
+        ref="panels"
         v-show="!assistantOpen"
         :footer-bar-height="footerBarHeight"
         :tab-bar-width="tabBarWidth"
@@ -180,6 +181,13 @@ export default {
         case "disable":
           this.disableCommand(event.data);
           return;
+        case "locate": {
+          const command = this.allQuickCommands[event.data];
+          if (!command) return;
+          this.assistantOpen = false;
+          this.$refs.panels.locate(command);
+          return;
+        }
         case "edit":
           this.editCommand(event.data);
           return;

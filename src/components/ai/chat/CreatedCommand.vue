@@ -3,6 +3,7 @@
     <template v-if="command">
       <img :src="command.features.icon" alt="" width="26" height="26" />
       <strong class="col ellipsis">{{ command.features.explain }}</strong>
+      <q-btn flat dense icon="my_location" label="定位" @click="action('locate')" />
       <q-btn flat dense icon="edit" label="编辑" @click="action('edit')" />
       <q-btn
         unelevated

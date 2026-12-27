@@ -108,9 +108,10 @@
         "properties": {
           "icon": {
             "type": "object",
-            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。ai 表示后台生成，value 可选风格要求，可能计费。新建省略时按设置自动生成，default 跳过自动生成。更新时勿重复提交旧图标。",
+            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。否则传 type=icons8 和 keywords，按设置匹配 Color 首图。省略时用命令名搜索，default 跳过。ai 为旧别名。",
             "properties": {
-              "type": {"type":"string","enum":["file","svg","base64","url","ai","default"]},
+              "type": {"type":"string","enum":["file","svg","base64","url","icons8","ai","default"]},
+              "keywords": {"type":"array","items":{"type":"string"},"minItems":1,"maxItems":3,"description":"Icons8 搜索词。按优先级提供 1～3 个简短英文词组，如 color picker、eyedropper。仅用通用意象，不含用户数据。"},
               "value": {"type":"string"}
             },
             "required":["type"]
@@ -148,9 +149,10 @@
         "properties": {
           "icon": {
             "type": "object",
-            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。ai 表示后台生成，value 可选风格要求，可能计费。新建省略时按设置自动生成，default 跳过自动生成。更新时勿重复提交旧图标。",
+            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。普通更新省略。仅明确要求换图时传 type=icons8 和 keywords，ai 为旧别名。",
             "properties": {
-              "type": {"type":"string","enum":["file","svg","base64","url","ai","default"]},
+              "type": {"type":"string","enum":["file","svg","base64","url","icons8","ai","default"]},
+              "keywords": {"type":"array","items":{"type":"string"},"minItems":1,"maxItems":3,"description":"Icons8 搜索词。按优先级提供 1～3 个简短英文词组，如 color picker、eyedropper。仅用通用意象，不含用户数据。"},
               "value": {"type":"string"}
             },
             "required":["type"]

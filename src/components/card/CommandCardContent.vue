@@ -114,6 +114,50 @@ const trigger = computed(() => {
   border-color: var(--q-primary-opacity-40);
   box-shadow: 0 4px 12px #131a2a12;
 }
+/* 在卡片上单独叠色，避免玻璃背景和悬浮阴影覆盖定位提示。 */
+.command::after,
+.command[data-located]::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.command::after {
+  border: 2px solid color-mix(in srgb, var(--q-primary) 78%, transparent);
+  background: color-mix(in srgb, var(--q-primary) 9%, transparent);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.command[data-located]::after {
+  opacity: 1;
+}
+@property --qc-locate-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .command[data-located]::before {
+    z-index: 1;
+    padding: 2px;
+    background: conic-gradient(
+      from var(--qc-locate-angle),
+      transparent 68%,
+      var(--q-primary) 83%,
+      #fff 95%,
+      transparent
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    animation: locate-shine 4s linear forwards;
+  }
+}
+@keyframes locate-shine {
+  0% { opacity: 0; }
+  8%, 92% { opacity: 1; }
+  100% { --qc-locate-angle: 2turn; opacity: 0; }
+}
 .identity,
 .trigger,
 .details {

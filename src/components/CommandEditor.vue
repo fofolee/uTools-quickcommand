@@ -65,7 +65,7 @@
 </template>
 
 <script>
-import { generateIcon } from "js/commandIcon";
+import { iconBridge } from "js/commandIcon";
 import { defineAsyncComponent, computed } from "vue";
 import CommandConfig from "components/editor/CommandConfig.vue";
 import CommandRunResult from "components/CommandRunResult";
@@ -198,13 +198,13 @@ export default {
       };
       return this.agentCommandTaskSnapshot;
     },
-    async applyAgentCommandPatch({ generate_icon, ...patch }) {
+    async applyAgentCommandPatch({ generate_icon, icon_keywords, ...patch }) {
       const current = this.currentCommand;
       const snapshot = this.agentCommandTaskSnapshot;
       let generated;
       if (generate_icon === true) {
         const { explain, icon } = current.features;
-        generated = await generateIcon(explain);
+        generated = await iconBridge.generate(explain, icon_keywords);
         if (
           current !== this.currentCommand ||
           current.features.explain !== explain ||
@@ -217,7 +217,7 @@ export default {
         : applyCommandConfigPatch(current, patch);
       if (generated) {
         const next = result.command;
-        result.command = { ...next, features: { ...next.features, icon: generated.icon } };
+        result.command = { ...next, features: { ...next.features, icon: generated } };
         result.after = createCommandContext(result.command);
         result.changedFields.push("图标");
         result.description = "已更新" + result.changedFields.join("、") + "（尚未保存）";

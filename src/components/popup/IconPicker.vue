@@ -148,12 +148,12 @@ import Icons8Search from "./icon/Icons8Search.vue";
 const props = defineProps({ name: String, icon: String });
 defineEmits(["iconChanged"]);
 const tabs = {
+  search: ["search", "Icons8"],
   ai: ["auto_awesome", "AI 生成"],
   local: ["folder_open", "本地文件"],
   web: ["link", "网络图片"],
-  search: ["search", "Icons8"],
 };
-const tab = ref("ai"),
+const tab = ref("search"),
   title = ref(props.name || ""),
   style = ref(""),
   url = ref("");

@@ -1,13 +1,11 @@
 <template>
   <q-tab-panels
-    animated
     class="absolute-right"
     :style="{
       bottom: footerBarHeight,
       left: tabBarWidth,
     }"
     v-model="currentTag"
-    transition-duration="0"
   >
     <q-tab-panel
       style="padding: 0"
@@ -37,9 +35,8 @@
           <template #item="{ element: commandInfo }">
             <div
               :key="commandInfo.features.code"
-              :style="{
-                width: cardStyleSheet[$root.profile.commandCardStyle].width,
-              }"
+              :style="{ width: cardStyle.width }"
+              :class="{ 'no-transition': revealHidden }"
               class="relative-position q-pa-sm command-item"
             >
               <CommandCard
@@ -49,7 +46,7 @@
                     commandInfo.features.code
                   )
                 "
-                :cardStyle="cardStyleSheet[$root.profile.commandCardStyle]"
+                :cardStyle="cardStyle"
                 @commandChanged="$emit('command-changed', $event)"
               ></CommandCard>
             </div>
@@ -75,6 +72,7 @@ export default {
   data() {
     return {
       commandManager: useCommandManager(),
+      revealHidden: false,
       cardStyleSheet: {
         mini: {
           width: "20%",
@@ -105,7 +103,18 @@ export default {
       required: true,
     },
   },
+  watch: {
+    currentTag() {
+      this.revealHidden = false;
+    },
+    "$root.profile.commandCardStyle"() {
+      this.revealHidden = false;
+    },
+  },
   computed: {
+    cardStyle() {
+      return this.cardStyleSheet[this.revealHidden ? "normal" : this.$root.profile.commandCardStyle];
+    },
     currentTag: {
       get() {
         return this.commandManager.state.currentTag;
@@ -179,6 +188,14 @@ export default {
     },
   },
   methods: {
+    async locate({ tags, features }) {
+      const found = await this.commandManager.locateToCommand(tags, features.code);
+      // 五列面板隐藏不可运行的命令，临时显示完整列表，不改用户偏好。
+      if (!found && this.$root.profile.commandCardStyle === "mini") {
+        this.revealHidden = true;
+        await this.commandManager.locateToCommand(tags, features.code);
+      }
+    },
     handleCommandsReorder(commands) {
       // 更新当前tag下的命令顺序
       const tagCommands = {};

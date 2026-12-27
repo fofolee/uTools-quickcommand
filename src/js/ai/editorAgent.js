@@ -61,7 +61,12 @@ export const EDITOR_AGENT_TOOLS = [
         properties: {
           generate_icon: {
             type: "boolean",
-            description: "用户明确要求生成或更换图标时设为 true。按当前命令名称生成，可能计费，需先填写名称。",
+            description: "用户明确要求更换图标时设为 true，并提供 icon_keywords 搜索 Icons8 Color。",
+          },
+          icon_keywords: {
+            type: "array",
+            items: { type: "string" },
+            description: "按优先级提供 1～3 个通用英文短词组，如 color picker、eyedropper。不要包含用户数据。",
           },
           match_rules: {
             type: "array",

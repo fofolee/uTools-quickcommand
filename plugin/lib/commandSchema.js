@@ -46,7 +46,8 @@ module.exports = `# 快捷命令数据结构
   - 多种类型混用时会自动变成 "professional"
 - platform：命令生效的系统，新建默认三个平台都生效，更新省略沿用原配置
 - mainPush：为 true 时命令出现在 uTools 主输入框的推送列表里（输出类型会被限制）
-- icon：features.icon 保存 PNG Data URL（上限 32KB）或插件内置相对路径。创建/更新可另传外层 icon 对象，例如 {"type":"file","value":"/tmp/logo.png"}，也支持 svg、url、base64、ai。自带图片会压缩并嵌入，不保留路径。创建省略时按设置自动生成，返回 iconStatus=generating 时用 qc_get_command 查看状态和最新 revision，failed 表示生成失败并保留原图；普通编辑保留图标。
+- icon：新建命令时在 command 外层传 icon={"type":"icons8","keywords":["color picker","eyedropper"]}，按功能提炼 1～3 个通用英文短词组，按顺序搜索 Icons8 Color 首图。无关键词时使用命令名。不要发送私密内容。新建时遵守自动匹配开关，{"type":"default"} 跳过匹配。
+- 自带 Logo 优先。外层 icon 可传 {"type":"file","value":"/tmp/logo.png"}，也支持 svg、url、base64，最终嵌入 PNG Data URL（上限 32KB），不保留路径。features.icon 仍支持内置相对路径或 PNG Data URL。普通更新保留图标，明确换图时再传 icon。iconStatus=generating 时用 qc_get_command 查看状态和最新 revision，failed 表示匹配失败并保留原图。
 
 ## output（输出方式）
 
