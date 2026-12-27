@@ -26,6 +26,7 @@
 </template>
 
 <script>
+import { supportsPlatform, canLaunch } from "js/commandDock";
 import ControlButtons from "components/card/ControlButtons.vue";
 import CommandCardContent from "components/card/CommandCardContent.vue";
 
@@ -37,21 +38,10 @@ export default {
   data: () => ({ menuOpen: false }),
   computed: {
     isPlatformSupported() {
-      let { platform } = this.commandInfo.features;
-      return !window.lodashM.isEmpty(platform) &&
-        !platform.includes(window.processPlatform)
-        ? false
-        : true;
+      return supportsPlatform(this.commandInfo.features);
     },
     canRunInConfigurationPage() {
-      // 未启用
-      if (!this.isCommandActivated) return false;
-      // 平台不支持
-      if (!this.isPlatformSupported) return false;
-      let { cmds } = this.commandInfo.features;
-      // 窗口模式
-      if (cmds[0].type && cmds[0].type === "window") return false;
-      return true;
+      return canLaunch(this.commandInfo.features, this.isCommandActivated);
     },
   },
   props: {

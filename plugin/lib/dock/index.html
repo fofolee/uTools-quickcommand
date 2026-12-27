@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'">
+<title>快捷命令</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; height:100vh; display:flex; align-items:center; user-select:none; color:#232834; background:#f6f8fc; -webkit-app-region:drag; font:12px system-ui }
+  body.dark { background:#20232a; color:#f6f8fc }
+  aside { width:30px; text-align:center; opacity:.45; font-size:20px }
+  main { display:flex; overflow-x:auto; flex:1; scroll-snap-type:x proximity; -webkit-app-region:no-drag }
+  ::-webkit-scrollbar { height:4px }
+  ::-webkit-scrollbar-thumb { background:#8993a480; border-radius:4px }
+  button { font:inherit; color:inherit; border:none; background:transparent; padding:6px; border-radius:12px; cursor:pointer; -webkit-app-region:no-drag }
+  button:hover, button:focus-visible { background:#8497b526; outline-offset:-2px }
+  button:active { transform:scale(.95) }
+  main button { flex:0 0 82px; min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; scroll-snap-align:start }
+  img { display:block; width:34px; height:34px; object-fit:contain; margin:0 auto 5px }
+  #close { width:30px; margin:0 4px; font-size:18px }
+</style>
+<body>
+  <aside title="拖动悬浮栏">⠿</aside>
+  <main aria-label="命令"></main>
+  <button id="close" title="关闭 (Esc)" aria-label="关闭">×</button>
+</body>
+</html>
