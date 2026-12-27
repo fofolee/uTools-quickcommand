@@ -5,7 +5,7 @@ export const providers = [
   {
     value: "utools",
     label: "uTools AI",
-    icon: "auto_awesome",
+    icon: "img:logo/utools.png",
     note: "使用 uTools 账户余额，无需密钥",
   },
   {
