@@ -7,7 +7,38 @@ const {
 
 const { listImageModels } = require("../src/js/commandIcon/modelList");
 
+const {
+  designCombinations,
+  iconPrompt,
+} = require("../src/js/commandIcon/design");
+const { generateCandidates } = require("../src/js/commandIcon/batch");
+
 module.exports = async function testImageProviders() {
+  const [defaultDesign] = designCombinations();
+  assert.deepEqual(defaultDesign, { theme: "Fluent", composition: "单主体" });
+  assert.equal(iconPrompt("测试"), iconPrompt("测试", "", defaultDesign));
+  const plans = designCombinations({
+    theme: ["Fluent", "Material"],
+    composition: ["单主体", "双元素"],
+  });
+  assert.equal(plans.length, 4);
+  const batch = await generateCandidates(
+    plans,
+    async (design) => {
+      if (design === plans[0]) throw Error("模拟单张失败");
+      return { icon: iconPrompt("测试", "橙色", design) };
+    },
+    { active: () => true, onReady() {}, progress() {} }
+  );
+  assert.equal(batch.icons.length, 3);
+  assert.match(batch.note, /模拟单张失败/);
+  for (const { icon, theme, composition } of batch.icons) {
+    assert.ok(icon.includes(theme) && icon.includes("橙色"));
+    assert.ok(
+      icon.includes(composition === "单主体" ? "一个完整" : "辅助意象")
+    );
+  }
+
   const ark = { ...providers.ark, provider: "ark", sourceId: "chat" };
   assert.throws(
     () => resolveImageConfig(ark, [{ id: "chat", apiToken: "test" }]),

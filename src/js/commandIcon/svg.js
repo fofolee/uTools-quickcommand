@@ -49,7 +49,7 @@ function extract(text) {
 
 export async function drawSvg(config, prompt, progress) {
   const format =
-    "仅输出一个独立 SVG 源码，xmlns 正确，画布 128×128，使用基础几何和路径，直接标注填色。不要外链、脚本、样式表、滤镜或动画。";
+    "仅输出一个独立 SVG 源码，xmlns 正确，画布 128×128，使用基础几何和路径，直接标注填色，渐变节点必须用 stop-color 属性，禁止 style 属性。不要外链、脚本、样式表、滤镜或动画。";
   progress("1/3 · 构思图形");
   const plan = await ask(
     config,

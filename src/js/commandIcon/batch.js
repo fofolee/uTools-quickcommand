@@ -1,9 +1,10 @@
 // 并发的是不同候选，同一张图的构思、绘制和复核仍按顺序执行。
 async function generateCandidates(
-  count,
+  designs,
   generate,
   { active, onReady, progress }
 ) {
+  const count = designs.length;
   const icons = [];
   let cursor = 0,
     finished = 0,
@@ -11,11 +12,11 @@ async function generateCandidates(
   const report = () => progress(`已处理 ${finished}/${count} 张`);
   async function worker() {
     while (active() && cursor < count) {
-      const index = ++cursor;
+      const index = cursor++;
       try {
-        const { icon } = await generate(index);
+        const { icon } = await generate(designs[index]);
         if (!active()) return;
-        icons.push(icon);
+        icons.push({ icon, ...designs[index] });
         onReady(icons.slice());
       } catch (e) {
         error = e;
