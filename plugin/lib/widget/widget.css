@@ -1,0 +1,179 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font: 12px system-ui, -apple-system, sans-serif;
+}
+body {
+  --bg: #ffffff;
+  --fg: #232834;
+  --border: #1e293b1a;
+  --bar-bg: #f7f8faea;
+  --bar-border: #1e293b1f;
+  --wash: #80889c24;
+  --accent: #007e75;
+  --tint: #0096881f;
+  position: relative;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+body.dark {
+  --bg: #202227;
+  --fg: #f4f6fb;
+  --border: #ffffff1a;
+  --bar-bg: #252830ea;
+  --bar-border: #ffffff22;
+  --accent: #58d6c3;
+  --tint: #58d6c328;
+  color-scheme: dark;
+}
+body.transparent {
+  background: transparent;
+  border-color: transparent;
+}
+body.transparent:hover,
+body.transparent.interacting {
+  outline: 1px dashed #80889c55;
+  outline-offset: -1px;
+}
+#stage {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+#stage iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+body.interacting #stage {
+  pointer-events: none;
+}
+#toolbar {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: fit-content;
+  margin: 0 auto;
+  padding: 3px 4px;
+  border-radius: 9px;
+  background: var(--bar-bg);
+  border: 1px solid var(--bar-border);
+  box-shadow: 0 4px 12px #00000022;
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 10;
+  user-select: none;
+}
+body:hover #toolbar,
+body.preview #toolbar,
+body.interacting #toolbar,
+#toolbar:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+#toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#toolbar button:hover {
+  background: var(--wash);
+}
+#toolbar svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#grip {
+  cursor: grab !important;
+  touch-action: none;
+  max-width: 140px;
+}
+#grip:active {
+  cursor: grabbing !important;
+}
+.dots {
+  opacity: 0.6;
+  font-size: 13px;
+  line-height: 1;
+}
+#title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+#badge {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: var(--tint);
+  color: var(--accent);
+}
+body.pinned #pin {
+  color: var(--accent);
+  background: var(--tint);
+}
+#close:hover {
+  color: #e15353;
+  background: #dc41411f;
+}
+#resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  z-index: 10;
+}
+#resize::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid #80889c99;
+  border-bottom: 2px solid #80889c99;
+  border-bottom-right-radius: 2px;
+}
+body:hover #resize,
+body.interacting #resize {
+  opacity: 1;
+}

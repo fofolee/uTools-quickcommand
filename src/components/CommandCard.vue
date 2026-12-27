@@ -41,7 +41,7 @@ export default {
       return supportsPlatform(this.commandInfo.features);
     },
     canRunInConfigurationPage() {
-      return canLaunch(this.commandInfo.features, this.isCommandActivated);
+      return canLaunch(this.commandInfo, this.isCommandActivated);
     },
   },
   props: {

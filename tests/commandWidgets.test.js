@@ -1,0 +1,404 @@
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const schema = require("../plugin/lib/widget/schema");
+const state = require("../plugin/lib/widget/state");
+const layout = require("../plugin/lib/widget/layout");
+const rules = require("../plugin/lib/commandRules");
+const config = require("../plugin/lib/commandConfig");
+
+// 1. schema 校验
+assert.equal(schema.isWidgetCommand({ program: "html" }), false);
+assert.equal(schema.isWidgetCommand({ program: "html", widget: null }), false);
+assert.equal(schema.isWidgetCommand({ program: "html", widget: {} }), true);
+assert.deepEqual(schema.createDefaultWidget(), {
+  width: 320,
+  height: 220,
+  alwaysOnTop: false,
+  transparent: false,
+});
+assert.deepEqual(schema.normalizeWidget(true), schema.WIDGET_DEFAULTS);
+assert.deepEqual(
+  schema.normalizeWidget({ width: 400, alwaysOnTop: true, transparent: true }),
+  { width: 400, height: 220, alwaysOnTop: true, transparent: true }
+);
+assert.throws(() => schema.normalizeWidget("bad"), /对象/);
+assert.throws(() => schema.normalizeWidget({ foo: 1 }), /不支持/);
+assert.throws(() => schema.normalizeWidget({ width: 50 }), /width/);
+assert.throws(() => schema.normalizeWidget({ height: 9999 }), /height/);
+assert.throws(() => schema.normalizeWidget({ alwaysOnTop: "yes" }), /布尔/);
+assert.throws(() => schema.normalizeWidget({ transparent: 1 }), /布尔/);
+
+// 2. state 本机存储隔离（不同步）
+function createMockDbHost(nativeId, sharedDb = new Map()) {
+  return {
+    getNativeId: () => nativeId,
+    db: {
+      get: (id) =>
+        sharedDb.has(id)
+          ? { _id: id, _rev: "1-a", data: JSON.parse(JSON.stringify(sharedDb.get(id))) }
+          : null,
+      put: (doc) => {
+        sharedDb.set(doc._id, JSON.parse(JSON.stringify(doc.data)));
+        return { ok: true, rev: "2-b" };
+      },
+      remove: (id) => {
+        sharedDb.delete(id);
+        return { ok: true };
+      },
+      allDocs: (prefix) =>
+        [...sharedDb.entries()]
+          .filter(([id]) => id.startsWith(prefix))
+          .map(([id, data]) => ({ _id: id, data: JSON.parse(JSON.stringify(data)) })),
+    },
+  };
+}
+
+const sharedDb = new Map();
+const hostA = createMockDbHost("device-a", sharedDb);
+const hostB = createMockDbHost("device-b", sharedDb);
+assert.equal(state.setWidgetEnabled("widget_1", true, hostA), true);
+assert.equal(state.setWidgetEnabled("widget_1", true, hostA), true);
+assert.deepEqual(state.getEnabledWidgetCodes(hostA), ["widget_1"]);
+assert.deepEqual(state.getEnabledWidgetCodes(hostB), []);
+assert.equal(state.isWidgetEnabled("widget_1", hostA), true);
+assert.equal(state.isWidgetEnabled("widget_1", hostB), false);
+state.setWidgetBounds("widget_1", { x: -200, y: 80.4, width: 320, height: 220 }, hostA);
+assert.deepEqual(state.getWidgetBounds("widget_1", hostA), {
+  x: -200,
+  y: 80,
+  width: 320,
+  height: 220,
+});
+assert.equal(state.getWidgetBounds("widget_1", hostB), null);
+state.setWidgetEnabled("widget_2", true, hostA);
+state.clearEnabledWidgets(hostA);
+assert.deepEqual(state.getEnabledWidgetCodes(hostA), []);
+assert.ok(state.getWidgetBounds("widget_1", hostA));
+state.removeWidgetState("widget_1", hostA);
+assert.equal(state.getWidgetBounds("widget_1", hostA), null);
+
+// 3. layout 多屏负坐标与边界裁剪
+const area = { x: -1440, y: 20, width: 1440, height: 880 };
+const first = layout.placeWidget({ width: 300, height: 200 }, area, null, 0);
+const second = layout.placeWidget({ width: 300, height: 200 }, area, null, 1);
+assert.ok(first.x >= area.x && first.x + first.width <= area.x + area.width);
+assert.ok(first.y >= area.y && first.y + first.height <= area.y + area.height);
+assert.notDeepEqual({ x: first.x, y: first.y }, { x: second.x, y: second.y });
+const clamped = layout.fitDrag({ width: 300, height: 200 }, area, { x: -5000, y: 5000 }, { x: 0, y: 0 });
+assert.equal(clamped.x, -1440);
+assert.equal(clamped.y, 700);
+const resized = layout.fitResize(
+  { x: -300, y: 600, width: 200, height: 180 },
+  area,
+  { x: -100, y: 780 },
+  { x: 500, y: 1200 }
+);
+assert.equal(resized.width, 300);
+assert.equal(resized.height, 300);
+const tooSmall = layout.fitResize(
+  { x: -500, y: 100, width: 200, height: 180 },
+  area,
+  { x: -300, y: 280 },
+  { x: -490, y: 110 }
+);
+assert.equal(tooSmall.width, schema.WIDGET_BOUNDS.minWidth);
+assert.equal(tooSmall.height, schema.WIDGET_BOUNDS.minHeight);
+
+// 4. commandRules 与 commandConfig
+assert.deepEqual(rules.resolveTriggers({ cmds: ["a"], explain: "测试" }, true), {
+  triggerByName: false,
+  cmds: [],
+});
+assert.equal(rules.editableTriggers({ features: { cmds: ["x"], explain: "x" }, widget: {} }).length, 0);
+assert.match(rules.outputRestriction("html", false, "text", true), /HTML/);
+assert.match(rules.getFeatureCode([], true), /^widget_[0-9a-f]{8}$/);
+assert.match(rules.getFeatureCode([], false), /^key_[0-9a-f]{8}$/);
+
+const baseHtmlCmd = {
+  program: "html",
+  cmd: "<div>hello</div>",
+  output: "html",
+  features: {
+    explain: "桌面时钟",
+    cmds: ["时钟"],
+    platform: ["win32", "linux", "darwin"],
+    mainPush: false,
+  },
+};
+assert.equal("widget" in config.createCommandContext(baseHtmlCmd), false);
+const widgetPatch = config.applyCommandConfigPatch(baseHtmlCmd, {
+  widget: { alwaysOnTop: true, width: 280 },
+});
+assert.deepEqual(widgetPatch.after.widget, {
+  width: 280,
+  height: 220,
+  alwaysOnTop: true,
+  transparent: false,
+});
+assert.deepEqual(widgetPatch.after.matchRules, []);
+assert.throws(
+  () => config.applyCommandConfigPatch({ ...baseHtmlCmd, program: "quickcommand" }, { widget: {} }),
+  /HTML/
+);
+assert.throws(
+  () => config.applyCommandConfigPatch(widgetPatch.command, { main_push: true }),
+  /推送/
+);
+assert.throws(
+  () => config.applyCommandConfigPatch(widgetPatch.command, { match_rules: ["a"] }),
+  /匹配规则/
+);
+assert.throws(
+  () => config.applyCommandConfigPatch(widgetPatch.command, { output: "text" }),
+  /HTML/
+);
+const exited = config.applyCommandConfigPatch(widgetPatch.command, { widget: null });
+assert.equal(schema.isWidgetCommand(exited.command), false);
+
+// 5. commandStore 启停分流与不调用 setFeature
+const storeDb = new Map();
+const features = new Map();
+const storeHost = createMockDbHost("device-store", storeDb);
+global.window = {
+  lodashM: { cloneDeep: (x) => JSON.parse(JSON.stringify(x)) },
+  dispatchEvent: () => true,
+  utools: {
+    ...storeHost,
+    getFeatures: () => [...features.values()],
+    setFeature: (f) => (features.set(f.code, f), true),
+    removeFeature: (code) => features.delete(code),
+  },
+};
+global.localStorage = { length: 0, key: () => null, removeItem: () => {} };
+const store = require("../plugin/lib/commandStore");
+
+const created = store.create({
+  program: "html",
+  cmd: "<p>widget</p>",
+  features: { explain: "测试组件" },
+  widget: { width: 260, alwaysOnTop: true },
+});
+assert.equal(created.errors, undefined);
+const widgetCode = created.command.features.code;
+assert.match(widgetCode, /^widget_[0-9a-f]{8}$/);
+assert.equal(features.has(widgetCode), false);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), true);
+assert.equal(store.list({ enabled: true }).total, 1);
+assert.equal(store.list({ enabled: true }).commands[0].widget.alwaysOnTop, true);
+
+store.setEnabled([widgetCode], false);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), false);
+assert.equal(store.list({ enabled: false }).total, 1);
+
+store.setEnabled([widgetCode], true);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), true);
+
+// 互转：桌面组件 -> 普通 HTML -> 桌面组件
+const backToNormal = store.update(widgetCode, {
+  ...created.command,
+  widget: null,
+  features: { ...created.command.features, cmds: ["打开时钟"] },
+});
+assert.equal(backToNormal.errors, undefined);
+assert.equal(schema.isWidgetCommand(backToNormal.command), false);
+assert.equal(features.has(widgetCode), true);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), false);
+
+const backToWidget = store.update(widgetCode, {
+  ...backToNormal.command,
+  widget: { transparent: true },
+});
+assert.equal(backToWidget.errors, undefined);
+assert.equal(schema.isWidgetCommand(backToWidget.command), true);
+assert.equal(features.has(widgetCode), false);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), true);
+
+// 非 html 不允许创建桌面组件
+assert.ok(
+  store.create({
+    program: "quickcommand",
+    cmd: "console.log(1)",
+    features: { explain: "非法" },
+    widget: {},
+  }).errors.length
+);
+
+store.remove(widgetCode);
+assert.equal(state.isWidgetEnabled(widgetCode, window.utools), false);
+
+// 6. plugin/lib/widget/index.js 窗口管理（模拟 Electron 与 utoolsLite 覆盖）
+const ipcRenderer = new EventEmitter();
+const sentStates = [];
+const windows = [];
+let cursor = { x: -400, y: 120 };
+ipcRenderer.sendTo = (id, channel, data) => {
+  assert.equal(channel, "qc-widget-state");
+  sentStates.push({ id, ...data });
+};
+const widgetDb = new Map();
+const fullHost = {
+  ...createMockDbHost("widget-runtime", widgetDb),
+  isDarkColors: () => false,
+  isDev: () => true,
+  getPrimaryDisplay: () => ({ workArea: area }),
+  getDisplayNearestPoint: () => ({ workArea: area }),
+  getCursorScreenPoint: () => cursor,
+  createBrowserWindow(path, options, ready) {
+    const win = {
+      path,
+      options,
+      bounds: { x: options.x, y: options.y, width: options.width, height: options.height },
+      alwaysOnTop: options.alwaysOnTop,
+      webContents: { id: windows.length + 1 },
+      ready,
+      setBounds(box) {
+        this.bounds = box;
+      },
+      setAlwaysOnTop(flag) {
+        this.alwaysOnTop = flag;
+      },
+      showInactive() {
+        this.shown = "inactive";
+      },
+      show() {
+        this.shown = "show";
+      },
+      focus() {
+        this.focused = true;
+      },
+      destroy() {
+        this.closed = true;
+      },
+      isDestroyed() {
+        return !!this.closed;
+      },
+    };
+    windows.push(win);
+    return win;
+  },
+};
+
+const widgetCtx = {
+  require: (id) => {
+    if (id === "electron") return { ipcRenderer };
+    if (id === "./schema") return schema;
+    if (id === "./state") return state;
+    if (id === "./layout") return layout;
+    throw new Error("unexpected require: " + id);
+  },
+  process: { platform: "darwin" },
+  module: { exports: {} },
+  utools: fullHost,
+};
+vm.runInNewContext(
+  fs.readFileSync(require.resolve("../plugin/lib/widget"), "utf8"),
+  widgetCtx
+);
+// 模拟 App.init 将全局 utools 替换为无创窗权限的精简版
+const liteCtx = { module: {}, utools: fullHost, window: { lodashM: require("lodash") } };
+vm.runInNewContext(
+  fs.readFileSync(require.resolve("../plugin/lib/utoolsLite"), "utf8"),
+  liteCtx
+);
+widgetCtx.utools = liteCtx.module.exports();
+assert.equal(widgetCtx.utools.createBrowserWindow, undefined);
+
+const widgets = widgetCtx.module.exports;
+const events = [];
+widgets.setHooks({
+  onEdit: (code) => events.push(["edit", code]),
+  onLocate: (code) => events.push(["locate", code]),
+  onDisable: (code) => events.push(["disable", code]),
+  onToggleTop: (code, flag) => events.push(["top", code, flag]),
+});
+
+const wCmd = {
+  program: "html",
+  cmd: "<div>v1</div>",
+  output: "html",
+  features: { code: "widget_demo", explain: "示例", platform: ["darwin"] },
+  widget: { width: 300, height: 200, alwaysOnTop: false, transparent: false },
+};
+widgets.open(wCmd);
+assert.equal(windows.length, 1);
+windows[0].ready();
+assert.equal(windows[0].shown, "inactive");
+assert.equal(sentStates.at(-1).reload, true);
+
+// 伪造 senderId 应被忽略
+ipcRenderer.emit("qc-widget", { senderId: 999 }, "toggle-top");
+assert.equal(windows[0].alwaysOnTop, false);
+
+// 切换置顶 -> 原地更新并触发回调，不刷新 HTML
+ipcRenderer.emit("qc-widget", { senderId: 1 }, "toggle-top");
+assert.equal(windows[0].alwaysOnTop, true);
+assert.equal(sentStates.at(-1).reload, false);
+assert.deepEqual(events.at(-1), ["top", "widget_demo", true]);
+
+// 拖动落盘
+cursor = { x: -500, y: 200 };
+ipcRenderer.emit("qc-widget", { senderId: 1 }, "drop", { x: 20, y: 10 });
+assert.equal(state.getWidgetBounds("widget_demo", fullHost).x, -520);
+
+// 缩放落盘
+cursor = { x: -200, y: 390 };
+ipcRenderer.emit("qc-widget", { senderId: 1 }, "resize-start");
+cursor = { x: -120, y: 450 };
+ipcRenderer.emit("qc-widget", { senderId: 1 }, "resize-end");
+assert.equal(state.getWidgetBounds("widget_demo", fullHost).width, 380);
+assert.equal(state.getWidgetBounds("widget_demo", fullHost).height, 260);
+
+// 热更新文本（不重建窗口）
+widgets.open({ ...wCmd, cmd: "<div>v2</div>", widget: { ...wCmd.widget, alwaysOnTop: true } });
+assert.equal(windows.length, 1);
+assert.equal(sentStates.at(-1).html, "<div>v2</div>");
+assert.equal(sentStates.at(-1).reload, true);
+
+// 修改 transparent -> 原位重建窗口并保留位置
+const prevBounds = { ...windows[0].bounds };
+widgets.open({ ...wCmd, cmd: "<div>v2</div>", widget: { ...wCmd.widget, transparent: true } });
+assert.equal(windows[0].closed, true);
+assert.equal(windows.length, 2);
+assert.equal(windows[1].options.transparent, true);
+assert.equal(windows[1].options.x, prevBounds.x);
+windows[1].ready();
+
+// 暗黑模式推送不重载 HTML
+widgets.setDark(true);
+assert.equal(sentStates.at(-1).dark, true);
+assert.equal(sentStates.at(-1).reload, false);
+
+// 平台不支持不创建/关闭窗口
+widgets.sync(
+  { widget_demo: { ...wCmd, features: { ...wCmd.features, platform: ["win32"] } } },
+  ["widget_demo"]
+);
+assert.equal(windows[1].closed, true);
+
+// 预览窗口隔离（不写坐标、disable 不触发 onDisable）
+widgets.open(wCmd, { preview: true, focus: true });
+assert.equal(windows.length, 3);
+windows[2].ready();
+assert.equal(windows[2].shown, "show");
+assert.equal(windows[2].focused, true);
+ipcRenderer.emit("qc-widget", { senderId: 3 }, "disable");
+assert.equal(windows[2].closed, true);
+assert.equal(events.some(([t]) => t === "disable"), false);
+
+// 正式组件 edit / locate / disable 回调
+widgets.open(wCmd);
+windows[3].ready();
+ipcRenderer.emit("qc-widget", { senderId: 4 }, "edit");
+ipcRenderer.emit("qc-widget", { senderId: 4 }, "locate");
+ipcRenderer.emit("qc-widget", { senderId: 4 }, "disable");
+assert.equal(windows[3].closed, true);
+assert.deepEqual(events.slice(-3), [
+  ["edit", "widget_demo"],
+  ["locate", "widget_demo"],
+  ["disable", "widget_demo"],
+]);
+
+console.log("桌面组件 schema、本机状态隔离、布局、规则配置与窗口管理测试通过");

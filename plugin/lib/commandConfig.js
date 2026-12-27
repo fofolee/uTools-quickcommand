@@ -4,6 +4,7 @@ const {
   getFeatureCode,
   platforms: PLATFORM_TYPES,
 } = require("./commandRules");
+const { isWidgetCommand, normalizeWidget } = require("./widget/schema");
 const OUTPUT_TYPES = [
   "ignore",
   "nothing",
@@ -17,7 +18,7 @@ const OUTPUT_TYPES = [
 const HIDDEN_OUTPUTS = ["ignore", "terminal", "clip", "send", "notice"];
 const MATCH_RULE_TYPES = ["regex", "over", "window", "files", "img"];
 const MAIN_PUSH_RULE_TYPES = ["regex", "over"];
-const PATCH_KEYS = ["match_rules", "output", "platforms", "main_push"];
+const PATCH_KEYS = ["match_rules", "output", "platforms", "main_push", "widget"];
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const hasOwn = (object, key) =>
@@ -25,7 +26,7 @@ const hasOwn = (object, key) =>
 
 function createCommandContext(command = {}) {
   const features = command.features || {};
-  return {
+  const context = {
     name: features.explain || "",
     program: command.program || "",
     matchRules: clone(features.cmds || []),
@@ -33,6 +34,10 @@ function createCommandContext(command = {}) {
     platforms: clone(features.platform || []),
     mainPush: Boolean(features.mainPush),
   };
+  if (isWidgetCommand(command)) {
+    context.widget = clone(command.widget);
+  }
+  return context;
 }
 
 function normalizeRegex(value, field) {
@@ -137,9 +142,9 @@ function normalizePlatforms(platforms) {
   return uniquePlatforms;
 }
 
-function getAllowedOutputs(program, mainPush) {
+function getAllowedOutputs(program, mainPush, isWidget = false) {
   return OUTPUT_TYPES.filter(
-    (output) => !outputRestriction(program, mainPush, output)
+    (output) => !outputRestriction(program, mainPush, output, isWidget)
   );
 }
 
@@ -170,6 +175,20 @@ function applyCommandConfigPatch(command, patch = {}) {
   const nextCommand = clone(command);
   nextCommand.features ||= {};
 
+  if (hasOwn(patch, "widget")) {
+    if (patch.widget === null || patch.widget === false) {
+      delete nextCommand.widget;
+    } else {
+      const merged =
+        patch.widget === true
+          ? { ...(nextCommand.widget || {}) }
+          : { ...(nextCommand.widget || {}), ...patch.widget };
+      if (!patch.widget || (typeof patch.widget !== "object" && patch.widget !== true) || Array.isArray(patch.widget)) {
+        throw new Error("桌面组件配置必须是对象或 null");
+      }
+      nextCommand.widget = normalizeWidget(merged);
+    }
+  }
   if (hasOwn(patch, "match_rules")) {
     nextCommand.features.cmds = normalizeMatchRules(patch.match_rules);
   }
@@ -189,7 +208,24 @@ function applyCommandConfigPatch(command, patch = {}) {
     nextCommand.output = patch.output;
   }
 
-  if (nextCommand.features.mainPush) {
+  const isWidget = isWidgetCommand(nextCommand);
+  if (isWidget) {
+    if (nextCommand.program !== "html") {
+      throw new Error("桌面组件仅支持 HTML 运行环境");
+    }
+    if (hasOwn(patch, "main_push") && patch.main_push === true) {
+      throw new Error("桌面组件不支持搜索面板推送");
+    }
+    nextCommand.features.mainPush = false;
+    if (hasOwn(patch, "match_rules") && patch.match_rules.length > 0) {
+      throw new Error("桌面组件不通过关键词或匹配规则触发");
+    }
+    nextCommand.features.cmds = [];
+    if (hasOwn(patch, "output") && patch.output !== "html") {
+      throw new Error("桌面组件仅支持 HTML 输出");
+    }
+    nextCommand.output = "html";
+  } else if (nextCommand.features.mainPush) {
     validateMainPushRules(nextCommand.features.cmds || []);
     if (hasOwn(patch, "output") && patch.output !== "text") {
       throw new Error("启用搜索面板推送时输出只能是纯文本");
@@ -199,7 +235,8 @@ function applyCommandConfigPatch(command, patch = {}) {
 
   const allowedOutputs = getAllowedOutputs(
     nextCommand.program,
-    nextCommand.features.mainPush
+    nextCommand.features.mainPush,
+    isWidget
   );
   if (!allowedOutputs.includes(nextCommand.output)) {
     throw new Error(
@@ -215,6 +252,7 @@ function applyCommandConfigPatch(command, patch = {}) {
     ["output", "输出"],
     ["platforms", "平台"],
     ["mainPush", "搜索面板推送"],
+    ["widget", "桌面组件"],
   ]
     .filter(
       ([key]) => JSON.stringify(before[key]) !== JSON.stringify(after[key])
@@ -236,17 +274,25 @@ function applyCommandConfigPatch(command, patch = {}) {
 function finalizeCommand(draft, code) {
   const { features } = draft;
   if (!features?.explain?.trim()) throw new Error("名称不能为空");
-  const { command } = applyCommandConfigPatch(draft, {
-    match_rules: features.cmds ?? [],
+  const isWidget = isWidgetCommand(draft);
+  const patch = {
+    match_rules: isWidget ? [] : features.cmds ?? [],
     platforms: features.platform ?? PLATFORM_TYPES,
-    main_push: features.mainPush ?? false,
-    output: draft.output ?? (draft.program === "html" ? "html" : "text"),
-  });
-  const triggers = resolveTriggers(command.features);
+    main_push: isWidget ? false : features.mainPush ?? false,
+    output: isWidget
+      ? "html"
+      : draft.output ?? (draft.program === "html" ? "html" : "text"),
+  };
+  if (isWidget) patch.widget = draft.widget;
+  const { command } = applyCommandConfigPatch(draft, patch);
+  const triggers = resolveTriggers(command.features, isWidget);
   command.triggerByName = triggers.triggerByName;
   command.features.cmds = triggers.cmds;
-  command.features.mainHide = HIDDEN_OUTPUTS.includes(command.output);
-  command.features.code = code || getFeatureCode(triggers.cmds);
+  command.features.mainHide = isWidget
+    ? false
+    : HIDDEN_OUTPUTS.includes(command.output);
+  command.features.code = code || getFeatureCode(triggers.cmds, isWidget);
+  if (!isWidget) delete command.widget;
   return command;
 }
 

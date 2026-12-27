@@ -59,7 +59,8 @@
 </template>
 
 <script>
-import { editableTriggers } from "js/commandRules";
+import { editableTriggers, isWidgetCommand } from "js/commandRules";
+import { focusDesktopWidget } from "js/commandWidgets";
 import { useCommandManager } from "js/commandManager.js";
 import { utoolsFull } from "js/utools.js";
 import CommandEditor from "components/CommandEditor";
@@ -202,7 +203,16 @@ export default {
       this.commandManager.changeCurrentTag(tagName);
     },
     runCommand(code) {
-      this.$refs.result.runCurrentCommand(this.allQuickCommands[code]);
+      const command = this.allQuickCommands[code];
+      if (isWidgetCommand(command)) {
+        const isActivated =
+          this.commandManager.state.activatedQuickCommandFeatureCodes.includes(
+            code
+          );
+        focusDesktopWidget(command, isActivated);
+        return;
+      }
+      this.$refs.result.runCurrentCommand(command);
     },
     // 启用命令
     enableCommand(code) {

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<link rel="stylesheet" href="widget.css">
+<title>桌面组件</title>
+<body>
+  <div id="stage"></div>
+  <div id="toolbar" role="toolbar" aria-label="桌面组件操作">
+    <button id="grip" title="拖动位置">
+      <span class="dots" aria-hidden="true">⠿</span>
+      <span id="title"></span>
+      <span id="badge" hidden>预览</span>
+    </button>
+    <button id="pin" title="切换置顶 / 普通窗口">
+      <svg viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 4H7l3-4-1-6z"/></svg>
+      <span id="pin-label">普通</span>
+    </button>
+    <button id="refresh" title="刷新组件">
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7"/></svg>
+    </button>
+    <button id="locate" title="定位命令">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+    </button>
+    <button id="edit" title="编辑命令">
+      <svg viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20H4zM13 7l4 4"/></svg>
+    </button>
+    <button id="close" title="禁用并关闭组件">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
+    </button>
+  </div>
+  <div id="resize" title="拖动调整大小"></div>
+</body>
+</html>

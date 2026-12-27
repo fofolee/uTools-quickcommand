@@ -9,8 +9,8 @@
         unelevated
         dense
         color="primary"
-        icon="play_arrow"
-        label="运行"
+        :icon="isWidget ? 'open_in_new' : 'play_arrow'"
+        :label="isWidget ? '显示' : '运行'"
         @click="action('run')"
       />
     </template>
@@ -20,10 +20,12 @@
 <script setup>
 import { computed } from "vue";
 import { useCommandManager } from "js/commandManager";
+import { isWidgetCommand } from "js/commandRules";
 const props = defineProps({ code: { type: String, required: true } });
 const emit = defineEmits(["action"]);
 const { state } = useCommandManager();
 const command = computed(() => state.allQuickCommands[props.code]);
+const isWidget = computed(() => isWidgetCommand(command.value));
 function action(type) {
   if (command.value) emit("action", { type, data: props.code });
 }

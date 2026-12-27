@@ -12,6 +12,12 @@ import { defineComponent } from "vue";
 import { setCssVar } from "quasar";
 import { utoolsFull, dbManager } from "./js/utools.js";
 import { autoStartDock } from "./js/commandDock";
+import {
+  bindDesktopWidgetHooks,
+  autoStartWidgets,
+  syncDesktopWidgets,
+  syncWidgetDarkMode,
+} from "./js/commandWidgets";
 import { createDockEntry } from "./js/dockEntry";
 import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
@@ -94,6 +100,7 @@ export default defineComponent({
     window.addEventListener("qc:mcp-changed", () => {
       this.commandManager.getAllQuickCommands();
       this.commandManager.getActivatedFeatures();
+      syncDesktopWidgets(this);
     });
     this.init();
   },
@@ -121,6 +128,7 @@ export default defineComponent({
     startUp() {
       this.loadProfile();
       this.membership.refresh();
+      bindDesktopWidgetHooks(this);
       if (this.supportsSchedules) {
         listenSchedules(utoolsFull, this.runScheduledCommand);
         this.refreshSchedules();
@@ -180,6 +188,7 @@ export default defineComponent({
       if (window.multiProcessDetection())
         return console.log("multiProcess Detected");
       autoStartDock(this);
+      autoStartWidgets(this);
       // 计划任务
       window.lodashM.forIn(
         this.nativeProfile.crontabs,
@@ -203,6 +212,7 @@ export default defineComponent({
         this.utools.getWindowType?.()
       );
       this.$q.dark.set(utools.isDarkColors());
+      syncWidgetDarkMode(this.$q.dark.isActive);
       this.applyGlass();
     },
     applyGlass() {

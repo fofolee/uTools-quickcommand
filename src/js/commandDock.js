@@ -1,4 +1,6 @@
 import { validSetting, trialMinutes } from "../../plugin/lib/dock/settings";
+import { isWidgetCommand } from "./commandRules";
+import { canNavigateToCommand, openCommandInMain } from "./dockEntry";
 import { fileDialogFor, redirectInput, manualRule } from "./manualEntry";
 import { utoolsFull } from "./utools";
 
@@ -6,14 +8,16 @@ export function supportsPlatform({ platform }) {
   return !platform?.length || platform.includes(window.processPlatform);
 }
 
-export function canLaunch(features, enabled) {
+export function canLaunch(target, enabled) {
+  if (!target || isWidgetCommand(target)) return false;
+  const features = target.features || target;
   return enabled && supportsPlatform(features) &&
     (features.cmds?.[0]?.type !== "window" || typeof manualRule(features, true) === "string");
 }
 
 function available(state, code) {
-  const features = state.allQuickCommands[code]?.features;
-  return features && canLaunch(features, state.activatedQuickCommandFeatureCodes.includes(code));
+  const command = state.allQuickCommands[code];
+  return command && canLaunch(command, state.activatedQuickCommandFeatureCodes.includes(code));
 }
 
 export function togglePin(root, code) {
@@ -72,13 +76,14 @@ export function createDockModel(root) {
     return dock.codes
       .filter((code) => state.allQuickCommands[code])
       .map((code) => {
-        const { features } = state.allQuickCommands[code];
+        const command = state.allQuickCommands[code];
+        const { features } = command;
         return {
           code,
           name: features.explain,
           icon: features.icon,
           fileDialog: fileDialogFor(manualRule(features, true)),
-          disabled: !canLaunch(features, enabled.has(code)),
+          disabled: !canLaunch(command, enabled.has(code)),
         };
       });
   };
@@ -97,7 +102,7 @@ export function createDockModel(root) {
   const catalog = () => {
     const enabled = new Set(state.activatedQuickCommandFeatureCodes);
     return Object.values(state.allQuickCommands)
-      .filter(({ features }) => canLaunch(features, enabled.has(features.code)))
+      .filter((command) => canLaunch(command, enabled.has(command.features.code)))
       .map(({ features: { code, explain, icon } }) => ({ code, name: explain, icon }));
   };
   const change = (action, value) => {
@@ -135,19 +140,12 @@ function createDockWindow(root) {
   const activate = async (action, code, paths, foreground) => {
     const command = state.allQuickCommands[code];
     if ((!foreground && !dock.codes.includes(code)) || !command) return;
-    const canNavigate = () =>
-      ["loading", "configuration", "command"].includes(root.$route.name) &&
-      !root.$refs.view?.isEditorShow;
-    if (!canNavigate()) return utoolsFull.showNotification("请先退出当前编辑界面");
+    const canNavigate = () => canNavigateToCommand(root);
     if (action !== "run") {
-      if (!(await root.dockEntry.resume())) return;
-      await root.$router.push("/configuration");
-      await root.$nextTick();
-      if (!root.dockEntry.isActive() || !canNavigate()) return;
-      utoolsFull.showMainWindow();
-      root.$refs.view?.commandChanged?.({ type: action, data: code });
+      await openCommandInMain(root, action, code, utoolsFull);
       return;
     }
+    if (!canNavigate()) return utoolsFull.showNotification("请先退出当前编辑界面");
 
     manager.getActivatedFeatures();
     if (foreground) {

@@ -133,7 +133,18 @@
               },
               "cmd": { "type": "string", "description": "脚本正文，program 为 quickcommand 等脚本类型时必填" },
               "output": { "type": "string", "enum": ["ignore", "nothing", "text", "html", "terminal", "clip", "send", "notice"], "description": "输出方式，默认 text" },
-              "tags": { "type": "array", "items": { "type": "string" }, "description": "标签，留空归入未分类" }
+              "tags": { "type": "array", "items": { "type": "string" }, "description": "标签，留空归入未分类" },
+              "widget": {
+                "type": "object",
+                "description": "可选。仅 program=html 可用。配置后以桌面组件窗口显示（随插件启动显示、禁用后隐藏），不注册 uTools 搜索触发词。启用状态仅存本机不同步。",
+                "additionalProperties": false,
+                "properties": {
+                  "width": { "type": "integer", "minimum": 120, "maximum": 2400, "description": "默认宽度（px），默认 320" },
+                  "height": { "type": "integer", "minimum": 80, "maximum": 1600, "description": "默认高度（px），默认 220" },
+                  "alwaysOnTop": { "type": "boolean", "description": "是否置顶窗口，默认 false（普通窗口）" },
+                  "transparent": { "type": "boolean", "description": "是否透明背景，默认 false" }
+                }
+              }
             },
             "required": ["program", "features"]
           }

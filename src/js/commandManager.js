@@ -2,7 +2,14 @@ import {
   editableTriggers,
   getDefaultCommand,
   getFeatureCode,
+  isWidgetCommand,
 } from "./commandRules";
+import {
+  getEnabledWidgetCodes,
+  setWidgetEnabled,
+  clearEnabledWidgets,
+  removeWidgetState,
+} from "../../plugin/lib/widget/state";
 import { finalizeCommand } from "./ai/editorCommandUtils";
 import { reactive, nextTick } from "vue";
 import quickcommandParser from "js/common/quickcommandParser.js";
@@ -30,6 +37,12 @@ const state = reactive({
 
 // 使用函数工厂模式，确保每个组件获取自己的状态副本
 export function useCommandManager() {
+  const syncWidgets = () => {
+    window.desktopWidgets?.sync(
+      state.allQuickCommands,
+      getEnabledWidgetCodes(utoolsFull)
+    );
+  };
   // 获取已启用的命令
   const getActivatedFeatures = () => {
     let features = utoolsFull.getFeatures();
@@ -40,7 +53,10 @@ export function useCommandManager() {
         ? quickpanels.push(window.hexDecode(x.code.slice(6)))
         : currentFts.push(x)
     );
-    state.activatedQuickCommandFeatureCodes = currentFts.map((f) => f.code);
+    const widgetCodes = getEnabledWidgetCodes(utoolsFull);
+    state.activatedQuickCommandFeatureCodes = [
+      ...new Set([...currentFts.map((f) => f.code), ...widgetCodes]),
+    ];
     state.activatedQuickPanels = quickpanels;
   };
   // 清除所有命令
@@ -49,6 +65,8 @@ export function useCommandManager() {
       if (feature.code.slice(0, 8) === "feature_") continue;
       utoolsFull.removeFeature(feature.code);
     }
+    clearEnabledWidgets(utoolsFull);
+    window.desktopWidgets?.closeAll();
     state.activatedQuickCommandFeatureCodes = [];
   };
   // 获取所有的命令
@@ -81,6 +99,7 @@ export function useCommandManager() {
       return false;
     }
     const code = command.features.code;
+    const previous = state.allQuickCommands[code];
     state.allQuickCommands[code] = command;
 
     if (!state.activatedQuickCommandFeatureCodes.includes(code)) {
@@ -88,10 +107,23 @@ export function useCommandManager() {
     }
 
     utoolsFull.removeFeature(code);
-    utoolsFull.setFeature(command.features);
+    if (isWidgetCommand(command)) {
+      setWidgetEnabled(code, true, utoolsFull);
+      window.desktopWidgets?.closePreview();
+    } else {
+      if (isWidgetCommand(previous)) {
+        removeWidgetState(code, utoolsFull);
+        window.desktopWidgets?.close(code);
+      }
+      utoolsFull.setFeature(command.features);
+    }
 
     if (!isDefaultCommand(code)) {
       dbManager.putDB(command, "qc_" + code);
+    }
+
+    if (isWidgetCommand(command)) {
+      syncWidgets();
     }
 
     getAllQuickCommandTags();
@@ -108,6 +140,7 @@ export function useCommandManager() {
     dbManager.delDB("qc_" + code);
     removeCommandFromHistory(code);
     disableCommand(code);
+    removeWidgetState(code, utoolsFull);
     getAllQuickCommandTags();
     quickcommand.showMessageBox(
       "删除成功，为防止误操作，已将删除的命令复制到剪贴板",
@@ -125,17 +158,50 @@ export function useCommandManager() {
 
   // 启用命令
   const enableCommand = (code) => {
-    utoolsFull.setFeature(
-      window.lodashM.cloneDeep(state.allQuickCommands[code].features)
-    );
-    state.activatedQuickCommandFeatureCodes.push(code);
+    const command = state.allQuickCommands[code];
+    if (!command) return;
+    utoolsFull.removeFeature(code);
+    if (isWidgetCommand(command)) {
+      setWidgetEnabled(code, true, utoolsFull);
+      syncWidgets();
+    } else {
+      utoolsFull.setFeature(window.lodashM.cloneDeep(command.features));
+    }
+    if (!state.activatedQuickCommandFeatureCodes.includes(code)) {
+      state.activatedQuickCommandFeatureCodes.push(code);
+    }
   };
 
   // 禁用命令
   const disableCommand = (code) => {
     utoolsFull.removeFeature(code);
+    setWidgetEnabled(code, false, utoolsFull);
+    window.desktopWidgets?.close(code);
     state.activatedQuickCommandFeatureCodes =
       state.activatedQuickCommandFeatureCodes.filter((x) => x !== code);
+  };
+
+  // 同步桌面组件窗口的置顶状态到命令配置
+  const updateWidgetAlwaysOnTop = (code, alwaysOnTop) => {
+    const command = state.allQuickCommands[code];
+    if (!command || !isWidgetCommand(command)) return;
+    const next = {
+      ...command,
+      widget: { ...command.widget, alwaysOnTop: !!alwaysOnTop },
+    };
+    state.allQuickCommands[code] = next;
+    if (!isDefaultCommand(code)) {
+      dbManager.putDB(window.lodashM.cloneDeep(next), "qc_" + code);
+    }
+    if (
+      state.currentCommand?.features?.code === code &&
+      isWidgetCommand(state.currentCommand)
+    ) {
+      state.currentCommand.widget = {
+        ...state.currentCommand.widget,
+        alwaysOnTop: !!alwaysOnTop,
+      };
+    }
   };
 
   // 导入命令
@@ -205,7 +271,10 @@ export function useCommandManager() {
   // 创建命令副本
   const createCommandCopy = (code) => {
     const command = window.lodashM.cloneDeep(state.allQuickCommands[code]);
-    command.features.code = getFeatureCode(command.features.cmds);
+    command.features.code = getFeatureCode(
+      command.features.cmds,
+      isWidgetCommand(command)
+    );
     command.features.cmds = editableTriggers(command);
     saveCommand(command, {
       showMessage: false,
@@ -314,6 +383,8 @@ export function useCommandManager() {
     removeCommand,
     enableCommand,
     disableCommand,
+    syncWidgets,
+    updateWidgetAlwaysOnTop,
     importCommand,
     createCommandCopy,
     isDefaultCommand,

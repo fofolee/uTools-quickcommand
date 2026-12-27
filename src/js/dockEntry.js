@@ -55,3 +55,24 @@ export function createDockEntry(host) {
 
   return { enter, leave, cancel, redirect, resume, isActive: () => active };
 }
+
+export function canNavigateToCommand(root) {
+  return (
+    ["loading", "configuration", "command"].includes(root.$route.name) &&
+    !root.$refs.view?.isEditorShow
+  );
+}
+
+export async function openCommandInMain(root, action, code, host) {
+  if (!canNavigateToCommand(root)) {
+    host.showNotification("请先退出当前编辑界面");
+    return false;
+  }
+  if (!(await root.dockEntry.resume())) return false;
+  await root.$router.push("/configuration");
+  await root.$nextTick();
+  if (!root.dockEntry.isActive() || !canNavigateToCommand(root)) return false;
+  host.showMainWindow();
+  root.$refs.view?.commandChanged?.({ type: action, data: code });
+  return true;
+}

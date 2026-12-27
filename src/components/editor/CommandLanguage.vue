@@ -11,12 +11,17 @@
       transition-show="jump-down"
       transition-hide="jump-up"
       :model-value="currentCommand.program"
+      :disable="isWidget"
       @update:model-value="handleProgramChange"
       :options="Object.keys(programs)"
     >
       <template v-slot:prepend>
         <q-icon name="terminal" size="18px" class="q-ml-sm" />
-        <q-tooltip>切换运行环境</q-tooltip>
+        <q-tooltip>{{
+          isWidget
+            ? "桌面组件仅支持 HTML，如需切换语言请先在触发方式中关闭桌面组件"
+            : "切换运行环境"
+        }}</q-tooltip>
       </template>
       <template v-slot:append>
         <q-avatar size="20px" square v-if="isRunCodePage">
@@ -141,7 +146,7 @@
 </template>
 
 <script>
-import { outputRestriction } from "js/commandRules";
+import { outputRestriction, isWidgetCommand } from "js/commandRules";
 import programs from "js/options/programs.js";
 
 export default {
@@ -165,6 +170,9 @@ export default {
     },
     isRunCodePage() {
       return this.$route.name === "code";
+    },
+    isWidget() {
+      return isWidgetCommand(this.currentCommand);
     },
   },
   methods: {

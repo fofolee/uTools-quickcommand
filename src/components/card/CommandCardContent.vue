@@ -26,8 +26,11 @@
       <span class="program ellipsis">{{ program }}</span>
     </div>
     <q-tooltip :delay="550" style="max-width: 360px; overflow-wrap: anywhere">
-      {{ name }} · {{ mini ? "点击运行" : "点击编辑" }}
-      <div v-for="(rule, i) in rules" :key="i">{{ describe(rule) }}</div>
+      {{ name }} · {{ isWidget ? "点击编辑" : mini ? "点击运行" : "点击编辑" }}
+      <div v-if="isWidget">
+        桌面组件 · {{ commandInfo.widget.alwaysOnTop ? "置顶窗口" : "普通窗口" }} · {{ commandInfo.widget.width }}×{{ commandInfo.widget.height }}
+      </div>
+      <div v-else v-for="(rule, i) in rules" :key="i">{{ describe(rule) }}</div>
       <div>{{ platform }} · {{ program }}</div>
     </q-tooltip>
   </q-card>
@@ -38,6 +41,7 @@ import programs from "js/options/programs";
 import types from "js/options/commandTypes";
 import platforms from "js/options/platformTypes";
 import { textDisplayRules } from "js/options/textDisplayRules";
+import { isWidgetCommand } from "js/commandRules";
 const props = defineProps({
   commandInfo: Object,
   menuOpen: Boolean,
@@ -46,6 +50,7 @@ const props = defineProps({
 });
 defineEmits(["click"]);
 const features = computed(() => props.commandInfo.features);
+const isWidget = computed(() => isWidgetCommand(props.commandInfo));
 const name = computed(() => features.value.explain.replace(/<[^>]+>/g, ""));
 const highlighted = computed(() =>
   window.DOMPurify.sanitize(features.value.explain, {
@@ -67,6 +72,7 @@ const platform = computed(() => {
     : list.map((k) => platforms[k]?.label || k).join(" / ");
 });
 const triggerIcon = computed(() => {
+  if (isWidget.value) return "web_asset";
   const type = rules.value[0]?.type || "key";
   return { key: "keyboard", over: "text_fields" }[type] || types[type]?.icon;
 });
@@ -87,6 +93,9 @@ function describe(rule) {
   );
 }
 const trigger = computed(() => {
+  if (isWidget.value) {
+    return props.commandInfo.widget.alwaysOnTop ? "桌面组件 · 置顶" : "桌面组件";
+  }
   const rule = rules.value[0];
   if (rule?.type === "window" && rule.match.app.length > 1)
     return rule.match.app[0] + " 等 " + rule.match.app.length + " 个应用";

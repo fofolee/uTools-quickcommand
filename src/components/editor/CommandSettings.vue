@@ -24,44 +24,83 @@
     <q-separator />
     <div class="settings-body scroll q-pa-lg">
       <section v-show="tab === 'trigger'">
-        <div class="row items-center">
-          <strong>匹配规则</strong>
-          <q-btn
-            flat
-            dense
-            round
-            size="sm"
-            icon="help_outline"
-            aria-label="匹配规则帮助"
-            @click="showHelp('#fa11f8c0')"
-          />
+        <div class="row items-center mode-bar q-mb-md">
+          <strong>触发形式</strong>
           <q-space />
-          <q-btn
-            flat
-            dense
-            no-caps
-            icon="data_object"
-            :label="showMatchRuleJson ? '可视化编辑' : '编辑 JSON'"
-            @click="showMatchRuleJson = !showMatchRuleJson"
-          />
+          <div class="mode-switch" role="group" aria-label="触发形式">
+            <q-btn
+              flat
+              dense
+              no-caps
+              icon="bolt"
+              label="搜索与规则"
+              :aria-pressed="!isWidget"
+              @click="setWidgetMode(false)"
+            />
+            <span
+              :tabindex="modelValue.program === 'quickcomposer' ? 0 : undefined"
+            >
+              <q-tooltip v-if="modelValue.program === 'quickcomposer'">
+                可视化编排不支持桌面组件
+              </q-tooltip>
+              <q-btn
+                flat
+                dense
+                no-caps
+                icon="web_asset"
+                label="桌面组件"
+                :disable="modelValue.program === 'quickcomposer'"
+                :aria-pressed="isWidget"
+                @click="setWidgetMode(true)"
+              />
+            </span>
+          </div>
         </div>
-        <p v-if="!showMatchRuleJson" class="muted">
-          {{
-            hasTriggers
-              ? "仅按下方规则触发。清空规则后恢复按名称触发。"
-              : "默认按名称触发，改名后自动更新。添加规则后仅按规则触发。"
-          }}
-        </p>
-        <MatchRuleJson
-          v-if="showMatchRuleJson"
-          :features="modelValue.features"
-          @update="updateFeatures({ cmds: $event })"
+        <WidgetSettings
+          v-if="isWidget"
+          :model-value="modelValue.widget"
+          @update:model-value="updateCommand({ widget: $event })"
         />
-        <MatchRuleEditor
-          v-else
-          :model-value="modelValue.features.cmds"
-          @update:model-value="updateFeatures({ cmds: $event })"
-        />
+        <template v-else>
+          <div class="row items-center">
+            <strong>匹配规则</strong>
+            <q-btn
+              flat
+              dense
+              round
+              size="sm"
+              icon="help_outline"
+              aria-label="匹配规则帮助"
+              @click="showHelp('#fa11f8c0')"
+            />
+            <q-space />
+            <q-btn
+              flat
+              dense
+              no-caps
+              icon="data_object"
+              :label="showMatchRuleJson ? '可视化编辑' : '编辑 JSON'"
+              @click="showMatchRuleJson = !showMatchRuleJson"
+            />
+          </div>
+          <p v-if="!showMatchRuleJson" class="muted">
+            {{
+              hasTriggers
+                ? "仅按下方规则触发。清空规则后恢复按名称触发。"
+                : "默认按名称触发，改名后自动更新。添加规则后仅按规则触发。"
+            }}
+          </p>
+          <MatchRuleJson
+            v-if="showMatchRuleJson"
+            :features="modelValue.features"
+            @update="updateFeatures({ cmds: $event })"
+          />
+          <MatchRuleEditor
+            v-else
+            :model-value="modelValue.features.cmds"
+            @update:model-value="updateFeatures({ cmds: $event })"
+          />
+        </template>
       </section>
       <section v-show="tab === 'output'">
         <div class="row items-center">
@@ -123,12 +162,17 @@
           <q-toggle
             dense
             aria-label="搜索面板推送"
-            :model-value="!!modelValue.features.mainPush"
+            :disable="isWidget"
+            :model-value="!isWidget && !!modelValue.features.mainPush"
             @update:model-value="handleMainPushChange"
           />
         </div>
         <div class="muted">
-          开启后在 uTools 主搜索框直接运行，输出将切换为纯文本。
+          {{
+            isWidget
+              ? "桌面组件不支持搜索面板推送。"
+              : "开启后在 uTools 主搜索框直接运行，输出将切换为纯文本。"
+          }}
         </div>
       </section>
       <section v-show="tab === 'general'">
@@ -172,16 +216,23 @@
   </q-card>
 </template>
 <script>
-import { resolveTriggers, outputRestriction } from "js/commandRules";
+import {
+  resolveTriggers,
+  outputRestriction,
+  isWidgetCommand,
+  createDefaultWidget,
+} from "js/commandRules";
 import outputTypes from "js/options/outputTypes";
 import platformTypes from "js/options/platformTypes";
+import programs from "js/options/programs";
 import CheckGroup from "components/composer/common/CheckGroup.vue";
 import MatchRuleEditor from "./MatchRuleEditor.vue";
 import MatchRuleJson from "./MatchRuleJson.vue";
+import WidgetSettings from "./WidgetSettings.vue";
 import { useCommandManager } from "js/commandManager";
 
 export default {
-  components: { CheckGroup, MatchRuleEditor, MatchRuleJson },
+  components: { CheckGroup, MatchRuleEditor, MatchRuleJson, WidgetSettings },
   props: {
     modelValue: { type: Object, required: true },
     initialSection: { type: String, required: true },
@@ -202,14 +253,17 @@ export default {
         (tag) => !["默认", "未分类", "搜索结果"].includes(tag)
       );
     },
+    isWidget() {
+      return isWidgetCommand(this.modelValue);
+    },
     hasTriggers() {
-      return !resolveTriggers(this.modelValue.features).triggerByName;
+      return !resolveTriggers(this.modelValue.features, this.isWidget).triggerByName;
     },
     outputOptions() {
       const { features, program } = this.modelValue;
       return Object.values(outputTypes).map((opt) => ({
         ...opt,
-        reason: outputRestriction(program, features.mainPush, opt.name),
+        reason: outputRestriction(program, features.mainPush, opt.name, this.isWidget),
       }));
     },
   },
@@ -223,7 +277,31 @@ export default {
         ...(patch.mainPush && { output: "text" }),
       });
     },
+    setWidgetMode(enabled) {
+      if (enabled === this.isWidget) return;
+      if (enabled) {
+        if (this.modelValue.program === "quickcomposer") return;
+        this.showMatchRuleJson = false;
+        const icon = this.modelValue.features.icon || "";
+        this.updateCommand({
+          program: "html",
+          output: "html",
+          widget: createDefaultWidget(this.modelValue.widget),
+          features: {
+            ...this.modelValue.features,
+            cmds: [],
+            mainPush: false,
+            icon: icon.startsWith("data:image") ? icon : programs.html.icon,
+          },
+        });
+      } else {
+        const next = { ...this.modelValue };
+        delete next.widget;
+        this.$emit("update:modelValue", next);
+      }
+    },
     handleMainPushChange(mainPush) {
+      if (this.isWidget) return;
       this.updateFeatures({ mainPush });
     },
     handlePlatformChange(platform) {
@@ -291,5 +369,21 @@ p {
   margin-right: 8px;
   font-size: 18px;
   opacity: 0.8;
+}
+.mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--transparent-bg-color);
+}
+.mode-switch .q-btn {
+  font-size: 12px;
+  padding: 3px 10px;
+}
+.mode-switch .q-btn[aria-pressed="true"] {
+  background: var(--q-primary-opacity-10);
+  color: var(--q-primary);
+  box-shadow: inset 0 0 0 1px var(--q-primary);
 }
 </style>

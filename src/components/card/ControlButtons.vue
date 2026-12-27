@@ -17,17 +17,19 @@
     <!-- 控制按钮组 -->
     <div class="absolute actions">
       <q-btn
-        v-if="isRunButtonVisible"
+        v-if="isRunButtonVisible || canShowWidget"
         dense
         flat
-        icon="play_arrow"
-        label="运行"
+        :icon="canShowWidget ? 'open_in_new' : 'play_arrow'"
+        :label="canShowWidget ? '显示' : '运行'"
         class="launch"
         @click="runCommand"
       />
       <span v-else class="state">{{
         !isActivated
           ? "已停用"
+          : isWidget
+          ? "当前系统不可用"
           : commandInfo.features.cmds[0]?.type === "window"
           ? "窗口触发"
           : "当前系统不可用"
@@ -145,14 +147,15 @@
         :cronExp="cronExp"
         :task="task"
         :code="featureCode"
-        :label="commandInfo.features.cmds[0]"
+        :label="commandInfo.features.cmds[0] || ''"
       />
     </q-dialog>
   </div>
 </template>
 
 <script>
-import { togglePin } from "js/commandDock";
+import { supportsPlatform, togglePin } from "js/commandDock";
+import { isWidgetCommand } from "js/commandRules";
 import CrontabSetting from "components/popup/CrontabSetting";
 
 export default {
@@ -177,6 +180,16 @@ export default {
     };
   },
   computed: {
+    isWidget() {
+      return isWidgetCommand(this.commandInfo);
+    },
+    canShowWidget() {
+      return (
+        this.isWidget &&
+        this.isActivated &&
+        supportsPlatform(this.commandInfo.features)
+      );
+    },
     pinned() {
       return this.$root.nativeProfile.dock.codes.includes(this.featureCode);
     },
@@ -192,8 +205,9 @@ export default {
       return (
         !!this.task ||
         !!this.cronExp ||
-        (this.commandInfo.program !== "html" &&
-          !!this.commandInfo.features.cmds[0].length)
+        (!this.isWidget &&
+          this.commandInfo.program !== "html" &&
+          !!this.commandInfo.features.cmds[0]?.length)
       );
     },
     // 默认命令不可删除

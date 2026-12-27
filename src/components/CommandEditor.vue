@@ -81,6 +81,8 @@ import {
   applyCommandConfigPatch,
   createCommandContext,
 } from "js/ai/editorCommandUtils.js";
+import { isWidgetCommand } from "js/commandRules";
+import { previewDesktopWidget, closePreviewWidget } from "js/commandWidgets";
 
 // 预加载 MonacoEditor
 const CodeEditorPromise = import("components/editor/CodeEditor.vue");
@@ -154,6 +156,7 @@ export default {
   },
   beforeUnmount() {
     this.agentCommandTaskSnapshot = null;
+    closePreviewWidget();
     document.removeEventListener("keydown", this.handleKeydown);
   },
   computed: {
@@ -195,6 +198,7 @@ export default {
       this.agentCommandTaskSnapshot = {
         ...createCommandContext(this.currentCommand),
         icon: this.currentCommand.features.icon,
+        widget: window.lodashM.cloneDeep(this.currentCommand.widget || null),
       };
       return this.agentCommandTaskSnapshot;
     },
@@ -243,6 +247,11 @@ export default {
       command.features.platform = snapshot.platforms;
       command.features.mainPush = snapshot.mainPush;
       command.output = snapshot.output;
+      if (snapshot.widget) {
+        command.widget = window.lodashM.cloneDeep(snapshot.widget);
+      } else {
+        delete command.widget;
+      }
       this.commandManager.state.currentCommand = command;
       this.agentCommandTaskSnapshot = null;
       return { success: true, description: "已回滚本次 AI 命令配置修改" };
@@ -279,6 +288,7 @@ export default {
         source: "save",
         label: "保存命令",
       });
+      closePreviewWidget();
       this.$emit("editorEvent", "save", this.currentCommand);
       const savedSessionKey =
         this.currentCommand.features?.code || this.draftAgentSessionKey;
@@ -296,6 +306,10 @@ export default {
         });
         command = { ...this.currentCommand };
       }
+      if (!this.isRunCodePage && isWidgetCommand(command)) {
+        previewDesktopWidget(command);
+        return;
+      }
       this.$refs.result.runCurrentCommand(command);
     },
     handleAction(event, data) {
@@ -307,6 +321,7 @@ export default {
           this.saveCurrentCommand();
           break;
         case "back":
+          closePreviewWidget();
           this.$emit("editorEvent", "back");
           break;
         case "show-composer":

@@ -72,6 +72,7 @@
 
 <script>
 import { prepareCommand, executeCommand } from "js/commandExecution";
+import { isWidgetCommand } from "js/commandRules";
 import { manualEntry } from "js/manualEntry";
 import outputTypes from "js/options/outputTypes.js";
 import specialVars from "js/options/specialVars.js";
@@ -120,7 +121,11 @@ export default {
     // 运行命令
     async runCurrentCommand(currentCommand) {
       const command = prepareCommand(currentCommand);
-      if (this.needTempPayload && command.features?.cmds) {
+      if (
+        this.needTempPayload &&
+        command.features?.cmds &&
+        !isWidgetCommand(command)
+      ) {
         const entry = await manualEntry(command.features);
         if (!entry) return;
         this.$root.enterData = entry;

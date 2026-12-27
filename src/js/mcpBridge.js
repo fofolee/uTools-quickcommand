@@ -1,4 +1,6 @@
 import { iconBridge } from "./commandIcon";
+import { isWidgetCommand } from "./commandRules";
+import { previewDesktopWidget } from "./commandWidgets";
 import { editorVersionStore as history } from "./editorVersionStore";
 import { aiConversationStore } from "./aiConversationStore";
 import { generateFlowsCode } from "./composer/generateCode";
@@ -102,6 +104,12 @@ export function createMcpBridge(app) {
       async function execute() {
         if (command.program !== "html")
           return executeScript(app, command, logger, input ?? "");
+        if (isWidgetCommand(command)) {
+          const cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");
+          previewDesktopWidget({ ...command, cmd });
+          logger.log("已请求以桌面组件窗口预览 HTML");
+          return;
+        }
         const result = app.$refs.view?.$refs.result;
         if (app.$route.name !== "configuration" || !result)
           throw Error("请先打开快捷命令主页再预览 HTML");

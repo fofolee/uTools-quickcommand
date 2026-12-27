@@ -81,7 +81,7 @@
 <script>
 import IconPicker from "components/popup/IconPicker.vue";
 import CommandSettings from "./CommandSettings.vue";
-import { resolveTriggers } from "js/commandRules";
+import { resolveTriggers, isWidgetCommand } from "js/commandRules";
 import outputTypes from "js/options/outputTypes";
 import commandTypes from "js/options/commandTypes";
 
@@ -111,7 +111,8 @@ export default {
     },
     sections() {
       const { mainPush } = this.features;
-      const { cmds, triggerByName } = resolveTriggers(this.features);
+      const isWidget = isWidgetCommand(this.modelValue);
+      const { cmds, triggerByName } = resolveTriggers(this.features, isWidget);
       const first = cmds[0];
       const trigger =
         typeof first === "string" ? first : commandTypes[first?.type]?.label;
@@ -119,11 +120,14 @@ export default {
       return [
         {
           id: "trigger",
-          icon: "bolt",
+          icon: isWidget ? "web_asset" : "bolt",
           label: "触发方式",
-          summary:
-            (triggerByName ? "按名称触发" : trigger) +
-            (cmds.length > 1 ? " +" + (cmds.length - 1) : ""),
+          summary: isWidget
+            ? this.modelValue.widget.alwaysOnTop
+              ? "桌面组件 · 置顶"
+              : "桌面组件"
+            : (triggerByName ? "按名称触发" : trigger) +
+              (cmds.length > 1 ? " +" + (cmds.length - 1) : ""),
         },
         {
           id: "output",

@@ -1,5 +1,14 @@
 // preload 和编辑器共用默认配置、触发规则及配置校验。
-const { getDefaultCommand, editableTriggers } = require("./commandRules");
+const {
+  getDefaultCommand,
+  editableTriggers,
+  isWidgetCommand,
+} = require("./commandRules");
+const {
+  getEnabledWidgetCodes,
+  setWidgetEnabled,
+  removeWidgetState,
+} = require("./widget/state");
 const {
   finalizeCommand,
   PLATFORM_TYPES,
@@ -17,7 +26,12 @@ const dbGet = (id) => {
 
 const dbRemove = (id) => utoolsFull.db.remove(id);
 
-const getActivatedCodes = () => utoolsFull.getFeatures().map((x) => x.code);
+const getActivatedCodes = () => [
+  ...new Set([
+    ...utoolsFull.getFeatures().map((x) => x.code),
+    ...getEnabledWidgetCodes(utoolsFull),
+  ]),
+];
 
 function prepare(command, current) {
   const errors = [];
@@ -57,6 +71,19 @@ function prepare(command, current) {
     ...command,
     features: { ...defaults.features, ...features },
   };
+  if (command.widget === null || command.widget === false) {
+    delete draft.widget;
+  } else if (command.widget !== undefined) {
+    if (program !== "html") {
+      return { errors: [{ path: "widget", error: "桌面组件仅支持 HTML 运行环境" }] };
+    }
+    draft.widget =
+      command.widget === true
+        ? {}
+        : { ...(current?.widget || {}), ...command.widget };
+    if (command.output === undefined) draft.output = "html";
+  }
+  const isWidget = isWidgetCommand(draft);
   draft.features.icon = features.icon || current?.features.icon || defaults.features.icon;
   if (features.platform === undefined && current?.features.platform?.length)
     draft.features.platform = current.features.platform;
@@ -64,7 +91,9 @@ function prepare(command, current) {
     return { errors: [{ path: "features.cmds", error: "触发方式必须是数组" }] };
   // 读取后仅改名时，旧名称是注册值，不应变成固定关键词。
   if (
+    !isWidget &&
     current &&
+    !isWidgetCommand(current) &&
     !editableTriggers(current).length &&
     command.triggerByName !== false &&
     features.cmds?.length === 1 &&
@@ -72,6 +101,7 @@ function prepare(command, current) {
   )
     draft.features.cmds = [];
   if (
+    !isWidget &&
     command.triggerByName === true &&
     draft.features.cmds.length === 1 &&
     draft.features.cmds[0] === features.explain
@@ -117,6 +147,7 @@ const summarize = (command, activatedCodes) => ({
   output: command.output,
   tags: command.tags || [],
   enabled: activatedCodes.includes(command.features.code),
+  ...(isWidgetCommand(command) ? { widget: command.widget } : {}),
 });
 
 const list = (params = {}) => {
@@ -193,6 +224,7 @@ const remove = (code) => {
     throw new Error(`没有找到 ${code} 这条命令，先用 qc_list_commands 查一下`);
   dbRemove("qc_" + code);
   utoolsFull.removeFeature(code);
+  removeWidgetState(code, utoolsFull);
   notifyUI();
   window.qcBridge?.removeHistory(code);
   // 历史记录一并清掉，等价于界面上的删除
@@ -211,8 +243,11 @@ const setEnabled = (codes, enabled) => {
     const command = dbGet("qc_" + code);
     if (!command) return;
     utoolsFull.removeFeature(code);
-    if (enabled)
+    if (isWidgetCommand(command)) {
+      setWidgetEnabled(code, enabled, utoolsFull);
+    } else if (enabled) {
       utoolsFull.setFeature(window.lodashM.cloneDeep(command.features));
+    }
     changed.push({ code, enabled });
   });
   return changed;
@@ -235,9 +270,17 @@ function persist(command, rev, current) {
   if (current) doc._rev = rev;
   const result = utoolsFull.db.put(doc);
   if (!result?.ok) throw Error(result?.message || "保存失败，请检查版本冲突");
-  if (enabled) {
+  if (isWidgetCommand(command)) {
     utoolsFull.removeFeature(code);
-    utoolsFull.setFeature(window.lodashM.cloneDeep(command.features));
+    setWidgetEnabled(code, enabled, utoolsFull);
+  } else {
+    if (current && isWidgetCommand(current)) {
+      removeWidgetState(code, utoolsFull);
+    }
+    if (enabled) {
+      utoolsFull.removeFeature(code);
+      utoolsFull.setFeature(window.lodashM.cloneDeep(command.features));
+    }
   }
   notifyUI();
   return { command, revision: result.rev || read(code).revision };

@@ -19,6 +19,7 @@ const md5 = (input) => {
 };
 
 window.openCommandDock = require("./lib/dock");
+window.desktopWidgets = require("./lib/widget");
 window.lodashM = require("./lib/lodashMini");
 window.pinyinMatch = require("pinyin-match");
 window.DOMPurify = DOMPurify;
