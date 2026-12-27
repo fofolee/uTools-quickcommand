@@ -71,24 +71,14 @@
             placeholder="例如 蓝绿配色、突出纸张轮廓"
             :disable="busy"
           />
-          <div class="row items-center">
-            <q-btn
-              unelevated
-              class="generate"
-              :icon="generated ? 'refresh' : 'auto_awesome'"
-              :label="generated ? '重新生成' : '生成图标'"
-              :disable="busy || !title.trim()"
-              @click="generate"
-            />
-            <q-space /><q-btn
-              flat
-              dense
-              v-if="alternative"
-              :label="alternative.label"
-              @click="swap"
-              :disable="busy"
-            />
-          </div>
+          <IconCandidates
+            :title="title"
+            :preference="style"
+            :busy="busy"
+            :chosen="chosen"
+            @pick="chosen = $event"
+            @load="load"
+          />
         </template>
         <template v-else-if="tab === 'local'">
           <button class="local" @click="local" :disabled="busy">
@@ -126,7 +116,7 @@
         <small v-else>{{
           note ||
           (tab === "ai"
-            ? "根据名称生成，调用模型可能计费。"
+            ? "按张调用模型，生成多张可能增加费用。"
             : "确认后保存为 PNG，不依赖原路径。")
         }}</small>
       </section>
@@ -150,7 +140,8 @@
 <script setup>
 import { ref, computed } from "vue";
 import { utoolsFull } from "js/utools";
-import { generateIcon, readIconConfig, selectedChat } from "js/commandIcon";
+import IconCandidates from "./icon/IconCandidates.vue";
+import { readIconConfig, selectedChat } from "js/commandIcon";
 import { normalizeIcon } from "js/commandIcon/normalize";
 import AIConfig from "components/ai/models/AIConfig.vue";
 import Icons8Search from "./icon/Icons8Search.vue";
@@ -172,9 +163,7 @@ const model = ref(""),
   progress = ref(""),
   error = ref(""),
   note = ref("");
-const chosen = ref(""),
-  generated = ref(false),
-  alternative = ref(null);
+const chosen = ref("");
 const preview = computed(
   () => chosen.value || props.icon || "logo/quickcommand.png"
 );
@@ -189,41 +178,21 @@ function refresh() {
     : "尚未配置模型";
 }
 refresh();
-function swap() {
-  const { icon, label } = alternative.value;
-  alternative.value = {
-    icon: chosen.value,
-    label: label === "查看初稿" ? "查看定稿" : "查看初稿",
-  };
-  chosen.value = icon;
-}
 async function load(task) {
   if (busy.value) return;
   busy.value = true;
   error.value = note.value = "";
   progress.value = "正在读取图片";
   try {
-    const result = await task();
+    const result = await task((step) => (progress.value = step));
     if (!result) return;
     chosen.value = result.icon;
-    generated.value = tab.value === "ai";
-    alternative.value = result.draft
-      ? { icon: result.draft, label: "查看初稿" }
-      : null;
     note.value = result.note;
   } catch (e) {
     error.value = e.message || "加载失败，请重试";
   } finally {
     busy.value = false;
   }
-}
-function generate() {
-  load(() =>
-    generateIcon(title.value, {
-      style: style.value,
-      progress: (p) => (progress.value = p),
-    })
-  );
 }
 function remote(value) {
   load(async () => {

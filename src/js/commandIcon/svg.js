@@ -75,10 +75,7 @@ export async function drawSvg(config, prompt, progress) {
             { type: "image_url", image_url: { url: image } },
           ];
     const reviewed = await normalizeIcon(extract(await ask(config, content)));
-    return {
-      icon: reviewed,
-      draft,
-    };
+    return { icon: reviewed };
   } catch {
     return { icon: draft };
   }
