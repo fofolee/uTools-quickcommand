@@ -83,12 +83,13 @@
         <CommandManageMenu v-else-if="section === 'commands'" />
         <UtilityFeaturesMenu v-else-if="section === 'tools'" />
         <template v-else-if="section === 'theme'">
-          <ThemeStudio @membership="$refs.account.showPayPage = true" />
-          <h3>自定义外观 · 会员专享</h3>
-          <PersonalizeMenu v-if="$root.isVIP" />
-          <p v-else class="hint">
-            会员还可自选主题色、设置背景图片、调节玻璃效果和使用紧凑标签栏。
-          </p>
+          <ThemeStudio @membership="$refs.account.showPayPage = true">
+            <h3>自定义外观 · 会员专享</h3>
+            <PersonalizeMenu v-if="$root.isVIP" />
+            <p v-else class="hint">
+              会员还可自选主题色、设置背景图片、调节玻璃效果和使用紧凑标签栏。
+            </p>
+          </ThemeStudio>
         </template>
       </main>
     </div>

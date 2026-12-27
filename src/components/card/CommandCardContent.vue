@@ -23,7 +23,7 @@
     </div>
     <div v-if="!mini" class="details" :class="{ hidden: menuOpen }">
       <span class="platforms ellipsis">{{ platform }}</span>
-      <span class="ellipsis">{{ program }}</span>
+      <span class="program ellipsis">{{ program }}</span>
     </div>
     <q-tooltip :delay="550" style="max-width: 360px; overflow-wrap: anywhere">
       {{ name }} · {{ mini ? "点击运行" : "点击编辑" }}

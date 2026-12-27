@@ -1,0 +1,104 @@
+/* Keep layout, click behavior and locate animation shared across skins. */
+.command-panels .card-wrapper .command {
+  border-radius: var(--card-radius);
+}
+.command-panels[data-hidden~="trigger"] .command .trigger,
+.command-panels[data-hidden~="platforms"] .command .platforms,
+.command-panels[data-hidden~="program"] .command .program {
+  display: none;
+}
+.command-panels[data-hidden~="program"] .command .platforms {
+  border: 0;
+  padding: 0;
+}
+.command-panels[data-hidden~="launch"]
+  .card-wrapper:not(:hover, :focus-within, :has(.secondary.visible))
+  .launch,
+.command-panels[data-hidden~="activation"]
+  .card-wrapper:not(:hover, :focus-within, :has(.secondary.visible))
+  .activation {
+  opacity: 0;
+  pointer-events: none;
+}
+.command-panels[data-skin="minimal"] .card-wrapper .command {
+  height: 84px;
+  padding-top: 6px;
+}
+.command-panels[data-skin="minimal"] .command .identity img {
+  width: 28px;
+  height: 28px;
+}
+.command-panels[data-skin="minimal"] .command .trigger {
+  margin-top: 0;
+}
+.command-panels[data-skin="minimal"] .command.mini .identity img {
+  display: block;
+  margin: 0 auto 2px;
+}
+.command-panels[data-skin="launcher"] .card-wrapper .command {
+  height: 148px;
+  text-align: center;
+}
+.command-panels[data-skin="launcher"] .command.mini {
+  height: 122px;
+}
+.command-panels[data-skin="launcher"] .command .identity {
+  display: block;
+  padding: 0;
+}
+.command-panels[data-skin="launcher"] .command .identity img {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+}
+.command-panels[data-skin="launcher"] .command .trigger {
+  justify-content: center;
+}
+.command-panels[data-hidden~="trigger"] .card-wrapper .command {
+  height: 88px;
+}
+.command-panels[data-hidden~="trigger"][data-skin="minimal"]
+  .card-wrapper
+  .command {
+  height: 72px;
+}
+.command-panels[data-hidden~="trigger"][data-skin="launcher"]
+  .card-wrapper
+  .command {
+  height: 126px;
+}
+.command-panels[data-hidden~="trigger"][data-skin="launcher"]
+  .card-wrapper
+  .command.mini {
+  height: 100px;
+}
+.command-panels[data-skin="outline"] .card-wrapper .command {
+  --card-glass: transparent;
+  background: transparent;
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+  box-shadow: none;
+}
+.command-panels[data-skin="outline"]
+  .card-wrapper:is(:hover, :focus-within)
+  .command {
+  border-color: var(--q-primary);
+}
+.command-panels[data-skin="plain"]
+  .card-wrapper:not(:hover, :focus-within, :has(.secondary.visible))
+  .command {
+  --card-glass: transparent;
+  background: transparent;
+  border-color: transparent;
+  outline: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none;
+}
+.command-panels[data-skin="tinted"] .card-wrapper .command {
+  --card-glass: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--q-primary) 18%, transparent),
+    color-mix(in srgb, var(--q-primary) 4%, transparent)
+  );
+  background: var(--card-glass);
+  box-shadow: inset 0 1px 0 #ffffff24;
+}

@@ -1,7 +1,11 @@
 <template>
   <q-tab-panels
-    class="absolute-right"
+    class="absolute-right command-panels"
+    :data-skin="appearance.preset"
+    :data-hidden="appearance.hidden.join(' ')"
     :style="{
+      '--card-radius': appearance.radius + 'px',
+      '--card-padding': appearance.gap / 2 + 'px',
       bottom: footerBarHeight,
       left: tabBarWidth,
     }"
@@ -58,6 +62,7 @@
 </template>
 
 <script>
+import { activeCardAppearance } from "js/options/cardAppearance";
 import CommandCard from "components/CommandCard.vue";
 import draggable from "vuedraggable";
 import { useCommandManager } from "js/commandManager.js";
@@ -112,6 +117,9 @@ export default {
     },
   },
   computed: {
+    appearance() {
+      return activeCardAppearance(this.$root);
+    },
     cardStyle() {
       return this.cardStyleSheet[this.revealHidden ? "normal" : this.$root.profile.commandCardStyle];
     },
@@ -228,6 +236,7 @@ export default {
 };
 </script>
 
+<style src="../card/appearance.css"></style>
 <style scoped>
 /* 面板过渡效果 */
 .q-tab-panel {
@@ -241,6 +250,7 @@ export default {
 }
 
 .command-item {
-  transition: all 0.5s;
+  padding: var(--card-padding);
+  transition: width 0.5s;
 }
 </style>

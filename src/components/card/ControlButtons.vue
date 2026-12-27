@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- 开关按钮 -->
-    <div class="absolute" style="z-index: 1; right: 8px; top: 8px">
+    <div class="absolute activation" style="z-index: 1; right: 8px; top: 8px">
       <q-toggle
         :model-value="isActivated"
         :aria-label="isActivated ? '停用命令' : '启用命令'"

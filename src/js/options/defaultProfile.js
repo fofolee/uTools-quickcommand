@@ -1,6 +1,7 @@
 export default {
   common: {
     commandCardStyle: "normal",
+    cardAppearance: null,
     themeId: "",
     previousAccent: "",
     primaryColor: "#009688",

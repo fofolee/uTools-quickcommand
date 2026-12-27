@@ -50,6 +50,7 @@ export default defineComponent({
       subInputEvent: null,
       membership: useMembership(),
       previewTheme: null,
+      previewCard: null,
       acrylic: false,
       firstVisit: false,
     };

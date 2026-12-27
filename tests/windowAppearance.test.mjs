@@ -19,6 +19,7 @@ const options = readFileSync(
 const { themes, themeBackground } = await import(
   "data:text/javascript;base64," + options.toString("base64")
 );
+assert.equal(new Set(themes.map(t => t.id)).size, themes.length);
 for (const theme of themes) {
   assert.equal(theme.glassEffect, 1);
   for (const dark of [true, false]) {
@@ -38,3 +39,19 @@ assert.deepEqual(glassAppearance(true, true, 6, "wallpaper"), {
   acrylic: false,
 });
 assert.deepEqual(glassAppearance(true, true, null), { blur: 6, acrylic: true });
+
+const cardOptions = readFileSync(
+  new URL("../src/js/options/cardAppearance.js", import.meta.url)
+);
+const { activeCardAppearance, defaultCardAppearance } = await import(
+  "data:text/javascript;base64," + cardOptions.toString("base64")
+);
+const root = { profile: {}, isVIP: true };
+assert.equal(activeCardAppearance(root), defaultCardAppearance);
+root.profile.cardAppearance = { ...defaultCardAppearance, preset: "plain" };
+assert.equal(activeCardAppearance(root).preset, "plain");
+root.isVIP = false;
+assert.equal(activeCardAppearance(root).preset, "classic");
+root.previewCard = { ...defaultCardAppearance, preset: "launcher" };
+assert.equal(activeCardAppearance(root).preset, "launcher");
+assert.equal(root.profile.cardAppearance.preset, "plain");
