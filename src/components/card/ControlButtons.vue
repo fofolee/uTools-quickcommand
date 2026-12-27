@@ -49,8 +49,7 @@
         dense
         flat
         round
-        :color="!!cronExp || !!task ? 'primary' : undefined"
-        :icon="!!cronExp || !!task ? 'timer' : 'more_horiz'"
+        icon="more_horiz"
         aria-label="更多操作"
         size="12px"
       >
