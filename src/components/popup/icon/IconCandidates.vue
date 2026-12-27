@@ -33,6 +33,7 @@
 <script setup>
 import { ref, onBeforeUnmount } from "vue";
 import { generateIcon } from "js/commandIcon";
+const { generateCandidates } = require("js/commandIcon/batch");
 const props = defineProps({
   title: String,
   preference: String,
@@ -47,33 +48,30 @@ onBeforeUnmount(() => (closed = true));
 
 function generate() {
   emit("load", async (progress) => {
-    const next = [];
-    let error;
-    for (let i = 1; i <= count.value && !closed; i++) {
-      try {
-        const result = await generateIcon(props.title, {
+    const total = count.value;
+    const result = await generateCandidates(
+      total,
+      (i) =>
+        generateIcon(props.title, {
           style:
             props.preference +
-            (count.value > 1
+            (total > 1
               ? " 独立设计方案 " + i + "，探索不同的品牌轮廓，不绘制编号。"
               : ""),
-          progress: (step) =>
-            progress("第 " + i + "/" + count.value + " 张 · " + step),
-        });
-        next.push(result.icon);
-        icons.value = next.slice();
-        if (next.length === 1) emit("pick", result.icon);
-      } catch (e) {
-        error = e;
+          progress: total === 1 ? progress : undefined,
+        }),
+      {
+        active: () => !closed,
+        progress,
+        onReady(next) {
+          icons.value = next;
+          if (next.length === 1) emit("pick", next[0]);
+        },
       }
-    }
-    if (!next.length) throw error;
-    return {
-      icon: next.includes(props.chosen) ? props.chosen : next[0],
-      note: error
-        ? "已生成 " + next.length + " 张，其余失败：" + error.message
-        : "",
-    };
+    );
+    if (!result) return;
+    const { icons: next, note } = result;
+    return { icon: next.includes(props.chosen) ? props.chosen : next[0], note };
   });
 }
 </script>

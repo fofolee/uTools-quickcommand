@@ -149,16 +149,21 @@ export default defineComponent({
       resizeTimeout: null,
       localAssistantOpen: false,
       assistantMounted: false,
-      wordWrap: "off",
+      wordWrap: this.options.wordWrap || "off",
+      assistantWrap: "on",
       agentTaskSnapshot: null,
       agentEditSnapshots: [],
     };
   },
   watch: {
+    activeWrap(wordWrap) {
+      this.codeEditor?.updateOptions({ wordWrap });
+    },
     showAIAssistant: {
       immediate: true,
       handler(visible) {
         if (visible) this.assistantMounted = true;
+        else this.assistantWrap = "on";
       },
     },
     // 监听 v-model 值变化
@@ -216,7 +221,7 @@ export default defineComponent({
         value: this.modelValue || "",
         language,
         theme: this.theme,
-        wordWrap: this.wordWrap,
+        wordWrap: this.activeWrap,
       };
 
       this.codeEditor = monaco.editor.create(
@@ -407,10 +412,8 @@ export default defineComponent({
       this.codeEditor.addCommand(
         monaco.KeyMod.Alt | monaco.KeyCode.KeyZ,
         () => {
-          this.wordWrap = this.wordWrap === "on" ? "off" : "on";
-          this.codeEditor.updateOptions({
-            wordWrap: this.wordWrap,
-          });
+          const key = this.showAIAssistant ? "assistantWrap" : "wordWrap";
+          this[key] = this.activeWrap === "on" ? "off" : "on";
         }
       );
     },
@@ -648,7 +651,10 @@ export default defineComponent({
   },
   computed: {
     showAIAssistant() {
-      return this.assistantOpen ?? this.localAssistantOpen;
+      return this.hasAIAssistant && (this.assistantOpen ?? this.localAssistantOpen);
+    },
+    activeWrap() {
+      return this.showAIAssistant ? this.assistantWrap : this.wordWrap;
     },
     editorAdapter() {
       return {

@@ -356,7 +356,7 @@ export default defineComponent({
   max-height: 190px;
   padding: 8px;
   margin: 3px 0 6px;
-  background: var(--transparent-bg-color);
+  background: var(--ai-code);
   border-radius: 5px;
   white-space: pre-wrap;
   overflow: auto;
@@ -375,11 +375,6 @@ export default defineComponent({
   overflow-x: auto;
 }
 
-.message-content :deep(a) {
-  color: var(--q-primary);
-  text-decoration: none;
-}
-
 .tool-card {
   display: flex;
   flex-direction: column;
@@ -387,7 +382,7 @@ export default defineComponent({
   padding: 5px 7px;
   border: 1px solid var(--border-color);
   border-radius: 5px;
-  background: rgba(127, 127, 127, 0.06);
+  background: var(--ai-surface);
 }
 
 .tool-header {

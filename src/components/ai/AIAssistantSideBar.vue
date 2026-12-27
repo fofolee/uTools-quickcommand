@@ -300,6 +300,10 @@ export default defineComponent({
 
 <style scoped>
 .ai-assistant {
+  --border-color: color-mix(in srgb, currentColor 12%, transparent);
+  --ai-surface: color-mix(in srgb, var(--q-primary) 6%, transparent);
+  --ai-code: color-mix(in srgb, var(--q-primary) 10%, transparent);
+  --ai-ink: color-mix(in srgb, currentColor 74%, var(--q-primary));
   height: 100%;
   display: flex;
   flex-direction: column;

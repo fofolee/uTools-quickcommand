@@ -64,7 +64,7 @@ defineExpose({ ask, reset });
 }
 pre {
   white-space: pre-wrap;
-  background: #8882;
+  background: var(--ai-code);
   padding: 8px;
   border-radius: 6px;
   max-height: 96px;

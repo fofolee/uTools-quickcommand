@@ -53,4 +53,41 @@ summary {
   overflow: auto;
   user-select: text;
 }
+.message-content.markdown :deep(pre),
+.message-content.markdown :deep(code) {
+  background: var(--ai-code);
+  color: var(--ai-ink);
+}
+.message-content.markdown :deep(pre code) {
+  background: transparent;
+  color: inherit;
+}
+.message-content.markdown :deep(blockquote) {
+  color: var(--ai-ink);
+  border-left: 3px solid var(--q-primary);
+  background: var(--ai-surface);
+  margin: 6px 0;
+  padding: 4px 10px;
+}
+.message-content.markdown :deep(a) {
+  color: color-mix(in srgb, var(--q-primary) 42%, currentColor);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.message-content.markdown :deep(table) {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin-block: 6px;
+}
+.message-content.markdown :deep(th) {
+  background: var(--ai-code);
+}
+.message-content.markdown :deep(:is(th, td)) {
+  border: 1px solid var(--border-color);
+  padding: 4px 8px;
+}
+.message-content.markdown :deep(hr) {
+  border-color: var(--border-color);
+}
 </style>

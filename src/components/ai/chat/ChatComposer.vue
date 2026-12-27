@@ -88,7 +88,7 @@
         :round="!management"
         :size="management ? undefined : 'sm'"
         :label="management ? '新对话' : ''"
-        icon="rate_review"
+        :icon="mdiNewBox"
         aria-label="新对话"
         :disable="streamingResponse"
         @click="$emit('select', '')"
@@ -142,6 +142,7 @@
   </div>
 </template>
 <script setup>
+import { mdiNewBox } from "@quasar/extras/mdi-v6/index.mjs";
 import { useChatAttachments } from "js/ai/chatAttachments";
 import { ref, computed } from "vue";
 import ChatMoreMenu from "./ChatMoreMenu.vue";
@@ -195,7 +196,7 @@ defineExpose({
   gap: 4px;
   padding: 8px;
   max-width: 132px;
-  background: #8882;
+  background: var(--ai-surface);
   border-radius: 8px;
 }
 .attachments {
