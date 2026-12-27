@@ -18,6 +18,26 @@
   background: var(--q-primary-opacity-10, var(--tint));
   font-weight: 600;
 }
+.dock-options > label:first-child .option-icon {
+  color: var(--dock-accent);
+  opacity: 1;
+}
+.dock-options .option-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dock-options .option-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .75;
+}
 .dock-options input {
   appearance: none;
   width: 32px;

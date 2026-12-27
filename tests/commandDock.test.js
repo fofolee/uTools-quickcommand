@@ -186,3 +186,57 @@ for (const edge of ["left", "right", "top", "bottom"]) {
   assert.ok(bar.width === 2 || bar.height === 2);
 }
 console.log("Dock 窗口、权限、停靠与位置恢复通过");
+
+let switchApp, watcherStops = 0, launched;
+context.require = id => id === "./match" ? require("../plugin/lib/dock/match") : {
+  watchForeground(fn) {
+    switchApp = fn;
+    return () => watcherStops++;
+  },
+};
+const rule = { app: ["Safari.app", "chrome.exe"], title: "/docs/i" };
+const model = { ...config, matchApps: true, candidates: [
+  { code: "a", rules: [rule] },
+  { code: "b", rules: [rule, rule] },
+  { code: "c", rules: [{ app: ["Safari.app"] }] },
+  { code: "d", rules: [{ ...rule, title: "/[/" }] },
+]};
+const handle = context.module.exports(model, {
+  subscribe(fn) { update = fn; return () => {}; },
+  activate(...args) { launched = args; },
+  catalog: () => [],
+});
+const win = windows.at(-1);
+win.ready();
+const codes = () => payload.items.map(item => item.code);
+switchApp({ app: "Safari.app", title: "Docs", id: 12 });
+assert.deepEqual(codes(), ["a", "b", "c"]);
+assert.equal(payload.candidates, undefined);
+switchApp({ app: "Safari.app", title: "Docs", id: 13 });
+switchApp({ app: "uTools.app" });
+send(win.webContents.id, "run", { code: "b" });
+assert.equal(launched[3].id, 13);
+switchApp({ app: "Safari.app" });
+assert.deepEqual(codes(), ["a", "c"]);
+switchApp({ app: "CHROME.EXE", title: "docs" });
+assert.deepEqual(codes(), ["a", "b"]);
+switchApp({ app: "Finder.app" });
+assert.deepEqual(codes(), ["a"]);
+launched = null;
+send(win.webContents.id, "run", { code: "b" });
+assert.equal(launched, null);
+update({ ...model, matchApps: false });
+assert.equal(watcherStops, 1);
+update(model);
+switchApp({ app: "Safari.app" });
+assert.deepEqual(codes(), ["a", "c"]);
+handle.close();
+assert.equal(watcherStops, 2);
+for (const vertical of [false, true]) {
+  const size = length => layout.dimensions({ ...config, items: Array(length), vertical }, false);
+  const [main, cross] = vertical ? ["height","width"] : ["width","height"];
+  assert.equal(size(7)[main], size(8)[main]);
+  assert.ok(size(8)[cross] > size(7)[cross]);
+  assert.equal(size(28)[cross], size(100)[cross]);
+}
+console.log("应用匹配、去重、窗口上下文、监听清理和双向换行通过");

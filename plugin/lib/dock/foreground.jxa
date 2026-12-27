@@ -1,0 +1,44 @@
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+
+const workspace = $.NSWorkspace.sharedWorkspace;
+const input = $.NSFileHandle.fileHandleWithStandardInput;
+const output = $.NSFileHandle.fileHandleWithStandardOutput;
+function publish() {
+  const app = workspace.frontmostApplication;
+  const info = {
+    app: app.bundleURL.lastPathComponent.js || app.localizedName.js,
+    appPath: app.bundleURL.path.js,
+    pid: app.processIdentifier,
+  };
+  try {
+    // 无录屏权限时窗口标题可能不可读，应用名仍可匹配。
+    const list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0));
+    const win = ObjC.deepUnwrap(list).find(w =>
+      w.kCGWindowOwnerPID === info.pid && w.kCGWindowLayer === 0);
+    if (win) {
+      const { X, Y, Width, Height } = win.kCGWindowBounds;
+      Object.assign(info, { id: win.kCGWindowNumber, title: win.kCGWindowName || "",
+        x: X, y: Y, width: Width, height: Height });
+    }
+  } catch (_) {}
+  output.writeData($(JSON.stringify(info) + "\n").dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
+ObjC.registerSubclass({
+  name: "DockObserver",
+  methods: {
+    "activated:": { types: ["void", ["id"]], implementation: publish },
+    "closed:": { types: ["void", ["id"]], implementation: () => $.exit(0) },
+  },
+});
+ObjC.import("stdlib");
+const observer = $.DockObserver.alloc.init;
+// JXA 将 JS null 桥接为 NSNull，会按发送者过滤掉系统通知。$() 才是 Objective-C 的 nil。
+workspace.notificationCenter.addObserverSelectorNameObject(
+  observer, "activated:", $.NSWorkspaceDidActivateApplicationNotification, $());
+$.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(
+  observer, "closed:", $.NSFileHandleReadCompletionNotification, input);
+input.readInBackgroundAndNotify;
+publish();
+$.NSRunLoop.currentRunLoop.run;

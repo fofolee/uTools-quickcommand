@@ -1,11 +1,11 @@
 * { box-sizing:border-box }
 [hidden] { display:none !important }
 body {
-  --wash:#80889c16; --accent:#007e75; --tint:#00968816;
+  --wash:#80889c16; --accent:#007e75; --tint:#00968816; --label-bg:#f7f8fae6;
   margin:0; height:100vh; overflow:hidden; user-select:none;
   color:#232834; background:#f7f8fa; font:13px system-ui;
 }
-body.dark { background:#202227; color:#f6f8fc; color-scheme:dark; --accent:#58d6c3; --tint:#58d6c320 }
+body.dark { background:#202227; color:#f6f8fc; color-scheme:dark; --accent:#58d6c3; --tint:#58d6c320; --label-bg:#202227e6 }
 button, input { font:inherit; color:inherit; border:none; background:transparent; padding:6px; border-radius:9px; accent-color:var(--accent) }
 button { cursor:pointer }
 button:hover, button:focus-visible, .target { background:var(--wash); outline-offset:-2px }
@@ -62,8 +62,18 @@ svg { display:block; width:18px; height:18px; fill:none; stroke:currentColor; st
 #context svg { width:16px; height:16px }
 #grip { cursor:grab; touch-action:none; opacity:.6 }
 #grip:active { cursor:grabbing }
-main { flex:1; overflow-x:auto; overflow-y:hidden; min-width:0; min-height:0 }
-.vertical main { overflow-x:hidden; overflow-y:auto }
+main {
+  flex:1; flex-wrap:wrap; align-content:safe center;
+  overflow-x:hidden; overflow-y:auto; min-width:0; min-height:0;
+  scrollbar-width:none;
+}
+.vertical main { overflow-x:auto; overflow-y:hidden }
+main .dynamic { position:relative }
+main .dynamic::after {
+  content:""; position:absolute; top:5px; right:5px;
+  width:5px; height:5px; border-radius:50%; background:var(--accent);
+}
+main small { flex:1; text-align:center; opacity:.65; font-size:11px }
 .vertical main button { max-width:100% }
 body:not(.vertical) main button { max-height:100% }
 ::-webkit-scrollbar { height:4px; width:4px }
@@ -71,8 +81,17 @@ body:not(.vertical) main button { max-height:100% }
 main button { flex:none; width:calc(var(--size) + 48px); height:calc(var(--size) + 42px); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 main button[aria-disabled=true] { opacity:.45; filter:grayscale(1); cursor:default }
 img { display:block; width:var(--size); height:var(--size); object-fit:contain; margin:0 auto 5px; pointer-events:none }
-.icons main button { width:calc(var(--size) + 20px); height:calc(var(--size) + 22px) }
-.icons img { margin:auto }
+.icons main button { position:relative; width:calc(var(--size) + 20px); height:calc(var(--size) + 22px) }
+.icons img { margin:auto; transition:transform .15s ease }
+.icons main button:is(:hover, :focus-visible) img { transform:translateY(-6px) scale(.78) }
+.icons main button:is(:hover, :focus-visible)::before {
+  content:attr(aria-label);
+  position:absolute; left:2px; right:2px; bottom:2px;
+  padding:1px 3px; border-radius:5px;
+  font-size:10px; line-height:1.3;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  background:var(--label-bg); pointer-events:none;
+}
 main .target { box-shadow:inset 0 0 0 1px var(--accent) }
 #handle { display:none; height:100%; background:var(--accent); cursor:pointer }
 .collapsed #bar { display:none }

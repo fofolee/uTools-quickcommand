@@ -18,8 +18,8 @@ function mountPanel(container, change, base = "") {
   container.classList.add("dock-panel");
   container.innerHTML = `
     <nav>
+      <button class="appearance">功能设置</button>
       <button class="commands">固定命令</button>
-      <button class="appearance">外观与停靠</button>
     </nav>
     <section class="picker">
       <input class="search" type="search" placeholder="搜索可运行的命令" aria-label="搜索命令">

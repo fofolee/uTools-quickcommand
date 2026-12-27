@@ -84,6 +84,7 @@ export function createDockModel(root) {
   };
   const snapshot = () => ({
     items: items(),
+    matchApps: dock.matchApps ?? true,
     vertical: dock.vertical,
     size: dock.size,
     labels: dock.labels,
@@ -118,9 +119,22 @@ function createDockWindow(root) {
   const manager = root.commandManager;
   const state = manager.state;
   const dock = root.nativeProfile.dock;
-  const activate = async (action, code, paths) => {
+  const read = () => {
+    const model = snapshot();
+    const candidates = [];
+    if (model.matchApps) {
+      for (const code of state.activatedQuickCommandFeatureCodes) {
+        const features = state.allQuickCommands[code]?.features;
+        if (!features || !supportsPlatform(features)) continue;
+        const rules = features.cmds.filter(rule => rule.type === "window").map(rule => rule.match);
+        if (rules.length) candidates.push({ code, rules, name: features.explain, icon: features.icon });
+      }
+    }
+    return { ...model, candidates };
+  };
+  const activate = async (action, code, paths, foreground) => {
     const command = state.allQuickCommands[code];
-    if (!dock.codes.includes(code) || !command) return;
+    if ((!foreground && !dock.codes.includes(code)) || !command) return;
     const canNavigate = () =>
       ["loading", "configuration", "command"].includes(root.$route.name) &&
       !root.$refs.view?.isEditorShow;
@@ -136,6 +150,14 @@ function createDockWindow(root) {
     }
 
     manager.getActivatedFeatures();
+    if (foreground) {
+      // redirect 无法传入 window 类型，唤醒后复用原本的命令入口。
+      if (!(await root.dockEntry.resume()) || !canNavigate()) return;
+      if (!state.activatedQuickCommandFeatureCodes.includes(code) ||
+          !state.allQuickCommands[code] || !root.dockWindow) return;
+      utoolsFull.showMainWindow();
+      return root.enterPlugin({ code, type: "window", payload: foreground, from: "redirect" });
+    }
     if (!available(state, code)) return utoolsFull.showNotification("该命令已不可用");
     const rule = manualRule(command.features, true);
     if (typeof rule === "string") return root.dockEntry.redirect(rule);
@@ -151,15 +173,15 @@ function createDockWindow(root) {
     dock.codes = items.map((item) => item.code);
     root.saveProfile();
   }
-  const initial = snapshot();
+  const initial = read();
   pruneDeleted(initial);
   return window.openCommandDock(initial, {
-    activate: (action, code, paths) =>
-      activate(action, code, paths).catch((error) => utoolsFull.showNotification(error.message)),
+    activate: (...args) =>
+      activate(...args).catch((error) => utoolsFull.showNotification(error.message)),
     change,
     catalog,
     subscribe(update) {
-      const stop = root.$watch(snapshot, (next) => {
+      const stop = root.$watch(read, (next) => {
         pruneDeleted(next);
         update(next);
       });

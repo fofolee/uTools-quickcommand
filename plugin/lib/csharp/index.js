@@ -72,6 +72,7 @@ const getAssemblyPath = (assembly) => {
 
 const getFeatureReferences = (feature) => {
   let references = "";
+  if (feature === "window") return "/reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll ";
   if (feature === "automation") {
     const automationDll = getAssemblyPath("UIAutomationClient");
     const formsDll = getAssemblyPath("System.Windows.Forms");
@@ -95,19 +96,18 @@ const getCsharpFeatureCs = (feature) => {
   return path.join(__dirname, feature + ".cs");
 };
 
-const getCsharpFeatureExe = async (feature, alwaysBuildNewExe = false) => {
-  const exePath = getQuickcommandFolderFile(feature, "exe");
+const getCsharpFeatureExe = async (feature, alwaysBuildNewExe = false, name = feature) => {
+  const exePath = getQuickcommandFolderFile(name, "exe");
   if (!fs.existsSync(exePath) || alwaysBuildNewExe) {
-    await buildCsharpFeature(feature);
+    await buildCsharpFeature(feature, exePath, name);
   }
   return exePath;
 };
 
-const buildCsharpFeature = async (feature) => {
+const buildCsharpFeature = async (feature, exePath, name) => {
   return new Promise((resolve, reject) => {
-    const exePath = getQuickcommandFolderFile(feature, "exe");
     const srcCsPath = getCsharpFeatureCs(feature);
-    const destCsPath = getQuickcommandFolderFile(feature, "cs");
+    const destCsPath = getQuickcommandFolderFile(name, "cs");
     const { path: cscPath } = getCscPath();
     const references = getFeatureReferences(feature);
 
@@ -206,4 +206,4 @@ const runCsharpFeature = async (feature, args = [], options = {}) => {
   });
 };
 
-module.exports = { runCsharpFeature };
+module.exports = { runCsharpFeature, getCsharpFeatureExe };

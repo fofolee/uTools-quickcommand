@@ -1,14 +1,18 @@
 // All geometry is in screen DIP, including secondary displays with negative origins.
-function dimensions({ items, size, vertical, labels }, editing) {
-  if (editing) return { width: 324, height: 412 };
-  const length = Math.min(7, Math.max(items.length, 1));
+function dimensions({ items, size, vertical, labels }, editing, area = {}) {
+  if (editing) return { width: 324, height: 444 };
   const slot = labels ? size + 48 : size + 20;
   const cross = size + (labels ? 42 : 22);
   const tools = 8 + 29 + 4 + 34; // 内边距、拖动手柄、间隔和工具组
-  const minSpan = 3 * 22;
-  return vertical
-    ? { width: Math.max(slot, minSpan) + 8, height: length * cross + tools }
-    : { width: length * slot + tools, height: Math.max(cross, minSpan) + 8 };
+  const step = vertical ? cross : slot;
+  const span = vertical ? slot : cross;
+  const available = (vertical ? area.height : area.width) ?? Infinity;
+  const count = Math.max(items.length, 1);
+  const length = Math.max(1, Math.min(7, count, Math.floor((available - tools) / step)));
+  const lines = Math.min(4, Math.ceil(count / length));
+  const primary = length * step + tools;
+  const secondary = Math.max(span * lines, 3 * 22) + 8;
+  return vertical ? { width: secondary, height: primary } : { width: primary, height: secondary };
 }
 
 function fit(size, area, saved = {}, snap = false) {

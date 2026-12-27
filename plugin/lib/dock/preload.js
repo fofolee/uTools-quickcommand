@@ -7,10 +7,14 @@ const send = (action, value) => ipcRenderer.sendTo(parentId, "qc-dock", action, 
 
 function renderBar() {
   const list = document.querySelector("main");
-  const buttons = state.items.map(({ code, name, icon, disabled, fileDialog }, i) => {
+  const buttons = state.items.map(({ code, name, icon, disabled, fileDialog, dynamic }, i) => {
     const button = document.createElement("button");
     button.title =
       name + (disabled ? " · 当前不可用" : i < 9 ? " (" + (i + 1) + ")" : "") + " · 右键管理命令";
+    if (dynamic) {
+      button.className = "dynamic";
+      button.title += " · 匹配当前应用";
+    }
     button.setAttribute("aria-label", name);
     button.setAttribute("aria-disabled", !!disabled);
     button.append(commandIcon(icon, "../../"), state.labels ? name : "");
@@ -34,6 +38,7 @@ function renderBar() {
       e.preventDefault();
       send("context", code);
     };
+    if (dynamic) return button;
     button.draggable = true;
     button.ondragstart = (e) => {
       clearTimeout(timer);
@@ -59,17 +64,23 @@ function renderBar() {
     };
     return button;
   });
+  if (!buttons.length) {
+    const empty = document.createElement("small");
+    empty.textContent = state.matchError ? "匹配不可用" : "暂无匹配";
+    empty.title = state.matchError || "切换应用或添加固定命令";
+    buttons.push(empty);
+  }
   const scroll = [list.scrollLeft, list.scrollTop];
   list.replaceChildren(...buttons);
   list.scrollTo(...scroll);
   list.onwheel = (e) => {
-    if (!state.vertical && !e.deltaX) list.scrollLeft += e.deltaY;
+    if (state.vertical && !e.deltaX) list.scrollLeft += e.deltaY;
   };
 }
 
 function finish() {
   if (state.menu) return send("context", null);
-  if (!state.editing || !state.items.length) send("close");
+  if (!state.editing || (!state.items.length && !state.canMatch)) send("close");
   else send("edit", false);
 }
 
@@ -151,11 +162,13 @@ ipcRenderer.on("qc-dock-state", (event, next) => {
   el("editor").hidden = !state.editing;
   scheduleHide();
   if (state.menu) {
-    el("target").textContent = state.items.find((item) => item.code === state.menu).name;
+    const target = state.items.find(item => item.code === state.menu);
+    el("target").textContent = target.name;
+    document.querySelector('[data-action="remove"]').hidden = !!target.dynamic;
     return;
   }
   if (!state.editing) return renderBar();
   panel.update(state);
-  el("done").textContent = state.items.length ? "完成" : "关闭";
+  el("done").textContent = state.items.length || state.canMatch ? "完成" : "关闭";
   if (entering && document.hasFocus()) panel.focus();
 });

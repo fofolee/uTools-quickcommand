@@ -105,8 +105,38 @@ public class WindowManager
   private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   #endregion
 
+  // 只订阅前台窗口变化。回调在本进程消息循环执行，不注入目标进程。
+  private delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd,
+    int objectId, int childId, uint thread, uint time);
+  [DllImport("user32.dll")]
+  private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module,
+    WinEventProc callback, uint process, uint thread, uint flags);
+
+  private static void WatchForeground()
+  {
+    Console.OutputEncoding = new UTF8Encoding(false);
+    var json = new JavaScriptSerializer();
+    WinEventProc publish = delegate {
+      IntPtr hwnd = GetForegroundWindow();
+      Console.WriteLine(hwnd == IntPtr.Zero ? "null" : json.Serialize(GetBasicWindowInfo(hwnd)));
+    };
+    const uint EVENT_SYSTEM_FOREGROUND = 3;
+    if (SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
+        IntPtr.Zero, publish, 0, 0, 0) == IntPtr.Zero) return;
+    var parent = new System.Threading.Thread(new System.Threading.ThreadStart(delegate {
+      Console.ReadLine();
+      Environment.Exit(0);
+    }));
+    parent.IsBackground = true;
+    parent.Start();
+    publish(IntPtr.Zero, 0, IntPtr.Zero, 0, 0, 0, 0);
+    System.Windows.Forms.Application.Run();
+    GC.KeepAlive(publish);
+  }
+
   public static void Main(string[] args)
   {
+    if (args.Length == 1 && args[0] == "-watch") { WatchForeground(); return; }
     if (args.Length == 0 || args[0] == "-h" || args[0] == "--help")
     {
       ShowHelp();

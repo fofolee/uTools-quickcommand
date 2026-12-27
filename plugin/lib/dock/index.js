@@ -20,7 +20,32 @@ module.exports = function openCommandDock(initial, hooks) {
   if (active && !active.win.isDestroyed()) active.win.destroy();
   dispose();
   let state = initial;
-  let editing = !state.items.length;
+  const canMatch = () => state.matchApps && !!state.candidates?.length;
+  const empty = () => !state.items.length && !canMatch();
+  let editing = empty();
+  let foreground, stopWatching, matchError;
+  let items = state.items;
+  const matches = () => canMatch() ? require("./match").matchedItems(state, foreground) : [];
+  function syncWatcher() {
+    if (!canMatch()) {
+      stopWatching?.();
+      stopWatching = foreground = matchError = null;
+    } else if (!stopWatching) {
+      stopWatching = require("./foreground").watchForeground((info, error) => {
+        // 点击悬浮栏、菜单或主窗口时保留上一个外部应用的上下文。
+        if (/^utools(\.app|\.exe)?$/i.test(info?.app)) return;
+        foreground = info;
+        matchError = error;
+        if (editing) return error && render();
+        if (menu) return;
+        // 不同应用命中相同命令时只更新执行上下文，避免重建图标和打断拖拽。
+        const next = matches();
+        if (!error && items.length === state.items.length + next.length &&
+            next.every((item, i) => item.code === items[state.items.length + i].code)) return;
+        render(next);
+      });
+    }
+  }
   let hidden = false;
   let ready = false;
   let trialTimer;
@@ -39,9 +64,14 @@ module.exports = function openCommandDock(initial, hooks) {
   let area = getDisplayNearestPoint(
     saved ? { x: saved.x, y: saved.y } : getCursorScreenPoint()
   ).workArea;
-  let position = fit(dimensions(state, false), area, saved || {});
+  const size = () => dimensions({ ...state, items }, false, area);
+  let position = fit(size(), area, saved || {});
+  let anchor = position;
   function frame() {
-    if (menu) return bounds(fit({ width: 186, height: 156 }, area, menu));
+    if (menu) {
+      const dynamic = items.find(item => item.code === menu.code)?.dynamic;
+      return bounds(fit({ width: 186, height: dynamic ? 121 : 156 }, area, menu));
+    }
     return editing
       ? bounds(fit(dimensions(state, true), area, position))
       : bounds(position, hidden);
@@ -61,6 +91,7 @@ module.exports = function openCommandDock(initial, hooks) {
     () => {
       if (active?.win !== win || win.isDestroyed()) return;
       ready = true;
+      syncWatcher();
       render();
       // 显示悬浮栏时保留主窗口焦点，用户主动点击后仍可输入。
       if (typeof win.showInactive === "function") win.showInactive();
@@ -69,16 +100,21 @@ module.exports = function openCommandDock(initial, hooks) {
     }
   );
 
-  function render() {
+  function render(dynamic) {
     if (!ready) return;
     if (win.isDestroyed()) return dispose();
-    if (!state.items.length) editing = true;
-    if (menu && !state.items.some((item) => item.code === menu.code)) menu = null;
-    position = fit(dimensions(state, false), area, position);
+    if (empty()) editing = true;
+    const { candidates, ...view } = state;
+    items = editing ? state.items : state.items.concat(dynamic || matches());
+    if (menu && !items.some((item) => item.code === menu.code)) menu = null;
+    position = fit(size(), area, anchor);
     hidden = hidden && !editing && state.autoHide && !!position.edge;
     win.setBounds(frame());
     ipcRenderer.sendTo(win.webContents.id, "qc-dock-state", {
-      ...state,
+      ...view,
+      items,
+      matchError,
+      canMatch: !!canMatch(),
       hidden,
       editing,
       edge: position.edge,
@@ -98,7 +134,7 @@ module.exports = function openCommandDock(initial, hooks) {
       case "context": {
         if (editing || hidden) return;
         menu = null;
-        if (state.items.some((item) => item.code === value)) {
+        if (items.some((item) => item.code === value)) {
           const { x, y } = getCursorScreenPoint();
           menu = { code: value, x: x - 16, y: y - 20 };
         }
@@ -106,17 +142,20 @@ module.exports = function openCommandDock(initial, hooks) {
       }
       case "run": {
         const { code, paths } = value;
-        if (!menu && state.items.some((item) => !item.disabled && item.code === code))
-          hooks.activate("run", code, paths);
+        const item = items.find(item => item.code === code);
+        if (!menu && item && !item.disabled)
+          hooks.activate("run", code, paths, item.dynamic ? foreground : undefined);
         return;
       }
       case "command": {
         if (!menu || !["edit", "locate", "remove"].includes(value)) return;
         const { code } = menu;
+        const dynamic = items.find(item => item.code === code)?.dynamic;
         menu = null;
         render();
-        if (value === "remove") hooks.change("pin", code);
-        else hooks.activate(value, code);
+        if (value === "remove") {
+          if (!dynamic) hooks.change("pin", code);
+        } else hooks.activate(value, code, undefined, dynamic ? foreground : undefined);
         return;
       }
       case "edit":
@@ -133,7 +172,7 @@ module.exports = function openCommandDock(initial, hooks) {
         const point = getCursorScreenPoint();
         area = getDisplayNearestPoint(point).workArea;
         position = fit(
-          dimensions(state, false),
+          size(),
           area,
           {
             x: point.x - value.x,
@@ -142,6 +181,7 @@ module.exports = function openCommandDock(initial, hooks) {
           action === "drop"
         );
         if (action === "drag") return win.setBounds(frame());
+        anchor = position;
         const { x, y, edge } = position;
         dbStorage.setItem(positionKey, { x, y, edge });
         break;
@@ -156,6 +196,7 @@ module.exports = function openCommandDock(initial, hooks) {
     const unsubscribe = hooks.subscribe((next) => {
       const changed = state.trialMinutes !== next.trialMinutes;
       state = next;
+      if (ready) syncWatcher();
       if (ready && changed) syncTrial();
       render();
     });
@@ -163,6 +204,7 @@ module.exports = function openCommandDock(initial, hooks) {
       win, handle,
       stop() {
         clearTimeout(trialTimer);
+        stopWatching?.();
         unsubscribe();
       },
     };
