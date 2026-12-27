@@ -102,7 +102,7 @@
               </q-item-section>
               <q-icon name="chevron_right" />
             </q-item>
-            <q-item v-if="configs.length" clickable @click="configure()"
+            <q-item clickable @click="configure()"
               ><q-icon name="tune" size="18px" /><q-item-section class="q-ml-sm"
                 >添加和管理模型</q-item-section
               ></q-item
@@ -182,7 +182,7 @@ onMounted(() => {
   window.addEventListener("qc-models-changed", refresh);
 });
 onBeforeUnmount(() => window.removeEventListener("qc-models-changed", refresh));
-defineExpose({ open, configure });
+defineExpose({ open });
 </script>
 <style scoped>
 .model-picker {

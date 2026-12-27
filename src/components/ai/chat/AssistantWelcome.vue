@@ -49,6 +49,11 @@ const suggestions = props.management
   justify-content: safe center;
   align-items: flex-start;
 }
+.welcome:not(.wide) {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
 .welcome strong {
   padding: 8px;
   font-size: 14px;
@@ -107,7 +112,7 @@ const suggestions = props.management
   margin: 0;
 }
 .welcome.wide {
-  width: min(620px, 92%);
+  width: var(--chat-width);
   margin-inline: auto;
   order: 1;
   flex: none;

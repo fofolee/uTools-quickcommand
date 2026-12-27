@@ -8,7 +8,7 @@
       v-for="[key, label, detail] in options"
       :key="key"
       tag="label"
-      class="q-px-none"
+      class="permission-row"
     >
       <q-item-section
         ><q-item-label>{{ label }}</q-item-label
@@ -34,3 +34,10 @@ const options = [
   ["delete", "删除", "删除命令和关联历史"],
 ];
 </script>
+<style scoped>
+.permission-row {
+  padding: 8px 12px;
+  margin-inline: -12px;
+  border-radius: 9px;
+}
+</style>

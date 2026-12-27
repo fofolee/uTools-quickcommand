@@ -6,30 +6,6 @@
       :can-save="canCommandSave"
       @action="handleAction"
     />
-    <div class="command-editor-header">
-      <!-- 语言选择器及相关配置 -->
-      <CommandLanguage
-        v-model="commandManager.state.currentCommand"
-        @action="handleAction"
-      />
-
-      <!-- 操作按钮 -->
-      <CommandActions
-        ref="editorActions"
-        :command-code="agentSessionKey"
-        :current-content="currentCommand.cmd || ''"
-        :current-program="currentCommand.program"
-        :show-controls="isRunCodePage"
-        :can-command-save="canCommandSave"
-        @action="handleAction"
-      />
-      <q-btn flat dense no-caps icon="auto_awesome" label="AI 助手"
-        :aria-expanded="assistantOpen" :color="assistantOpen ? 'primary' : undefined"
-        @click="assistantOpen = !assistantOpen">
-        <q-tooltip>{{ assistantOpen ? "收起助手" : "展开助手" }}</q-tooltip>
-      </q-btn>
-    </div>
-
     <!-- 编辑器 -->
     <CodeEditor
       v-model="commandManager.state.currentCommand.cmd"
@@ -45,7 +21,33 @@
       placeholder="在这里编写脚本，点击运行查看结果"
       class="codeEditor"
       ref="editor"
-    />
+    >
+      <template #toolbar>
+        <div class="command-editor-header" :class="{ compact: assistantOpen }">
+          <!-- 语言选择器及相关配置 -->
+          <CommandLanguage
+            v-model="commandManager.state.currentCommand"
+            @action="handleAction"
+          />
+
+          <!-- 操作按钮 -->
+          <CommandActions
+            ref="editorActions"
+            :command-code="agentSessionKey"
+            :current-content="currentCommand.cmd || ''"
+            :current-program="currentCommand.program"
+            :show-controls="isRunCodePage"
+            :can-command-save="canCommandSave"
+            @action="handleAction"
+          />
+          <q-btn flat dense no-caps icon="auto_awesome" label="AI 助手" aria-label="AI 助手"
+            :aria-expanded="assistantOpen" :color="assistantOpen ? 'primary' : undefined"
+            @click="assistantOpen = !assistantOpen">
+            <q-tooltip>{{ assistantOpen ? "收起助手" : "展开助手" }}</q-tooltip>
+          </q-btn>
+        </div>
+      </template>
+    </CodeEditor>
   </div>
 
   <!-- 可视化编排 -->
@@ -295,15 +297,17 @@ export default {
     saveToHistory(payload = {}) {
       const normalized =
         typeof payload === "string" ? { content: payload } : payload;
-      this.$refs.editorActions.tryToSave(
-        normalized.content ?? this.currentCommand.cmd ?? "",
-        this.currentCommand.program,
-        {
-          source: normalized.source || "manual",
-          label: normalized.label || "",
-          metadata: normalized.metadata || {},
-        }
-      );
+      const content = normalized.content ?? this.currentCommand.cmd ?? "";
+      const program = this.currentCommand.program;
+      // Monaco 异步加载时工具栏尚未挂载，首次快照仍需按当前会话写入。
+      if (!this.$refs.editorActions) {
+        return editorVersionStore.appendVersion(this.agentSessionKey, {
+          ...normalized,
+          content,
+          program,
+        });
+      }
+      this.$refs.editorActions.tryToSave(content, program, normalized);
     },
     restoreHistory(item) {
       this.currentCommand.cmd = item.content;
@@ -363,9 +367,15 @@ export default {
   align-items: center;
   justify-content: space-between;
   flex: none;
-  height: 43px;
-  padding: 0 12px;
+  height: var(--toolbar-height);
+  padding: 0 8px;
   gap: 5px;
+}
+
+/* 侧栏占用工具栏右侧，保留语言设置和独立运行页的运行按钮。 */
+.compact :deep(.quickcommand-tools),
+.compact :deep(.command-actions > :is(.version-btn, .special-var-btn, .q-separator)) {
+  display: none;
 }
 
 .command-editor-header :deep(.q-btn) {
@@ -392,16 +402,36 @@ export default {
 }
 
 .command-editor > .codeEditor {
+  --toolbar-height: 43px;
   flex: 1;
   min-height: 0;
   border-radius: 10px;
-  margin: 0 10px 10px;
+  margin: 10px;
+  column-gap: 8px;
   width: auto;
   border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
   overflow: hidden;
 }
 
+.codeEditor :deep(.editor-column) {
+  container-type: inline-size;
+}
+@container (max-width: 365px) {
+  .compact :deep(.q-btn__content > .block) {
+    display: none !important;
+  }
+  .compact :deep(.q-btn__content > .q-icon) {
+    margin: 0;
+  }
+}
+@container (max-width: 509px) {
+  .codeEditor :deep(.assistant-pane) {
+    top: var(--toolbar-height);
+  }
+}
+
 .codeEditor :deep(.editor-container) {
+  border-top: 1px solid var(--border-color);
   padding: 9px 0;
 }
 

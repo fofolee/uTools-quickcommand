@@ -45,38 +45,11 @@
         @click="$emit('select', '')"
       />
 
-      <q-btn
-        flat
-        dense
-        round
-        size="sm"
-        v-if="hasMessages"
-        icon="code"
-        :color="renderMd ? 'primary' : undefined"
-        @click="$emit('update:renderMd', !renderMd)"
-      >
-        <q-tooltip>{{ renderMd ? "查看原文" : "渲染 Markdown" }}</q-tooltip>
-      </q-btn>
-      <q-btn
-        flat
-        dense
-        round
-        size="sm"
-        icon="tune"
-        aria-label="AI 设置"
-        @click="$refs.picker.configure()"
+      <ChatMoreMenu
+        :has-messages="hasMessages"
+        :render-md="renderMd"
+        @update:render-md="$emit('update:renderMd', $event)"
       />
-      <q-btn
-        v-if="management"
-        flat
-        dense
-        round
-        size="sm"
-        icon="help_outline"
-        aria-label="帮助"
-        @click="help"
-        ><q-tooltip>使用帮助</q-tooltip></q-btn
-      >
       <q-btn
         v-if="closable"
         flat
@@ -100,6 +73,7 @@
         <q-tooltip>回滚本次任务</q-tooltip>
       </q-btn>
       <q-btn
+        class="send-button"
         round
         unelevated
         size="sm"
@@ -118,6 +92,7 @@
 </template>
 <script setup>
 import { ref } from "vue";
+import ChatMoreMenu from "./ChatMoreMenu.vue";
 import ConversationHistory from "./ConversationHistory.vue";
 import ModelPicker from "../models/ModelPicker.vue";
 defineProps({
@@ -150,9 +125,6 @@ function submitOnEnter(event) {
   event.preventDefault();
   emit("submit");
 }
-function help() {
-  window.showUb.help("#KUCwm");
-}
 defineExpose({
   focus: () => input.value.focus(),
   openModels: () => {
@@ -183,7 +155,7 @@ defineExpose({
 }
 
 .composer.wide {
-  width: min(620px, 92%);
+  width: var(--chat-width);
   margin-inline: auto;
   padding: 10px 14px 12px;
   border-radius: 17px;
@@ -211,11 +183,16 @@ defineExpose({
 .wide .row :deep(.q-icon) {
   font-size: 17px;
 }
-.composer:not(.wide) .row :deep(.q-btn) {
+.composer:not(.wide) .row > .q-btn:not(.send-button) {
+  flex: 0 0 26px;
   min-width: 0;
-}
-.composer:not(.wide) .row :deep(.q-btn:not(.trigger)) {
-  width: 25px;
   font-size: 11px;
+}
+.composer .send-button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  min-height: 0;
 }
 </style>

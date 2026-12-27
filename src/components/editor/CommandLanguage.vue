@@ -37,7 +37,7 @@
 
     <q-space />
 
-    <q-btn-group unelevated class="button-group">
+    <q-btn-group unelevated class="button-group" :class="{ 'quickcommand-tools': currentCommand.program === 'quickcommand' }">
       <template v-if="currentCommand.program === 'quickcommand'">
         <q-btn
           v-for="(item, index) in ['help_center', 'view_timeline']"

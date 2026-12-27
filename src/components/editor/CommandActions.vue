@@ -2,7 +2,7 @@
   <div class="command-actions">
     <q-btn
       label="版本"
-      class="action-btn"
+      class="action-btn version-btn"
       dense
       flat
       stretch

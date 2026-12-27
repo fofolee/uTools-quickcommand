@@ -1,5 +1,5 @@
 <template>
-  <section class="ai-assistant" :class="{ management }">
+  <section class="ai-assistant" :class="{ management, chatting: chatHistory.length > 0 }">
     <AIChatHistory
       :key="threadId"
       v-if="chatHistory.length"
@@ -293,6 +293,7 @@ export default defineComponent({
   font-size: 12px;
 }
 .management {
+  --chat-width: min(620px, 92%);
   overflow: auto;
   background: radial-gradient(
     ellipse at 50% 0%,
@@ -301,8 +302,11 @@ export default defineComponent({
   );
 }
 
+.management.chatting {
+  --chat-width: calc(100% - 24px);
+}
 .management .chat-container {
-  width: min(620px, 92%);
+  width: 100%;
   margin-inline: auto;
   padding-top: 8px;
 }

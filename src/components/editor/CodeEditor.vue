@@ -1,10 +1,13 @@
 <template>
   <div class="code-editor" :style="{ height: height + 'px' }">
-    <div class="editor-container">
-      <div ref="editorContainer" class="monaco-container" />
-      <div class="placeholder-wrapper" v-show="showPlaceholder">
-        <div class="placeholder">
-          {{ placeholder }}
+    <div class="editor-column">
+      <slot name="toolbar" />
+      <div class="editor-container">
+        <div ref="editorContainer" class="monaco-container" />
+        <div class="placeholder-wrapper" v-show="showPlaceholder">
+          <div class="placeholder">
+            {{ placeholder }}
+          </div>
         </div>
       </div>
     </div>
@@ -678,11 +681,17 @@ export default defineComponent({
   display: flex;
 }
 
+.editor-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .editor-container {
   position: relative;
-  min-width: 0;
   flex: 1;
-  height: 100%;
+  min-height: 0;
 }
 
 .monaco-container {
