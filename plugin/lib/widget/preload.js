@@ -70,6 +70,7 @@ function renderLogs() {
   }
   if (dotEl) dotEl.hidden = errorCount === 0;
   document.body.classList.toggle("has-errors", errorCount > 0);
+  if (!logOpen) return;
 
   const list = el("log-list");
   if (!list) return;

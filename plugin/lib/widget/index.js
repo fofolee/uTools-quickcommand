@@ -202,7 +202,10 @@ function open(command, options = {}) {
   const saved = preserveBounds || (preview ? null : getWidgetBounds(code, host));
   const area = areaForPoint(saved || host.getCursorScreenPoint());
   const bounds = placeWidget(
-    { width: widget.width, height: widget.height },
+    {
+      width: saved?.width ?? widget.width,
+      height: saved?.height ?? widget.height,
+    },
     area,
     saved,
     windows.size

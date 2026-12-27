@@ -119,6 +119,9 @@ public class WindowManager
   // 监听前台切换、最小化/恢复及前台窗口标题变化。回调在本进程消息循环执行，不注入目标进程。
   private delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd,
     int objectId, int childId, uint thread, uint time);
+  private delegate void PublishHandleProc(IntPtr hwnd, bool retryEmptyTitle);
+  private delegate void EmitProc(string payload);
+  private delegate void ScheduleRecheckProc(int delayMs);
   [DllImport("user32.dll")]
   private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module,
     WinEventProc callback, uint process, uint thread, uint flags);
@@ -153,21 +156,21 @@ public class WindowManager
     IntPtr lastHwnd = IntPtr.Zero;
 
     var timer = new System.Windows.Forms.Timer();
-    Action<string> emit = delegate(string payload)
+    EmitProc emit = delegate(string payload)
     {
       if (payload == lastOutput) return;
       lastOutput = payload;
       Console.WriteLine(payload);
     };
 
-    Action<int> scheduleRecheck = delegate(int delayMs)
+    ScheduleRecheckProc scheduleRecheck = delegate(int delayMs)
     {
       timer.Stop();
       timer.Interval = delayMs;
       timer.Start();
     };
 
-    Action<IntPtr, bool> publishHandle = delegate(IntPtr hwnd, bool retryEmptyTitle)
+    PublishHandleProc publishHandle = delegate(IntPtr hwnd, bool retryEmptyTitle)
     {
       if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !IsWindowVisible(hwnd))
       {
@@ -221,6 +224,10 @@ public class WindowManager
         IntPtr target = GetForegroundWindow();
         if (target == IntPtr.Zero) target = hwnd;
         publishHandle(target, true);
+        if (evt == EVENT_SYSTEM_MINIMIZEEND && target != hwnd)
+        {
+          scheduleRecheck(80);
+        }
       }
     };
 

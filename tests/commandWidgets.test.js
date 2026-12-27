@@ -388,8 +388,10 @@ ipcRenderer.emit("qc-widget", { senderId: 3 }, "disable");
 assert.equal(windows[2].closed, true);
 assert.equal(events.some(([t]) => t === "disable"), false);
 
-// 正式组件 edit / locate / disable 回调
+// 正式组件 edit / locate / disable 回调（且重开时保留本机缩放后的宽高）
 widgets.open(wCmd);
+assert.equal(windows[3].options.width, 380);
+assert.equal(windows[3].options.height, 260);
 windows[3].ready();
 ipcRenderer.emit("qc-widget", { senderId: 4 }, "edit");
 ipcRenderer.emit("qc-widget", { senderId: 4 }, "locate");
