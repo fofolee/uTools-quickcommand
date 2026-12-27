@@ -3,109 +3,95 @@
     class="absolute-bottom footer-bar"
     :style="{ height: height, left: left }"
   >
-    <div class="row">
+    <div class="row items-center no-wrap full-height">
       <!-- 搜索栏 -->
       <div class="col search-input">
         <q-input
           :model-value="commandSearchKeyword"
           @update:model-value="updateSearch"
           debounce="200"
-          filled
+          borderless
           dense
           :autofocus="$root.profile.autofocusSearch"
-          placeholder="搜索，支持拼音首字母"
+          placeholder="搜索命令或拼音首字母"
         >
           <template v-slot:prepend>
             <q-icon name="search" />
           </template>
         </q-input>
       </div>
-      <!-- 按钮组 -->
-      <div class="col-auto justify-end flex">
-        <q-btn-group class="btn-group">
-          <!-- 暗色模式切换按钮 -->
-          <q-btn
-            flat
-            v-if="isDev"
-            :color="isDarkMode ? 'amber' : 'blue-9'"
-            :icon="isDarkMode ? 'dark_mode' : 'light_mode'"
-            @click="toggleDarkMode"
+      <div class="actions row no-wrap items-center">
+        <q-btn
+          flat
+          label="视图"
+          :icon="
+            views.find((v) => v.value === $root.profile.commandCardStyle)
+              ?.icon || 'dashboard'
+          "
+        >
+          <q-menu
+            auto-close
+            anchor="top left"
+            self="bottom left"
+            :offset="[0, 7]"
           >
-            <q-tooltip>
-              {{ isDarkMode ? "切换到亮色模式" : "切换到暗色模式" }}
-            </q-tooltip>
-          </q-btn>
-          <!-- 切换视图 -->
-          <q-btn-toggle
-            v-model="$root.profile.commandCardStyle"
-            toggle-color="primary"
-            flat
-            :options="[
-              { slot: 'normal', value: 'normal' },
-              { slot: 'dense', value: 'dense' },
-              { slot: 'mini', value: 'mini' },
-            ]"
-          >
-            <template v-slot:normal>
-              <q-icon name="dashboard" />
-              <q-tooltip>双列视图</q-tooltip>
-            </template>
-            <template v-slot:dense>
-              <q-icon name="apps" />
-              <q-tooltip>三列视图</q-tooltip>
-            </template>
-            <template v-slot:mini>
-              <q-icon name="view_comfy" />
-              <q-tooltip>
-                五列面板视图<br />
-                未启用、匹配类型为窗口的命令在此视图下不显示
-              </q-tooltip>
-            </template>
-          </q-btn-toggle>
-          <!-- 分享中心按钮 -->
+            <q-list dense class="q-py-xs">
+              <q-item
+                v-for="view in views"
+                :key="view.value"
+                clickable
+                :active="$root.profile.commandCardStyle === view.value"
+                @click="$root.profile.commandCardStyle = view.value"
+              >
+                <q-item-section side
+                  ><q-icon :name="view.icon" size="18px"
+                /></q-item-section>
+                <q-item-section
+                  >{{ view.label }}
+                  <q-item-label v-if="view.value === 'mini'" caption
+                    >隐藏未启用及窗口匹配命令</q-item-label
+                  >
+                </q-item-section>
+              </q-item>
+              <template v-if="isDev">
+                <q-separator class="q-my-xs" />
+                <q-item clickable @click="$q.dark.toggle()">
+                  <q-item-section side
+                    ><q-icon
+                      :name="$q.dark.isActive ? 'light_mode' : 'dark_mode'"
+                      size="18px"
+                  /></q-item-section>
+                  <q-item-section>{{
+                    $q.dark.isActive ? "亮色模式" : "暗色模式"
+                  }}</q-item-section>
+                </q-item>
+              </template>
+            </q-list>
+          </q-menu>
+        </q-btn>
+        <q-btn flat icon="groups" label="分享中心" @click="goShareCenter" />
+        <q-btn-group unelevated class="create" color="primary">
           <q-btn
-            split
-            flat
-            @click="goShareCenter"
             color="primary"
-            icon="groups"
-            class="share-btn"
-          >
-            <q-tooltip>分享中心</q-tooltip>
-          </q-btn>
-          <!-- 新建按钮 -->
-          <q-btn
-            split
-            flat
+            icon="add"
+            label="新建命令"
             @click="$emit('add-new', 'quickcommand')"
-            color="primary"
-            class="new-btn"
           >
-            <q-icon name="code" class="icon-with-badge" />
-            <q-tooltip>新建命令（直接编写脚本）</q-tooltip>
+            <q-tooltip>新建脚本</q-tooltip>
           </q-btn>
           <q-btn
-            split
-            flat
+            color="primary"
+            class="compose"
+            icon="expand_more"
+            aria-label="新建可视化编排"
             @click="$emit('add-new', 'quickcomposer')"
-            color="primary"
-            class="new-btn"
           >
-            <q-icon name="view_timeline" class="icon-with-badge" />
-            <q-tooltip>新建命令（可视化编排）</q-tooltip>
-          </q-btn>
-          <!-- 菜单按钮 -->
-          <q-btn
-            stretch
-            color="primary"
-            flat
-            id="menuBtn"
-            icon="settings"
-            :style="{ height: height }"
-          >
-            <ConfigurationMenu />
+            <q-tooltip>新建可视化编排</q-tooltip>
           </q-btn>
         </q-btn-group>
+        <q-btn flat id="menuBtn" icon="settings" label="设置">
+          <ConfigurationMenu />
+        </q-btn>
       </div>
     </div>
   </div>
@@ -150,16 +136,16 @@ export default {
   data() {
     return {
       commandManager: useCommandManager(),
-      isDarkMode: this.$q.dark.isActive,
+      views: [
+        { value: "normal", icon: "dashboard", label: "双列视图" },
+        { value: "dense", icon: "apps", label: "三列视图" },
+        { value: "mini", icon: "view_comfy", label: "五列面板" },
+      ],
       isDev: utools.isDev(),
       lastTag: "",
     };
   },
   methods: {
-    toggleDarkMode() {
-      this.$q.dark.toggle();
-      this.isDarkMode = this.$q.dark.isActive;
-    },
     goShareCenter() {
       utools.shellOpenExternal("https://qc.qaz.ink/");
     },
@@ -188,71 +174,62 @@ export default {
 
 <style scoped>
 .footer-bar {
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: left;
+  padding: 0 8px 0 4px;
+  transition: left 0.25s ease;
+  container-type: inline-size;
 }
-
-/* 底栏输入框样式 */
-.q-field__control {
-  background: rgba(255, 255, 255, 0.15) !important;
-  border-radius: 4px;
-}
-
-:deep(.body--dark) .q-field__control {
-  background: rgba(0, 0, 0, 0.2) !important;
-}
-
-/* 按钮动画 */
-.share-btn,
-.new-btn {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.share-btn:hover,
-.new-btn:hover {
-  transform: translateY(-2px);
-  background: rgba(var(--q-primary-rgb), 0.1) !important;
-}
-
-.q-field--focused .q-field__prepend .q-icon {
-  animation: shake 0.8s ease;
-  color: var(--q-primary);
-}
-
-/* 图标角标样式 */
-.icon-with-badge {
-  position: relative;
-}
-
-.icon-with-badge::after {
-  content: "+";
-  position: absolute;
-  right: 4px;
-  transform: translate(50%, 50%);
-  background-color: var(--q-primary);
-  color: white;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: bold;
-  display: grid;
-  place-items: center;
-  font-family: monospace;
-  line-height: 0;
-}
-
 .search-input {
-  margin-left: 4px;
+  min-width: 0;
+  margin-right: 8px;
+  padding: 0 5px 0 10px;
+  background: var(--transparent-bg-color);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
 }
-
-.search-input :deep(.q-field--filled .q-field__control),
-.search-input :deep(.q-field--filled .q-field__control *) {
-  border-radius: 5px 0 0 5px;
-  min-height: 40px;
+.search-input:focus-within {
+  box-shadow: inset 0 0 0 1px var(--q-primary);
 }
-
-.btn-group {
+.search-input :deep(.q-field__control),
+.search-input :deep(.q-field__marginal) {
+  height: 34px;
+  font-size: 12px;
+}
+.search-input :deep(.q-field__prepend i) {
+  font-size: 18px;
+}
+.actions {
+  gap: 3px;
+}
+.footer-bar :deep(.q-btn) {
+  padding: 0 8px;
+  min-height: 31px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.footer-bar :deep(.q-btn .q-icon) {
+  font-size: 17px;
+  margin-right: 4px;
+}
+.create {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.create :deep(.q-btn) {
   border-radius: 0;
+}
+.footer-bar .compose {
+  padding: 0 4px;
+  border-left: 1px solid #ffffff40;
+}
+.footer-bar .compose :deep(.q-icon) {
+  margin: 0;
+}
+@container (max-width: 590px) {
+  .footer-bar :deep(.q-btn) {
+    padding: 0 4px;
+  }
+  .actions {
+    gap: 0;
+  }
 }
 </style>

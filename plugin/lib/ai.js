@@ -696,12 +696,13 @@ async function runUToolsAgent(
   apiConfig,
   controller,
   executeTool,
-  callbacks
+  callbacks,
+  scope
 ) {
   const registeredNames = [];
   const scopedTools = tools.map((tool) => {
     const originalName = tool.function.name;
-    const toolName = `qc_editor_${originalName}`;
+    const toolName = `qc_${scope}_${originalName}`;
     ensureUToolsToolRegistered(toolName);
     utoolsToolHandlers.set(toolName, (args = {}) =>
       executeAgentTool(
@@ -800,7 +801,8 @@ async function chatAgent(content, apiConfig, options = {}) {
         apiConfig,
         controller,
         executeTool,
-        callbacks
+        callbacks,
+        options.scope === "management" ? "management" : "editor"
       );
       onStream("", true);
       return { success: true, result, steps: 1 };

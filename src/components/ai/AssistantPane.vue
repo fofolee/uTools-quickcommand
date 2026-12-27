@@ -20,13 +20,14 @@
 </template>
 
 <script>
-const storageKey = "qc.editor.agentWidth";
-
 export default {
-  props: { defaultWidth: { type: Number, required: true } },
+  props: {
+    defaultWidth: { type: Number, required: true },
+    storageKey: { type: String, default: "qc.editor.agentWidth" },
+  },
   data() {
     return {
-      width: Number(localStorage.getItem(storageKey)) || this.defaultWidth,
+      width: Number(localStorage.getItem(this.storageKey)) || this.defaultWidth,
       origin: 0,
     };
   },
@@ -48,7 +49,7 @@ export default {
       if (persist) this.save();
     },
     save() {
-      localStorage.setItem(storageKey, String(this.width));
+      localStorage.setItem(this.storageKey, String(this.width));
     },
   },
 };

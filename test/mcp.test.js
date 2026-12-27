@@ -35,6 +35,36 @@ for (const name of [
   assert(index[name]?.signatures.length, name);
 assert(!index["electron.app.quit"]);
 
+// 主界面和编辑器可以同时请求同名工具，结果应留在发起调用的会话。
+async function testAgentScopes() {
+  const { chatAgent } = require("../plugin/lib/ai");
+  const requests = [];
+  global.utools = window.utools;
+  window.utools.ai = ({ tools }) =>
+    new Promise((resolve) =>
+      requests.push({ name: tools[0].function.name, resolve })
+    );
+  const invoke = (scope) =>
+    chatAgent(
+      {
+        prompt: "测试",
+        tools: internal.tools.filter((t) => t.function.name === "qc_api"),
+      },
+      { apiType: "utools", model: "test" },
+      { scope, executeTool: () => ({ scope }) }
+    );
+  const editor = invoke("editor");
+  const management = invoke("management");
+  assert.equal(requests.length, 2);
+  assert.equal((await tools[requests[0].name]({})).scope, "editor");
+  requests[0].resolve();
+  assert((await editor).success);
+  assert.equal((await tools[requests[1].name]({})).scope, "management");
+  requests[1].resolve();
+  assert((await management).success);
+  console.log("主界面与编辑器 AI 工具并发隔离通过");
+}
+
 async function test() {
   permissions = { read: false, write: false, run: false };
   for (const name of names.filter((n) => !TOOL_GROUPS.public.includes(n))) {
@@ -87,6 +117,7 @@ async function test() {
   ])
     assert.equal((await validate(draft)).ok, false);
   console.log("MCP 内部接口、声明、权限和校验通过");
+  await testAgentScopes();
 }
 test().catch((e) => {
   console.error(e);

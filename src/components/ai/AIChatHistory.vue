@@ -117,6 +117,13 @@ import { defineComponent } from "vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 
 const toolLabels = {
+  qc_list_commands: "查询命令",
+  qc_get_command: "读取命令",
+  qc_create_command: "创建命令",
+  qc_update_command: "更新命令",
+  qc_delete_command: "删除命令",
+  qc_get_versions: "查询历史版本",
+  qc_restore_version: "恢复版本",
   qc_api: "查阅 API",
   qc_get_environment: "读取运行环境",
   qc_run_command: "运行命令",

@@ -1,9 +1,8 @@
+import { getUniqueId } from "js/common/uuid";
 import { dbManager } from "js/utools.js";
 
 const PREFIX = "qca_";
-const {
-  sanitizeConversationMessage,
-} = require("js/aiConversationUtils.js");
+const { sanitizeConversationMessage } = require("js/aiConversationUtils.js");
 const getDocumentId = (sessionKey) =>
   `${PREFIX}${encodeURIComponent(sessionKey)}`;
 
@@ -13,7 +12,7 @@ function saveConversation(sessionKey, messages) {
     .filter(Boolean)
     .slice(-60);
   if (!sanitized.length) {
-    clearConversation(sessionKey);
+    deleteMessages(sessionKey);
     return;
   }
   const document = JSON.parse(
@@ -24,8 +23,7 @@ function saveConversation(sessionKey, messages) {
     })
   );
   try {
-    dbManager.putDB(document, getDocumentId(sessionKey));
-    return true;
+    return dbManager.putDB(document, getDocumentId(sessionKey))?.ok !== false;
   } catch (error) {
     console.error("Failed to save AI conversation:", error);
     return false;
@@ -51,23 +49,100 @@ function loadConversation(sessionKey) {
   }
 }
 
-function clearConversation(sessionKey) {
+function deleteMessages(sessionKey) {
   const id = getDocumentId(sessionKey);
   const stored = dbManager.getDB(id);
   if (Object.keys(stored).length) dbManager.delDB(id);
   localStorage.removeItem(`ai_agent_history_${sessionKey}`);
 }
 
+// 目录只存标题和时间，打开对话时再加载对应消息。旧版单会话沿用原文档。
+const directoryId = (key) => "qca_index_" + encodeURIComponent(key);
+const writeDirectory = (key, data) =>
+  dbManager.putDB(JSON.parse(JSON.stringify(data)), directoryId(key));
+function directory(key) {
+  const stored = dbManager.getDB(directoryId(key));
+  if (Array.isArray(stored.items)) return stored;
+  const messages = loadConversation(key);
+  const items = messages.length
+    ? [
+        {
+          id: key,
+          title: titleOf(messages),
+          updatedAt: dbManager.getDB(getDocumentId(key)).updatedAt || 0,
+        },
+      ]
+    : [];
+  return { items, active: items[0]?.id || "" };
+}
+const titleOf = (messages) =>
+  messages.find((m) => m.role === "user")?.content?.slice(0, 48) || "对话";
+function saveThread(key, id, messages, draft = "") {
+  if (!messages.length && !draft && !id) return "";
+  const index = directory(key);
+  id ||= getUniqueId();
+  if (messages.length && !saveConversation(id, messages))
+    throw Error("保存对话失败");
+  const old = index.items.find((i) => i.id === id);
+  const item = {
+    id,
+    title:
+      old?.title ||
+      titleOf(messages.length ? messages : [{ role: "user", content: draft }]),
+    updatedAt: Date.now(),
+    draft,
+  };
+  writeDirectory(key, {
+    active: id,
+    items: [item, ...index.items.filter((i) => i.id !== id)],
+  });
+  return id;
+}
+function changeThread(key, id, action, title) {
+  const index = directory(key);
+  if (action === "select") index.active = id;
+  if (action === "rename") {
+    const item = index.items.find((i) => i.id === id);
+    if (item) item.title = title;
+  }
+  if (action === "delete") {
+    index.items = index.items.filter((i) => i.id !== id);
+    if (index.active === id) index.active = "";
+    deleteMessages(id);
+  }
+  writeDirectory(key, index);
+}
+function clearConversation(key) {
+  for (const item of directory(key).items) deleteMessages(item.id);
+  if (dbManager.getDB(directoryId(key)).items)
+    dbManager.delDB(directoryId(key));
+}
 function migrateConversation(oldKey, newKey) {
   if (!oldKey || !newKey || oldKey === newKey) return;
-  const oldMessages = loadConversation(oldKey);
-  if (!oldMessages.length) return;
-  const newMessages = loadConversation(newKey);
-  saveConversation(newKey, [...newMessages, ...oldMessages]);
-  clearConversation(oldKey);
+  const source = directory(oldKey);
+  if (!source.items.length) return;
+  const target = directory(newKey);
+  for (const item of source.items) {
+    if (item.id === oldKey) {
+      const id = getUniqueId();
+      if (!saveConversation(id, loadConversation(oldKey))) return;
+      if (source.active === oldKey) source.active = id;
+      item.id = id;
+    }
+  }
+  const result = writeDirectory(newKey, {
+    active: source.active,
+    items: [...source.items, ...target.items],
+  });
+  if (result?.ok === false) return;
+  deleteMessages(oldKey);
+  if (dbManager.getDB(directoryId(oldKey)).items)
+    dbManager.delDB(directoryId(oldKey));
 }
-
 export const aiConversationStore = {
+  directory,
+  saveThread,
+  changeThread,
   clearConversation,
   loadConversation,
   migrateConversation,

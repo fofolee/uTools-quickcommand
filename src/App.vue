@@ -48,6 +48,7 @@ export default defineComponent({
       subInputEvent: null,
       isVIP: false,
       acrylic: false,
+      firstVisit: false,
     };
   },
   computed: {
@@ -163,6 +164,7 @@ export default defineComponent({
       }
     },
     enterPlugin(enter) {
+      this.$refs.view?.resumeAssistant?.();
       this.refreshSchedules();
       this.acrylic = supportsAcrylic(
         this.utools.getAppVersion(),
@@ -301,7 +303,7 @@ export default defineComponent({
     },
     firstRun() {
       if (dbManager.getStorage("st_v300Inited")) return;
-      window.showUb.help();
+      this.firstVisit = true;
       // 删掉数据库内的默认命令
       dbManager.delAll("qc_default");
       dbManager.setStorage("st_v300Inited", true);

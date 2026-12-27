@@ -23,16 +23,11 @@
         :can-command-save="canCommandSave"
         @action="handleAction"
       />
-      <div class="mode-switch" role="group" aria-label="编辑模式">
-        <q-btn
-          v-for="mode in ['Agent', 'IDE']"
-          :key="mode"
-          flat dense no-caps
-          :label="mode"
-          :aria-pressed="agentMode === (mode === 'Agent')"
-          @click="agentMode = mode === 'Agent'"
-        />
-      </div>
+      <q-btn flat dense no-caps icon="auto_awesome" label="AI 助手"
+        :aria-expanded="assistantOpen" :color="assistantOpen ? 'primary' : undefined"
+        @click="assistantOpen = !assistantOpen">
+        <q-tooltip>{{ assistantOpen ? "收起助手" : "展开助手" }}</q-tooltip>
+      </q-btn>
     </div>
 
     <!-- 编辑器 -->
@@ -46,7 +41,7 @@
       :command-adapter="agentCommandAdapter"
       :session-key="agentSessionKey"
       @saveHistory="saveToHistory"
-      v-model:agent-mode="agentMode"
+      v-model:assistant-open="assistantOpen"
       placeholder="在这里编写脚本，点击运行查看结果"
       class="codeEditor"
       ref="editor"
@@ -117,7 +112,7 @@ export default {
     return {
       programLanguages: Object.keys(programs),
       showComposer: false,
-      agentMode: true,
+      assistantOpen: true,
       listener: null,
       agentCommandTaskSnapshot: null,
       draftAgentSessionKey: `draft-command-${getUniqueId({ short: true })}`,
@@ -360,18 +355,6 @@ export default {
 
 .body--dark .command-editor {
   background-color: #1e1e1e;
-}
-
-.mode-switch {
-  display: flex;
-  padding: 2px;
-  margin-left: 6px;
-  border-radius: 9px;
-  background: var(--transparent-bg-color);
-}
-.mode-switch [aria-pressed="true"] {
-  background: color-mix(in srgb, var(--q-primary) 15%, transparent);
-  color: var(--q-primary);
 }
 
 .command-editor-header {

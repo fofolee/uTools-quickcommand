@@ -3,20 +3,47 @@
     <!-- 主界面内容 -->
     <div class="main-content">
       <BackgroundLayer />
+      <AIEntry
+        :tab-bar-width="tabBarWidth"
+        :active="assistantOpen"
+        @open="openWorkbench"
+      />
       <!-- 标签栏 -->
-      <TagBar :tab-bar-width="tabBarWidth" />
+      <TagBar
+        :style="{ top: $root.profile.denseTagBar ? '36px' : '48px' }"
+        :assistant-open="assistantOpen"
+        @browse="assistantOpen = false"
+        :tab-bar-width="tabBarWidth"
+      />
       <CommandPanels
+        v-show="!assistantOpen"
         :footer-bar-height="footerBarHeight"
         :tab-bar-width="tabBarWidth"
         @command-changed="commandChanged"
       />
       <!-- 底栏 -->
       <FooterBar
+        v-show="!assistantOpen"
         :height="footerBarHeight"
         :left="tabBarWidth"
         @add-new="addNewCommand"
       />
     </div>
+
+    <AIAssistantSideBar
+      v-if="assistantMounted"
+      v-show="assistantOpen && !isEditorShow"
+      ref="workbench"
+      :style="{
+        position: 'absolute',
+        inset: '0 0 0 ' + tabBarWidth,
+        borderLeft: '1px solid var(--border-color)',
+      }"
+      management
+      session-key="management-assistant"
+      @keydown.esc.stop="assistantOpen = false"
+      @close="assistantOpen = false"
+    />
 
     <!-- 命令编辑界面 -->
     <transition name="slide">
@@ -36,6 +63,8 @@ import { useCommandManager } from "js/commandManager.js";
 import { utoolsFull } from "js/utools.js";
 import CommandEditor from "components/CommandEditor";
 import ComposerEditor from "components/ComposerEditor";
+import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
+import AIEntry from "components/config/AIEntry.vue";
 import FooterBar from "components/config/FooterBar.vue";
 import TagBar from "components/config/TagBar.vue";
 import BackgroundLayer from "components/config/BackgroundLayer.vue";
@@ -50,7 +79,9 @@ export default {
     CommandEditor,
     ComposerEditor,
     CommandRunResult,
+    AIEntry,
     FooterBar,
+    AIAssistantSideBar,
     TagBar,
     BackgroundLayer,
     CommandPanels,
@@ -61,7 +92,9 @@ export default {
       utools: utoolsFull,
       isEditorShow: false,
       commandEditorAction: {},
-      footerBarHeight: "40px",
+      footerBarHeight: "48px",
+      assistantOpen: false,
+      assistantMounted: false,
       editorComponent: "CommandEditor",
     };
   },
@@ -82,7 +115,7 @@ export default {
     },
     // 标签栏宽度
     tabBarWidth() {
-      return this.$root.profile.commandCardStyle === "mini" ? "0" : "80px";
+      return this.$root.profile.commandCardStyle === "mini" ? "52px" : "80px";
     },
     fromNewCommand() {
       return this.$route.name === "newcommand";
@@ -95,6 +128,15 @@ export default {
     this.initPage();
   },
   methods: {
+    resumeAssistant() {
+      if (this.assistantOpen) this.$refs.workbench?.resume();
+    },
+    async openWorkbench(prompt = "") {
+      this.assistantMounted = true;
+      this.assistantOpen = true;
+      await this.$nextTick();
+      this.$refs.workbench.startRequest(prompt);
+    },
     // 初始化
     initPage() {
       if (this.fromNewCommand) {
@@ -109,7 +151,16 @@ export default {
         this.changeCurrentTag(window.hexDecode(this.$route.params.tags));
         this.$root.profile.commandCardStyle = "mini";
       }
-      this.showChangeLog();
+      if (
+        this.$root.firstVisit &&
+        !this.fromNewCommand &&
+        !this.fromImportCommand &&
+        !this.$route.params.tags
+      ) {
+        this.$root.firstVisit = false;
+        this.openWorkbench();
+        this.showChangeLog(true);
+      } else this.showChangeLog();
       // 异步读取
       // 获取所有已启用的命令的 features 以及面板名称
       setTimeout(this.commandManager.getActivatedFeatures(), 0);
@@ -157,7 +208,10 @@ export default {
     },
     // 删除命令
     removeCommand(code) {
-      if (this.$root.nativeTasks[code] || this.$root.nativeProfile.crontabs[code]) {
+      if (
+        this.$root.nativeTasks[code] ||
+        this.$root.nativeProfile.crontabs[code]
+      ) {
         try {
           this.$root.deleteSchedule(code);
         } catch (error) {
@@ -213,12 +267,17 @@ export default {
           return;
       }
     },
-    showChangeLog() {
+    showChangeLog(skip = false) {
       const changeLog = require("raw-loader!src/markdown/CHANGELOG.md").default;
       const lastVersion = changeLog.split("\n")[0].split(" ")[1];
       let loggedVersion =
         this.utools.dbStorage.getItem("cfg_loggedVersion") || "0.0.0";
       if (loggedVersion < lastVersion) {
+        if (skip)
+          return this.utools.dbStorage.setItem(
+            "cfg_loggedVersion",
+            lastVersion
+          );
         quickcommand.showConfirmBox(
           `
           <div class="markdown">

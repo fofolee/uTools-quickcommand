@@ -26,7 +26,7 @@
     </AssistantPane>
 
     <!-- AI助手按钮 -->
-    <div class="ai-button-wrapper" v-if="hasAIAssistant && agentMode === undefined">
+    <div class="ai-button-wrapper" v-if="hasAIAssistant && assistantOpen === undefined">
       <q-btn
         round
         dense
@@ -113,7 +113,7 @@ export default defineComponent({
       type: Object,
       default: () => ({}),
     },
-    agentMode: { type: Boolean, default: undefined },
+    assistantOpen: { type: Boolean, default: undefined },
     hasAIAssistant: {
       type: Boolean,
       default: true,
@@ -139,12 +139,12 @@ export default defineComponent({
     "update:modelValue",
     "update:cursorPosition",
     "saveHistory",
-    "update:agentMode",
+    "update:assistantOpen",
   ],
   data() {
     return {
       resizeTimeout: null,
-      localAgentMode: false,
+      localAssistantOpen: false,
       assistantMounted: false,
       wordWrap: "off",
       agentTaskSnapshot: null,
@@ -639,13 +639,13 @@ export default defineComponent({
       }
     },
     toggleAIAssistant(value) {
-      this.localAgentMode = value;
-      this.$emit("update:agentMode", value);
+      this.localAssistantOpen = value;
+      this.$emit("update:assistantOpen", value);
     },
   },
   computed: {
     showAIAssistant() {
-      return this.agentMode ?? this.localAgentMode;
+      return this.assistantOpen ?? this.localAssistantOpen;
     },
     editorAdapter() {
       return {

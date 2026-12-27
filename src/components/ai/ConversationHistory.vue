@@ -1,0 +1,113 @@
+<template>
+  <q-btn
+    flat
+    dense
+    icon="history"
+    :label="compact ? '' : '历史'"
+    aria-label="历史对话"
+    @click="query = ''"
+  >
+    <q-menu
+      anchor="bottom right"
+      self="top right"
+      :offset="[0, 6]"
+      @keydown.esc.stop
+    >
+      <div class="history-panel">
+        <q-input
+          dense
+          borderless
+          v-model="query"
+          placeholder="搜索历史对话"
+          class="q-px-sm"
+        >
+          <template #prepend><q-icon name="search" size="18px" /></template>
+        </q-input>
+        <div v-if="!matches.length" class="q-pa-md text-grey">
+          暂无匹配的对话
+        </div>
+        <q-item
+          v-for="item in matches"
+          :key="item.id"
+          dense
+          clickable
+          :active="active === item.id"
+          @click="$emit('select', item.id)"
+          v-close-popup
+        >
+          <q-item-section>
+            <q-item-label class="ellipsis">{{ item.title }}</q-item-label>
+            <q-item-label caption>{{
+              new Date(item.updatedAt).toLocaleString()
+            }}</q-item-label>
+          </q-item-section>
+          <q-btn
+            dense
+            round
+            flat
+            size="xs"
+            icon="edit"
+            aria-label="重命名"
+            @click.stop="edit(item)"
+          />
+          <q-btn
+            dense
+            round
+            flat
+            size="xs"
+            icon="delete_outline"
+            aria-label="删除"
+            @click.stop="edit(item, true)"
+          />
+        </q-item>
+      </div>
+    </q-menu>
+  </q-btn>
+</template>
+<script>
+export default {
+  props: { items: Array, active: String, compact: Boolean },
+  emits: ["select", "rename", "remove"],
+  data: () => ({ query: "" }),
+  computed: {
+    matches() {
+      return this.items.filter((i) =>
+        i.title.toLowerCase().includes(this.query.trim().toLowerCase())
+      );
+    },
+  },
+  methods: {
+    edit(item, remove = false) {
+      this.$q
+        .dialog({
+          title: remove ? "删除这段对话？" : "重命名对话",
+          ...(remove
+            ? { message: item.title }
+            : { prompt: { model: item.title, isValid: (s) => !!s.trim() } }),
+          cancel: "取消",
+          ok: remove ? "删除" : "保存",
+        })
+        .onOk((value) =>
+          remove
+            ? this.$emit("remove", item.id)
+            : this.$emit("rename", item.id, value.trim())
+        );
+    },
+  },
+};
+</script>
+<style scoped>
+.history-panel {
+  width: 292px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--utools-bg-color);
+}
+.history-panel .q-item {
+  padding: 9px 8px;
+  align-items: center;
+  border-radius: 8px;
+  font-size: 13px;
+}
+</style>

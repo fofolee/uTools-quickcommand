@@ -11,7 +11,8 @@
     }"
   >
     <q-tabs
-      v-model="currentTag"
+      :model-value="assistantOpen ? null : currentTag"
+      @update:model-value="currentTag=$event; $emit('browse')"
       vertical
       switch-indicator
       :dense="$root.profile.denseTagBar"
@@ -69,7 +70,9 @@ export default {
   components: {
     draggable,
   },
+  emits:["browse"],
   props: {
+    assistantOpen:Boolean,
     tabBarWidth: {
       type: String,
       required: true,
@@ -164,7 +167,7 @@ export default {
 /* 标签栏容器样式 */
 .q-tabs {
   height: auto !important;
-  min-height: 100vh !important;
+  min-height: 100% !important;
   background: transparent !important;
 }
 

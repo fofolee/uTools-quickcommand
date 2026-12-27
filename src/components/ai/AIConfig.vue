@@ -110,7 +110,10 @@
                             :key="model"
                             clickable
                             v-close-popup
-                            @click="aiConfig.model = model"
+                            @click="
+                              aiConfig.model = model;
+                              aiConfig.name ||= model;
+                            "
                           >
                             <q-item-section>
                               {{ model }}
@@ -180,7 +183,8 @@
         </q-toggle>
       </div>
       <div class="text-grey-7 q-mt-xs" style="font-size: 12px">
-        运行开关同时控制内置 AI 和外部 MCP 的脚本执行。读取、写入和删除权限用于外部 MCP 的命令管理。
+        主界面 AI 助手与外部 MCP 共用这些权限。运行开关也控制编辑器 AI
+        的脚本执行。
       </div>
     </div>
     <div class="flex justify-end q-gutter-sm q-px-sm q-mt-md">
@@ -197,7 +201,13 @@
 </template>
 
 <script>
-import { defineComponent, ref } from "vue";
+import {
+  providers,
+  createConfig,
+  listModels,
+  saveConfigs,
+} from "js/ai/modelConfig";
+import { defineComponent } from "vue";
 import { dbManager } from "js/utools.js";
 import draggable from "vuedraggable";
 import mcpDefaults from "../../../plugin/lib/mcpDefaults.json";
@@ -208,23 +218,11 @@ export default defineComponent({
   components: {
     draggable,
   },
-  setup() {
-    const initAiOptions = utools.allAiModels
-      ? [{ label: "uTools内置AI", value: "utools" }]
-      : [];
-
-    const aiOptions = ref([
-      ...initAiOptions,
-      { label: "OPENAI接口(需Key)", value: "openai" },
-      { label: "OLLAMA接口", value: "ollama" },
-    ]);
-
-    return {
-      aiOptions,
-    };
-  },
   data() {
     return {
+      aiOptions: providers.filter(
+        (p) => p.value !== "utools" || utools.allAiModels
+      ),
       aiConfigs: [],
       models: [],
       tokenInputTypes: [],
@@ -234,34 +232,15 @@ export default defineComponent({
   emits: ["save"],
   methods: {
     async getModels(aiConfig) {
-      if (aiConfig.apiType === "utools") {
-        try {
-          const models = await utools.allAiModels();
-          this.models = models.map((model) => model.id);
-        } catch (error) {
-          quickcommand.showMessageBox(
-            "获取 uTools AI 模型失败: " + error.message,
-            "error"
-          );
-          this.models = [];
-        }
-        return;
-      }
-      const { success, result, error } = await window.getModelsFromAiApi(
-        aiConfig
-      );
-      if (!success) {
-        quickcommand.showMessageBox(error, "error");
+      try {
+        this.models = (await listModels(aiConfig)).map((m) => m.id);
+      } catch (error) {
         this.models = [];
-        return;
+        quickcommand.showMessageBox(error.message, "error");
       }
-      this.models = result;
     },
     saveConfig() {
-      dbManager.setStorage(
-        "cfg_aiConfigs",
-        window.lodashM.cloneDeep(this.aiConfigs)
-      );
+      saveConfigs(this.aiConfigs);
       // MCP 权限存在本机 profile 里
       this.$root.nativeProfile.mcpPermissions = { ...this.mcpPermissions };
       this.$root.saveProfile();
@@ -271,25 +250,11 @@ export default defineComponent({
       this.aiConfigs.splice(index, 1);
     },
     addModel(apiType) {
-      const defaultConfig = {
-        id: getUniqueId(),
-        apiType: apiType,
-        apiUrl: "",
-        apiToken: "",
-        model: "",
-        name: "",
-      };
-
-      if (apiType === "utools") {
-        defaultConfig.apiUrl = "";
-      }
-
-      this.aiConfigs.unshift(defaultConfig);
-
+      this.aiConfigs.unshift(createConfig(apiType));
     },
     getConfigListHeight() {
       const counts = Math.min(this.aiConfigs.length, 3);
-      return counts * 100 + (counts - 1) * 8;
+      return Math.max(0, counts * 100 + (counts - 1) * 8);
     },
   },
   mounted() {
