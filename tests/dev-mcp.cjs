@@ -1,4 +1,4 @@
-// node test/dev-mcp.cjs start 后重新加载 dev 插件。密钥仅本机有效，stop 可提前撤销。
+// node tests/dev-mcp.cjs start 后重新加载 dev 插件。密钥仅本机有效，stop 可提前撤销。
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
@@ -19,7 +19,7 @@ if (require.main === module) {
     );
   } else if (process.argv[2] === "stop") {
     fs.rmSync(file, { force: true });
-  } else console.log("node test/dev-mcp.cjs start|stop");
+  } else console.log("node tests/dev-mcp.cjs start|stop");
 }
 
 function readKey() {

@@ -1,7 +1,7 @@
 /**
  * uTools MCP 服务的端到端自检：打一遍 initialize / tools/list / 增删改查
  *
- * 用法：node test/mcp-smoke.mjs http://127.0.0.1:3501/mcp <x-mcp-key>
+ * 用法：node tests/mcp-smoke.mjs http://127.0.0.1:3501/mcp <x-mcp-key>
  * 端口和 key 在 uTools 设置 → MCP 服务 里。
  */
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ const [
     : undefined,
 ] = process.argv.slice(2);
 if (!url || !key) {
-  console.error("用法：node test/mcp-smoke.mjs <mcp-url> <x-mcp-key>");
+  console.error("用法：node tests/mcp-smoke.mjs <mcp-url> <x-mcp-key>");
   process.exit(1);
 }
 

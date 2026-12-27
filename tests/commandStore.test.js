@@ -1,6 +1,6 @@
 /**
  * commandStore 的自检脚本（不依赖 uTools，用假 db 跑一遍增删改查）
- * 运行：node test/commandStore.test.js
+ * 运行：node tests/commandStore.test.js
  */
 const assert = require("assert");
 

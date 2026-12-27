@@ -271,7 +271,7 @@ function applyPermissions() {
   return getPermissions();
 }
 applyPermissions();
-if (host.isDev?.()) require("../../test/dev-mcp.cjs")(withPermissionCheck);
+if (host.isDev?.()) require("../../tests/dev-mcp.cjs")(withPermissionCheck);
 module.exports = {
   applyPermissions,
   getPermissions,
