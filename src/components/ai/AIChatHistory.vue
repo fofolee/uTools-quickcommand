@@ -79,6 +79,10 @@
 
         <div v-else :class="['chat-message', message.role]">
           <template v-if="message.role === 'user'">
+            <div v-if="message.images?.length" class="row q-gutter-xs q-mb-xs">
+              <img v-for="(image,i) in message.images" :key="i" :src="image" alt="已发送图片" style="max-width:120px;max-height:92px;border-radius:8px"/>
+            </div>
+            <small v-else-if="message.imageCount">{{ message.imageCount }} 张图片 · 未保存原图</small>
             <div
               class="message-content pre-text"
               v-text="getVisibleUserContent(message, index)"

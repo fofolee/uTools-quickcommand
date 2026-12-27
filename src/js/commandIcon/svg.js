@@ -34,7 +34,7 @@ async function ask(config, prompt) {
         }, 90000);
       }),
     ]);
-    if (!res.success) throw Error("对话模型未能生成图标，请检查 AI 配置");
+    if (!res.success) throw Error(res.error || "对话模型未能生成图标，请检查 AI 配置");
     return res.result.split("</think>").pop().trim();
   } finally {
     clearTimeout(timer);

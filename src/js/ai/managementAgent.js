@@ -12,6 +12,7 @@ const guide = `你是 uTools「快捷命令」主界面的助手，负责解答�
 
 export async function runManagementAgent({
   prompt,
+  images,
   history,
   apiConfig,
   callbacks,
@@ -21,6 +22,7 @@ export async function runManagementAgent({
   return window.quickcommand.askAIAgent(
     {
       prompt,
+      images,
       context: [{ role: "system", content: guide }, ...trimHistory(history)],
       tools: mcp.tools,
     },

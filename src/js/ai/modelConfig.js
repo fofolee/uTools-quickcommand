@@ -30,7 +30,8 @@ export function createConfig(apiType) {
 
 export async function listModels(config) {
   if (config.apiType === "utools")
-    return (await window.utools.allAiModels()).map(({ id, label }) => ({
+    return (await window.utools.allAiModels()).map(({ id, label, vision }) => ({
+      vision,
       id,
       label: label || id,
     }));

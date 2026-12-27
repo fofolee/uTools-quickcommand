@@ -24,6 +24,21 @@ const {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
+test("图片按服务格式发送，历史记录只存张数", () => {
+  const { userMessage } = require("../plugin/lib/aiImages");
+  const { sanitizeConversationMessage } = require("../src/js/aiConversationUtils");
+  const url = "data:image/jpeg;base64,YWJj";
+  const text = {role:"user",content:"说明"};
+  for(const api of ["utools","openai"]) {
+    const message=userMessage("说明",[url],api);
+    assert.deepEqual(message.content,[{type:"text",text:"说明"},{type:"image_url",image_url:{url}}]);
+  }
+  assert.deepEqual(userMessage("说明",[url],"ollama"),{...text,images:["YWJj"]});
+  assert.deepEqual(userMessage("说明",[],"utools"),text);
+  assert.throws(()=>userMessage("说明",Array(5).fill(url),"ollama"),/4/);
+  assert.deepEqual(sanitizeConversationMessage({...text,images:[url],imageCount:1}),{...text,imageCount:1});
+});
+
 test("侧栏仅公开当前草稿运行工具，复用 MCP 运行参数", () => {
   const tools = Object.entries(require("../plugin/plugin.json").tools).map(
     ([name,spec]) => ({ function: { name, parameters: spec.inputSchema } })

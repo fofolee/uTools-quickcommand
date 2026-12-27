@@ -206,6 +206,7 @@ export function buildEditorAgentSystemPrompt(language) {
 
 export async function runEditorAgent({
   prompt,
+  images,
   language,
   history = [],
   apiConfig,
@@ -277,6 +278,7 @@ export async function runEditorAgent({
   return window.quickcommand.askAIAgent(
     {
       prompt: taskPrompt,
+      images,
       context,
       tools: [...EDITOR_AGENT_TOOLS, ...commandTools],
     },

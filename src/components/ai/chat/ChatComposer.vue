@@ -1,5 +1,37 @@
 <template>
-  <div class="composer" :class="{ wide: management }">
+  <div
+    class="composer"
+    :class="{ wide: management }"
+    @paste="paste"
+    @dragover.prevent
+    @drop.prevent.stop="add($event.dataTransfer.files)"
+  >
+    <input
+      hidden
+      ref="fileInput"
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      multiple
+      @change="
+        add($event.target.files);
+        $event.target.value = '';
+      "
+    />
+    <div v-if="images.length" class="attachments">
+      <div v-for="(image, i) in images" :key="i">
+        <img :src="image" alt="待发送图片" />
+        <button
+          aria-label="移除图片"
+          @click="
+            images.splice(i, 1);
+            error = '';
+          "
+        >
+          <q-icon name="close" />
+        </button>
+      </div>
+    </div>
+    <small v-if="error" class="text-negative">{{ error }}</small>
     <q-input
       ref="input"
       :model-value="prompt"
@@ -24,6 +56,19 @@
       />
       <q-space v-if="management" />
 
+      <q-btn
+        flat
+        round
+        dense
+        size="sm"
+        aria-label="添加图片"
+        icon="add_photo_alternate"
+        :loading="busy"
+        :disable="streamingResponse || images.length >= 4"
+        @click="fileInput.click()"
+      >
+        <q-tooltip>添加图片，也可粘贴或拖入 · 仅本轮发送</q-tooltip>
+      </q-btn>
       <ConversationHistory
         :compact="!management"
         :items="threads"
@@ -78,10 +123,12 @@
         unelevated
         size="sm"
         :aria-label="streamingResponse ? '停止' : '发送'"
-        :disable="!streamingResponse && !prompt.trim()"
+        :disable="
+          busy || (!streamingResponse && !prompt.trim() && !images.length)
+        "
         :color="streamingResponse ? 'negative' : 'primary'"
         :icon="streamingResponse ? 'stop' : 'arrow_upward'"
-        @click="$emit('submit')"
+        @click="submit(emit)"
       >
         <q-tooltip>{{
           streamingResponse ? "停止" : "Enter 发送，Shift+Enter 换行"
@@ -91,11 +138,12 @@
   </div>
 </template>
 <script setup>
-import { ref } from "vue";
+import { useChatImages } from "js/ai/chatImages";
+import { ref, computed } from "vue";
 import ChatMoreMenu from "./ChatMoreMenu.vue";
 import ConversationHistory from "./ConversationHistory.vue";
 import ModelPicker from "../models/ModelPicker.vue";
-defineProps({
+const props = defineProps({
   management: Boolean,
   selectedApi: Object,
   prompt: String,
@@ -118,14 +166,18 @@ const emit = defineEmits([
   "submit",
   "rollback",
 ]);
+const { images, busy, error, reset, add, paste, submit } = useChatImages(props);
+const fileInput = ref(null);
 const input = ref(null),
   picker = ref(null);
 function submitOnEnter(event) {
   if (event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
-  emit("submit");
+  submit(emit);
 }
 defineExpose({
+  reset,
+  hasImages: computed(() => busy.value || images.value.length > 0),
   focus: () => input.value.focus(),
   openModels: () => {
     picker.value.open = true;
@@ -133,6 +185,35 @@ defineExpose({
 });
 </script>
 <style scoped>
+.attachments {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+.attachments div {
+  position: relative;
+}
+.attachments img {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.attachments button {
+  border: none;
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  background: #333;
+  color: white;
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+}
+
 .composer {
   margin: 9px;
   padding: 4px 9px 8px;

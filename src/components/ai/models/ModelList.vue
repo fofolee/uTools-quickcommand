@@ -35,7 +35,10 @@
         @click="$emit('pick', m)"
       >
         <q-item-section>{{ m.label }}</q-item-section
-        ><q-icon v-if="m.id === config.model" name="check" />
+        ><q-icon v-if="m.vision" name="image" color="primary" size="16px"
+          ><q-tooltip>支持图片输入</q-tooltip></q-icon
+        >
+        <q-icon v-if="m.id === config.model" name="check" />
       </q-item>
     </q-list>
   </div>

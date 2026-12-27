@@ -118,12 +118,12 @@ export default defineComponent({
       this.prompt = text;
       this.$refs.composer.focus();
     },
-    async handleSubmit() {
+    async handleSubmit(images = []) {
       if (this.streamingResponse) {
         this.stopStreaming();
         return;
       }
-      const userPrompt = this.prompt.trim();
+      const userPrompt = this.prompt.trim() || (images.length ? "请分析所附图片" : "");
       if (!userPrompt) return;
       if (!this.selectedApi?.model) {
         this.$refs.composer.openModels();
@@ -135,13 +135,15 @@ export default defineComponent({
       this.commandAdapter?.beginTask?.();
       this.hasTaskChanges = false;
       const history = this.chatHistory.slice();
-      this.chatHistory.push({ role: "user", content: userPrompt });
+      this.chatHistory.push({ role: "user", content: userPrompt, images, imageCount:images.length });
+      this.$refs.composer.reset();
       this.prompt = "";
       this.streamingResponse = true;
       const timeline = createTimeline(this.chatHistory);
       const run = this.management ? runManagementAgent : runEditorAgent;
       const response = await run({
         prompt: userPrompt,
+        images,
         language: this.language,
         history,
         apiConfig: this.selectedApi,
@@ -220,6 +222,7 @@ export default defineComponent({
       this.$refs.composer.focus();
     },
     loadThread(id) {
+      this.$refs.composer?.reset();
       this.threadId = id;
       this.prompt = this.threads.find((t) => t.id === id)?.draft || "";
       this.chatHistory = id ? aiConversationStore.loadConversation(id) : [];
@@ -247,7 +250,7 @@ export default defineComponent({
     resume() {
       if (
         !this.streamingResponse &&
-        !this.prompt &&
+        !this.prompt && !this.$refs.composer?.hasImages &&
         this.chatHistory.length &&
         Date.now() - this.lastActive >= SESSION_IDLE_MS
       )

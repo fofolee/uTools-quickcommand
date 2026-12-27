@@ -19,6 +19,7 @@ function sanitizeConversationMessage(message) {
     return {
       role: message.role,
       content: message.content || "",
+      ...(message.imageCount ? { imageCount: message.imageCount } : {}),
     };
   }
   if (message.role !== "tool") return null;

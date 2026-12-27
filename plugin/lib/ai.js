@@ -1,3 +1,4 @@
+const { userMessage } = require("./aiImages");
 const DOMPurify = require("dompurify");
 const marked = require("marked");
 
@@ -701,21 +702,32 @@ async function runUToolsAgent(
   callbacks,
   scope
 ) {
+  // 原生调用可能一直没有返回。持续收到内容时延长等待，结束后忽略迟到的回调。
+  let timer, rejectIdle, closed = false;
+  const idle = new Promise((_, reject) => { rejectIdle = reject; });
+  const touch = () => {
+    clearTimeout(timer);
+    if (!closed) timer = setTimeout(() => {
+      rejectIdle(Error("uTools AI 长时间未响应，请重试或切换模型"));
+      controller.current?.abort?.();
+    }, 120000);
+  };
   const registeredNames = [];
   const scopedTools = tools.map((tool) => {
     const originalName = tool.function.name;
     const toolName = `qc_${scope}_${originalName}`;
     ensureUToolsToolRegistered(toolName);
-    utoolsToolHandlers.set(toolName, (args = {}) =>
-      executeAgentTool(
+    utoolsToolHandlers.set(toolName, (args = {}) => {
+      touch();
+      return executeAgentTool(
         {
           id: `${toolName}_${Date.now()}`,
           function: { name: originalName, arguments: args },
         },
         executeTool,
         callbacks
-      )
-    );
+      ).finally(touch);
+    });
     registeredNames.push(toolName);
     return {
       ...tool,
@@ -736,14 +748,23 @@ async function runUToolsAgent(
         tools: scopedTools,
       },
       (chunk) => {
+        if (closed) return;
+        touch();
         if (chunk.content) fullResponse += chunk.content;
         processContentWithReason(chunk, callbacks.onStream, streamState);
       }
     );
     controller.setCurrent(request);
-    await request;
+    touch();
+    const response = await Promise.race([request, idle]);
+    if (!fullResponse && response?.content) {
+      fullResponse = response.content;
+      callbacks.onStream(fullResponse, false);
+    }
     return fullResponse;
   } finally {
+    closed = true;
+    clearTimeout(timer);
     registeredNames.forEach((name) => {
       utoolsToolHandlers.delete(name);
     });
@@ -792,7 +813,7 @@ async function chatAgent(content, apiConfig, options = {}) {
 
     const messages = [
       ...(content.context || []).map((message) => ({ ...message })),
-      { role: "user", content: content.prompt },
+      userMessage(content.prompt, content.images, apiConfig.apiType),
     ];
     const tools = content.tools || [];
 

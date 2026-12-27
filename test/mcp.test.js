@@ -62,7 +62,16 @@ async function testAgentScopes() {
   assert.equal((await tools[requests[1].name]({})).scope, "management");
   requests[1].resolve();
   assert((await management).success);
-  console.log("主界面与编辑器 AI 工具并发隔离通过");
+  const image = "data:image/jpeg;base64,YWJj";
+  let received;
+  window.utools.ai = async ({ messages }) => {
+    received = messages[0].content;
+    return { content: "图片响应" };
+  };
+  const reply = await chatAgent({ prompt:"识图", images:[image] },{ apiType:"utools",model:"test" });
+  assert.equal(received[1].image_url.url, image);
+  assert.equal(reply.result, "图片响应");
+  console.log("主界面与编辑器 AI 工具并发隔离和图片传入通过");
 }
 
 async function test() {
