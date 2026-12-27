@@ -79,6 +79,9 @@
 
         <div v-else :class="['chat-message', message.role]">
           <template v-if="message.role === 'user'">
+            <div v-for="(name, i) in message.fileNames" :key="i" class="ellipsis text-caption" :title="name">
+              <q-icon name="description" /> {{ name }}
+            </div>
             <div v-if="message.images?.length" class="row q-gutter-xs q-mb-xs">
               <img v-for="(image,i) in message.images" :key="i" :src="image" alt="已发送图片" style="max-width:120px;max-height:92px;border-radius:8px"/>
             </div>

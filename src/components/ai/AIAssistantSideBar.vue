@@ -46,6 +46,7 @@ import RunApproval from "./chat/RunApproval.vue";
 import ChatComposer from "./chat/ChatComposer.vue";
 import AssistantWelcome from "./chat/AssistantWelcome.vue";
 import AIChatHistory from "components/ai/AIChatHistory.vue";
+import { attachDocuments } from "js/ai/chatFiles";
 import { runManagementAgent } from "js/ai/managementAgent.js";
 import { runEditorAgent } from "js/ai/editorAgent.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
@@ -121,12 +122,13 @@ export default defineComponent({
       this.prompt = text;
       this.$refs.composer.focus();
     },
-    async handleSubmit(images = []) {
+    async handleSubmit(images = [], documents = []) {
       if (this.streamingResponse) {
         this.stopStreaming();
         return;
       }
-      const userPrompt = this.prompt.trim() || (images.length ? "请分析所附图片" : "");
+      const userPrompt =
+        this.prompt.trim() || (images.length || documents.length ? "请分析附件" : "");
       if (!userPrompt) return;
       if (!this.selectedApi?.model) {
         this.$refs.composer.openModels();
@@ -138,14 +140,20 @@ export default defineComponent({
       this.commandAdapter?.beginTask?.();
       this.hasTaskChanges = false;
       const history = this.chatHistory.slice();
-      this.chatHistory.push({ role: "user", content: userPrompt, images, imageCount:images.length });
+      this.chatHistory.push({
+        role: "user",
+        content: userPrompt,
+        images,
+        imageCount: images.length,
+        fileNames: documents.map((file) => file.name),
+      });
       this.$refs.composer.reset();
       this.prompt = "";
       this.streamingResponse = true;
       const timeline = createTimeline(this.chatHistory);
       const run = this.management ? runManagementAgent : runEditorAgent;
       const response = await run({
-        prompt: userPrompt,
+        prompt: attachDocuments(userPrompt, documents),
         images,
         language: this.language,
         history,
@@ -256,7 +264,7 @@ export default defineComponent({
     resume() {
       if (
         !this.streamingResponse &&
-        !this.prompt && !this.$refs.composer?.hasImages &&
+        !this.prompt && !this.$refs.composer?.hasAttachments &&
         this.chatHistory.length &&
         Date.now() - this.lastActive >= SESSION_IDLE_MS
       )

@@ -10,20 +10,24 @@
       hidden
       ref="fileInput"
       type="file"
-      accept="image/png,image/jpeg,image/webp"
       multiple
       @change="
         add($event.target.files);
         $event.target.value = '';
       "
     />
-    <div v-if="images.length" class="attachments">
-      <div v-for="(image, i) in images" :key="i">
-        <img :src="image" alt="待发送图片" />
+    <div v-if="attachments.length" class="attachments">
+      <div v-for="(file, i) in attachments" :key="i">
+        <img v-if="file.url" :src="file.url" :alt="file.name" />
+        <span v-else class="document" :title="file.name">
+          <q-icon name="description" size="16px" />
+          <span class="ellipsis">{{ file.name }}</span>
+        </span>
         <button
-          aria-label="移除图片"
+          aria-label="移除附件"
+          :disabled="busy"
           @click="
-            images.splice(i, 1);
+            attachments.splice(i, 1);
             error = '';
           "
         >
@@ -61,13 +65,13 @@
         round
         dense
         size="sm"
-        aria-label="添加图片"
-        icon="add_photo_alternate"
+        aria-label="添加附件"
+        icon="attach_file"
         :loading="busy"
-        :disable="streamingResponse || images.length >= 4"
+        :disable="streamingResponse || attachments.length >= 4"
         @click="fileInput.click()"
       >
-        <q-tooltip>添加图片，也可粘贴或拖入 · 仅本轮发送</q-tooltip>
+        <q-tooltip>图片、文本、代码、DOCX、XLSX、PPTX · 支持粘贴或拖入，仅本轮发送</q-tooltip>
       </q-btn>
       <ConversationHistory
         :compact="!management"
@@ -84,7 +88,7 @@
         :round="!management"
         :size="management ? undefined : 'sm'"
         :label="management ? '新对话' : ''"
-        icon="add"
+        icon="rate_review"
         aria-label="新对话"
         :disable="streamingResponse"
         @click="$emit('select', '')"
@@ -124,7 +128,7 @@
         size="sm"
         :aria-label="streamingResponse ? '停止' : '发送'"
         :disable="
-          busy || (!streamingResponse && !prompt.trim() && !images.length)
+          busy || (!streamingResponse && !prompt.trim() && !attachments.length)
         "
         :color="streamingResponse ? 'negative' : 'primary'"
         :icon="streamingResponse ? 'stop' : 'arrow_upward'"
@@ -138,7 +142,7 @@
   </div>
 </template>
 <script setup>
-import { useChatImages } from "js/ai/chatImages";
+import { useChatAttachments } from "js/ai/chatAttachments";
 import { ref, computed } from "vue";
 import ChatMoreMenu from "./ChatMoreMenu.vue";
 import ConversationHistory from "./ConversationHistory.vue";
@@ -166,7 +170,7 @@ const emit = defineEmits([
   "submit",
   "rollback",
 ]);
-const { images, busy, error, reset, add, paste, submit } = useChatImages(props);
+const { attachments, busy, error, reset, add, paste, submit } = useChatAttachments(props);
 const fileInput = ref(null);
 const input = ref(null),
   picker = ref(null);
@@ -177,7 +181,7 @@ function submitOnEnter(event) {
 }
 defineExpose({
   reset,
-  hasImages: computed(() => busy.value || images.value.length > 0),
+  hasAttachments: computed(() => busy.value || attachments.value.length > 0),
   focus: () => input.value.focus(),
   openModels: () => {
     picker.value.open = true;
@@ -185,7 +189,17 @@ defineExpose({
 });
 </script>
 <style scoped>
+.document {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  max-width: 132px;
+  background: #8882;
+  border-radius: 8px;
+}
 .attachments {
+  flex-wrap: wrap;
   display: flex;
   gap: 8px;
   margin: 6px 0;

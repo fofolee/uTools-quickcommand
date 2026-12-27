@@ -35,6 +35,8 @@ test("图片按服务格式发送，历史记录只存张数", () => {
   }
   assert.deepEqual(userMessage("说明",[url],"ollama"),{...text,images:["YWJj"]});
   assert.deepEqual(userMessage("说明",[],"utools"),text);
+  const files = { ...text, fileNames: ["数据.csv"] };
+  assert.deepEqual(sanitizeConversationMessage({ ...files, documents: [{ text: "正文" }] }), files);
   assert.throws(()=>userMessage("说明",Array(5).fill(url),"ollama"),/4/);
   assert.deepEqual(sanitizeConversationMessage({...text,images:[url],imageCount:1}),{...text,imageCount:1});
 });

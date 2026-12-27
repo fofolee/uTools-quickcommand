@@ -1,8 +1,7 @@
+import { readDocument, checkLength } from "./chatFiles";
 import { ref } from "vue";
 
 async function prepare(file) {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type))
-    throw Error("请选择 PNG、JPEG 或 WebP 图片");
   if (file.size > 16 * 1024 * 1024) throw Error("单张图片不能超过 16 MB");
   const bitmap = await createImageBitmap(file);
   try {
@@ -20,14 +19,14 @@ async function prepare(file) {
   }
 }
 
-export function useChatImages(props) {
-  const images = ref([]),
+export function useChatAttachments(props) {
+  const attachments = ref([]),
     busy = ref(false),
     error = ref("");
   let version = 0;
   function reset() {
     version++;
-    images.value = [];
+    attachments.value = [];
     error.value = "";
     busy.value = false;
   }
@@ -35,28 +34,29 @@ export function useChatImages(props) {
     if (busy.value || props.streamingResponse || !files?.length) return;
     const task = version;
     error.value = "";
-    if (files.length + images.value.length > 4) {
-      error.value = "每次最多发送 4 张图片";
+    if (files.length + attachments.value.length > 4) {
+      error.value = "每次最多添加 4 个附件";
       return;
     }
     busy.value = true;
     try {
-      for (const file of files) {
-        const url = await prepare(file);
+      for (const file of Array.from(files)) {
+        const item = /^image\/(png|jpeg|webp)$/.test(file.type)
+          ? { name: file.name, url: await prepare(file) }
+          : await readDocument(file);
         if (task !== version) return;
-        images.value.push(url);
+        checkLength([...attachments.value, item]);
+        attachments.value.push(item);
       }
     } catch (e) {
       if (task === version)
-        error.value = e.name === "Error" ? e.message : "图片读取失败";
+        error.value = e.name === "Error" ? e.message : "附件读取失败";
     } finally {
       if (task === version) busy.value = false;
     }
   }
   function paste(event) {
-    const files = [...event.clipboardData.files].filter((f) =>
-      f.type.startsWith("image/")
-    );
+    const files = event.clipboardData.files;
     if (!files.length) return;
     event.preventDefault();
     add(files);
@@ -64,10 +64,12 @@ export function useChatImages(props) {
   async function submit(emit) {
     if (busy.value) return;
     if (props.streamingResponse) return emit("submit");
-    if (!images.value.length) return emit("submit");
+    if (!attachments.value.length) return emit("submit");
     const api = props.selectedApi;
-    if (!api?.model) return emit("submit", images.value);
-    if (api.apiType === "utools") {
+    if (!api?.model) return emit("submit");
+    const images = attachments.value.filter((f) => f.url).map((f) => f.url);
+    const documents = attachments.value.filter((f) => f.text);
+    if (images.length && api.apiType === "utools") {
       const task = version;
       busy.value = true;
       try {
@@ -84,7 +86,7 @@ export function useChatImages(props) {
         if (task === version) busy.value = false;
       }
     }
-    emit("submit", images.value.slice());
+    emit("submit", images, documents);
   }
-  return { images, busy, error, reset, add, paste, submit };
+  return { attachments, busy, error, reset, add, paste, submit };
 }

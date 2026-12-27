@@ -19,6 +19,7 @@ function sanitizeConversationMessage(message) {
     return {
       role: message.role,
       content: message.content || "",
+      ...(message.fileNames?.length ? { fileNames: [...message.fileNames] } : {}),
       ...(message.imageCount ? { imageCount: message.imageCount } : {}),
     };
   }
