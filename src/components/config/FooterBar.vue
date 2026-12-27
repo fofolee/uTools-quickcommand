@@ -70,7 +70,14 @@
           </q-menu>
         </q-btn>
         <q-btn flat icon="groups" label="分享中心" @click="goShareCenter" />
-        <q-btn flat icon="settings" label="设置" @click="settings = true" />
+        <q-btn
+          flat
+          icon="settings"
+          label="设置"
+          class="settings-trigger"
+          :aria-expanded="settings"
+          @click="settings = !settings"
+        />
         <q-btn-group unelevated class="create" color="primary">
           <q-btn
             color="primary"
@@ -92,7 +99,7 @@
         </q-btn-group>
       </div>
     </div>
-    <ConfigurationMenu v-model="settings" />
+    <ConfigurationMenu v-model="settings" :footer-height="height" />
   </div>
 </template>
 
@@ -189,7 +196,9 @@ export default {
 .search-input:focus-within {
   box-shadow: inset 0 0 0 1px var(--q-primary);
 }
-.search-input :deep(.q-field__control) { background: transparent; }
+.search-input :deep(.q-field__control) {
+  background: transparent;
+}
 .search-input :deep(.q-field__control),
 .search-input :deep(.q-field__marginal) {
   height: 34px;
@@ -197,6 +206,10 @@ export default {
 }
 .search-input :deep(.q-field__prepend i) {
   font-size: 18px;
+}
+.settings-trigger[aria-expanded="true"] {
+  color: var(--q-primary);
+  background: var(--q-primary-opacity-10);
 }
 .actions {
   gap: 3px;

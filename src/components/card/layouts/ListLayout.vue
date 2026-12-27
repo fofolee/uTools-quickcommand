@@ -17,6 +17,7 @@
         <!-- 名称 -->
         <div
           class="text-ellipsis"
+          :class="{ 'show-actions': isHovered }"
           v-html="purify(commandInfo.features.explain)"
         />
         <!-- 匹配模式 -->
@@ -102,5 +103,9 @@ export default {
   white-space: nowrap;
   font-size: 14px;
   max-width: 100%;
+}
+/* 悬停时给右侧三个操作按钮留出位置。 */
+.text-ellipsis.show-actions {
+  margin-right: 96px;
 }
 </style>

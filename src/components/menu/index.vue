@@ -1,85 +1,100 @@
 <template>
-  <q-dialog
+  <q-menu
+    target=".settings-trigger"
+    no-parent-event
     :model-value="modelValue"
-    maximized
-    transition-show="fade"
-    transition-hide="fade"
+    class="settings-drawer"
+    :style="{ '--footer-height': footerHeight }"
+    transition-show="slide-left"
+    transition-hide="slide-right"
+    :transition-duration="170"
+    @before-show="section = 'home'"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <q-card class="settings-page">
-      <aside>
-        <div class="row items-center q-gutter-x-sm q-mb-md">
-          <q-btn
-            round
-            dense
-            flat
-            icon="arrow_back"
-            aria-label="返回主页"
-            v-close-popup
-          />
-          <strong>设置</strong>
-        </div>
-        <button
-          v-for="(item, id) in sections"
-          :key="id"
-          :class="{ selected: section === id }"
-          @click="section = id"
-        >
-          <q-icon :name="item.icon" size="18px" />{{ item.title }}
-        </button>
-        <div class="spacer" />
-        <button @click="showAIConfig = true">
-          <q-icon name="auto_awesome" size="18px" />AI 设置<q-icon
-            class="q-ml-auto"
-            name="open_in_new"
-          />
-        </button>
-        <button @click="showAbout = true">
-          <q-icon name="help_outline" size="18px" />关于和帮助
-        </button>
-      </aside>
-      <main ref="main">
-        <div class="sheet">
-          <h2>{{ sections[section].title }}</h2>
-          <p>{{ sections[section].note }}</p>
-          <template v-if="section === 'commands'">
-            <div class="tag-setting row items-center no-wrap">
-              <q-icon name="star_outline" size="20px" color="primary" />
-              <div class="col ellipsis">
-                {{ currentTag
-                }}<small>收藏后可在 uTools 搜索标签名直接打开面板</small>
-              </div>
-              <q-btn
-                v-if="activatedQuickPanels.includes(currentTag)"
-                flat
+    <header class="row items-center no-wrap">
+      <q-btn
+        v-if="section !== 'home'"
+        flat
+        round
+        dense
+        icon="arrow_back"
+        aria-label="返回设置"
+        @click="section = 'home'"
+      />
+      <strong class="col">{{ sections[section]?.title || "设置" }}</strong>
+      <q-btn
+        flat
+        round
+        dense
+        icon="close"
+        aria-label="关闭设置"
+        v-close-popup
+      />
+    </header>
+    <div class="sheet" ref="sheet">
+      <UserInfo
+        v-show="section === 'home'"
+        ref="account"
+        @appearance="section = 'theme'"
+        :allQuickCommandsLength="allQuickCommandsLength"
+        :allFeaturesLength="allFeaturesLength"
+      />
+      <main :key="section">
+        <template v-if="section === 'home'">
+          <h3>快捷设置</h3>
+          <button
+            v-if="currentTag && currentTag !== '搜索结果'"
+            class="favorite"
+            @click="favorite ? unMarkTag() : (showPanelConf = true)"
+          >
+            <q-icon :name="favorite ? 'star' : 'star_outline'" size="19px" />
+            <span class="ellipsis">{{ currentTag }}</span>
+            <small>{{ favorite ? "取消收藏" : "收藏标签" }}</small>
+            <q-tooltip>收藏后可在 uTools 搜索标签名直接打开面板</q-tooltip>
+          </button>
+          <q-item tag="label">
+            <q-item-section side>
+              <q-icon name="search" />
+            </q-item-section>
+            <q-item-section class="flex">自动聚焦搜索</q-item-section>
+            <q-tooltip>进入插件时自动聚焦搜索</q-tooltip>
+            <q-item-section side>
+              <q-toggle
+                dense
+                v-model="$root.profile.autofocusSearch"
                 color="primary"
-                label="取消收藏"
-                @click="unMarkTag"
+                @update:model-value="$root.saveProfile"
               />
-              <q-btn
-                v-else
-                unelevated
-                color="primary"
-                label="收藏标签"
-                @click="showPanelConf = true"
-              />
-            </div>
-            <CommandManageMenu />
-          </template>
-          <UtilityFeaturesMenu v-else-if="section === 'tools'" />
-          <EnvConfigMenu
-            v-else-if="section === 'env'"
-            @open-user-data="showUserData = true"
-          />
-          <PersonalizeMenu v-else-if="section === 'theme'" />
-          <UserInfo
-            v-show="section === 'account'"
-            :allQuickCommandsLength="allQuickCommandsLength"
-            :allFeaturesLength="allFeaturesLength"
-          />
-        </div>
+            </q-item-section>
+          </q-item>
+          <h3>管理与配置</h3>
+          <nav>
+            <button
+              v-for="(item, id) in sections"
+              :key="id"
+              @click="navigate(id)"
+            >
+              <q-icon :name="item.icon" size="18px" />{{ item.title }}
+              <small v-if="id === 'theme'" class="premium">会员</small>
+              <q-icon v-if="item.dialog" name="open_in_new" size="12px" />
+            </button>
+          </nav>
+        </template>
+        <CommandManageMenu v-else-if="section === 'commands'" />
+        <UtilityFeaturesMenu v-else-if="section === 'tools'" />
+        <template v-else-if="section === 'theme'">
+          <ThemeStudio @membership="$refs.account.showPayPage = true" />
+          <h3>自定义外观 · 会员专享</h3>
+          <PersonalizeMenu v-if="$root.isVIP" />
+          <p v-else class="hint">
+            会员还可自选主题色、设置背景图片、调节玻璃效果和使用紧凑标签栏。
+          </p>
+        </template>
       </main>
-    </q-card>
+    </div>
+  </q-menu>
+  <q-dialog v-model="showEnv">
+    <EnvConfigMenu />
   </q-dialog>
   <!-- 弹窗组件 -->
   <q-dialog v-model="showAbout">
@@ -88,11 +103,8 @@
   <q-dialog v-model="showPanelConf">
     <PanelSetting
       :currentTag="currentTag"
-      @update-activated-quick-panels="activatedQuickPanels = $event"
+      @update-activated-quick-panels="commandManager.getActivatedFeatures()"
     />
-  </q-dialog>
-  <q-dialog v-model="showUserData">
-    <UserData :showInsertBtn="false" />
   </q-dialog>
 
   <q-dialog v-model="showAIConfig">
@@ -109,13 +121,13 @@ import UtilityFeaturesMenu from "components/menu/UtilityFeaturesMenu.vue";
 import EnvConfigMenu from "components/menu/EnvConfigMenu.vue";
 import PersonalizeMenu from "components/menu/PersonalizeMenu.vue";
 import AIConfig from "components/ai/models/AIConfig.vue";
-import UserData from "components/popup/UserData.vue";
+import ThemeStudio from "./ThemeStudio.vue";
 import { utoolsFull } from "js/utools.js";
 import { useCommandManager } from "js/commandManager";
 
 export default {
   name: "ConfigurationMenu",
-  props: { modelValue: Boolean },
+  props: { modelValue: Boolean, footerHeight: String },
   emits: ["update:modelValue"],
   components: {
     AboutThis,
@@ -125,55 +137,38 @@ export default {
     UtilityFeaturesMenu,
     EnvConfigMenu,
     PersonalizeMenu,
-    UserData,
+    ThemeStudio,
     AIConfig,
   },
   data() {
     return {
-      section: "commands",
+      section: "home",
+      showEnv: false,
       sections: {
-        commands: {
-          title: "命令管理",
-          icon: "dashboard_customize",
-          note: "导入和备份命令，或管理当前标签下的命令。",
-        },
-        tools: {
-          title: "实用功能",
-          icon: "widgets",
-          note: "设置快速收藏，打开本地服务和调试工具。",
-        },
-        env: {
-          title: "环境配置",
-          icon: "terminal",
-          note: "管理用户变量和本机脚本运行环境。",
-        },
-        theme: {
-          title: "个性化",
-          icon: "palette",
-          note: "调整主题、布局和搜索偏好。",
-        },
-        account: {
-          title: "我的账户",
-          icon: "account_circle",
-          note: "查看使用统计与会员权益。",
+        commands: { title: "命令管理", icon: "dashboard_customize" },
+        tools: { title: "实用功能", icon: "widgets" },
+        ai: { title: "AI 设置", icon: "auto_awesome", dialog: "showAIConfig" },
+        env: { title: "环境配置", icon: "terminal", dialog: "showEnv" },
+        theme: { title: "外观", icon: "palette" },
+        about: {
+          title: "关于和帮助",
+          icon: "help_outline",
+          dialog: "showAbout",
         },
       },
       commandManager: useCommandManager(),
       showAbout: false,
       showPanelConf: false,
-      showUserData: false,
+
       showAIConfig: false,
       utools: utoolsFull,
     };
   },
   computed: {
-    activatedQuickPanels: {
-      get() {
-        return this.commandManager.state.activatedQuickPanels;
-      },
-      set(value) {
-        this.commandManager.state.activatedQuickPanels = value;
-      },
+    favorite() {
+      return this.commandManager.state.activatedQuickPanels.includes(
+        this.currentTag
+      );
     },
     currentTag() {
       return this.commandManager.state.currentTag;
@@ -187,16 +182,18 @@ export default {
   },
   watch: {
     section() {
-      this.$refs.main?.scrollTo(0, 0);
+      this.$refs.sheet?.scrollTo(0, 0);
     },
   },
   methods: {
+    navigate(id) {
+      const { dialog } = this.sections[id];
+      if (dialog) this[dialog] = true;
+      else this.section = id;
+    },
     unMarkTag() {
       this.utools.removeFeature(`panel_${window.hexEncode(this.currentTag)}`);
-      const newPanels = [...this.activatedQuickPanels];
-      this.activatedQuickPanels = newPanels.filter(
-        (panel) => panel !== this.currentTag
-      );
+      this.commandManager.getActivatedFeatures();
       quickcommand.showMessageBox("取消收藏成功");
     },
   },
@@ -204,102 +201,125 @@ export default {
 </script>
 
 <style scoped>
-.settings-page {
-  display: grid;
-  grid-template-columns: clamp(148px, 24vw, 206px) minmax(0, 1fr);
-  background: var(--utools-bg-color);
-  --line: color-mix(in srgb, currentColor 9%, transparent);
-  --wash: color-mix(in srgb, currentColor 4%, transparent);
-  font-size: 14px;
-}
-aside,
-main {
-  min-height: 0;
-  overflow: auto;
-}
-aside {
+:global(.settings-drawer.q-menu) {
+  top: 6px !important;
+  left: auto !important;
+  right: 6px;
+  width: min(300px, calc(100vw - 12px));
+  height: calc(100vh - var(--footer-height) - 8px);
+  max-height: none !important;
+  max-width: none !important;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 18px 12px;
-  background: var(--wash);
-  border-right: 1px solid var(--line);
+  overflow: hidden;
+  --wash: color-mix(in srgb, currentColor 5%, transparent);
 }
-strong {
-  font-size: 17px;
+header {
+  flex: none;
+  padding: 9px 12px 7px 16px;
+  gap: 6px;
+  font-size: 16px;
+  border-bottom: 1px solid var(--wash);
 }
-aside > button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: inherit;
-  background: transparent;
-  font-size: 13px;
-  border: 0;
-  border-radius: 10px;
-  padding: 11px 12px;
-  cursor: pointer;
-}
-aside > button:hover {
-  background: var(--wash);
-}
-aside > button.selected {
-  color: var(--q-primary);
-  background: color-mix(in srgb, var(--q-primary) 12%, transparent);
-  font-weight: 600;
-}
-.spacer {
-  flex: 1;
+header .q-btn {
+  font-size: 12px;
 }
 .sheet {
-  max-width: 680px;
-  margin: auto;
-  padding: 26px clamp(16px, 4vw, 42px);
+  overflow: auto;
+  padding: 10px 12px;
 }
-h2 {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.45;
-  margin: 0;
-  letter-spacing: 0;
+main {
+  animation: enter-sheet 160ms ease-out;
 }
-p,
-small {
+
+@keyframes enter-sheet {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+h3 {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  margin: 12px 6px 5px;
+  opacity: 0.68;
+}
+.hint {
   font-size: 12px;
-  opacity: 0.66;
-  display: block;
-  margin: 4px 0 18px;
+  line-height: 1.7;
+  padding: 0 6px;
+  opacity: 0.75;
 }
-.tag-setting,
-.sheet > :deep(.q-list) {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 5px;
+.premium {
+  margin-left: auto;
+  color: var(--q-primary);
+  background: var(--q-primary-opacity-10);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 10px;
 }
-.tag-setting {
-  padding: 14px;
-  gap: 12px;
-  margin-bottom: 16px;
-  background: color-mix(in srgb, var(--q-primary) 5%, transparent);
+nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
-.tag-setting small {
-  margin-bottom: 0;
-  white-space: normal;
-}
-.tag-setting .q-btn {
-  border-radius: 9px;
+nav button,
+.favorite {
+  cursor: pointer;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12px;
+  background: var(--wash);
+  border: none;
+  border-radius: 10px;
+  padding: 10px;
+}
+.favorite {
+  width: 100%;
+  font-size: 13px;
+  background: var(--q-primary-opacity-10);
+}
+.favorite .q-icon,
+.favorite small {
+  color: var(--q-primary);
+}
+.favorite small,
+nav button .q-icon + .q-icon {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+}
+nav button .q-icon + .q-icon {
+  opacity: 0.55;
+}
+nav button:hover,
+.favorite:hover {
+  background: var(--q-primary-opacity-20);
 }
 .sheet :deep(.q-item) {
-  border-radius: 10px;
-  min-height: 48px;
-  padding: 9px 12px;
-  font-size: 13px;
-}
-.sheet :deep(.q-item__section--side .q-icon) {
-  font-size: 19px;
-}
-.sheet :deep(.q-field--outlined .q-field__control) {
   border-radius: 9px;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 5px 9px;
+}
+.sheet :deep(.q-item__section--side) {
+  padding-right: 10px;
+  min-width: 0;
+}
+.sheet :deep(.q-expansion-item__toggle-icon-container) {
+  padding-right: 0;
+}
+.sheet :deep(.q-item__section--main + .q-item__section--side) {
+  padding: 0;
+}
+.sheet :deep(.q-item__section--side > .q-icon) {
+  font-size: 18px;
+}
+.sheet :deep(.q-field) {
+  font-size: 12px;
 }
 </style>

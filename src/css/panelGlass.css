@@ -1,4 +1,4 @@
-/* 会员可调的是插件内的前景材质，宿主亚克力和弹出层不依赖此设置。 */
+/* 普通背景与壁纸保留较厚的面板底色，保证文字对比度。 */
 @media not (prefers-reduced-transparency: reduce) {
   body.panel-glass {
     --card-glass: rgba(
@@ -25,12 +25,36 @@
     --bar-glass: rgba(0, 0, 0, calc(0.2 + var(--glass-effect-strength) * 0.02));
   }
 
+  /* 宿主已提供模糊层。强度提高时减少叠色，避免把亚克力重新盖住。 */
+  body.panel-glass.host-acrylic {
+    --glass-tint: 255, 255, 255;
+    --card-glass: rgba(var(--glass-tint), calc(.4 - var(--glass-effect-strength) * .022));
+    --bar-glass: rgba(var(--glass-tint), calc(.19 - var(--glass-effect-strength) * .012));
+  }
+
+  body.panel-glass.host-acrylic.body--dark {
+    --glass-tint: 18, 20, 26;
+  }
+
+  .host-acrylic.panel-glass .background-layer {
+    opacity: calc(.7 - var(--glass-effect-strength) * .035);
+  }
+
   .panel-glass
     #q-app
     .main-content
     :is(.q-card.command, .tag-bar .q-tabs, .footer-bar) {
     background: var(--bar-glass) !important;
     backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px));
+  }
+
+  .host-acrylic.panel-glass #q-app .main-content .q-card.command {
+    outline: 1px solid rgba(255, 255, 255, .18);
+    outline-offset: -1px;
+  }
+
+  .host-acrylic.panel-glass.body--dark #q-app .main-content .q-card.command {
+    outline-color: rgba(255, 255, 255, .08);
   }
 
   .panel-glass #q-app .main-content .q-card.command {

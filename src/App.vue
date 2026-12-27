@@ -13,10 +13,12 @@ import { setCssVar } from "quasar";
 import { utoolsFull, dbManager } from "./js/utools.js";
 import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
+import { themes } from "./js/options/themes";
 import defaultProfile from "./js/options/defaultProfile.js";
 import Cron from "croner";
 import { createMcpBridge, executeScript } from "./js/mcpBridge";
-import { supportsAcrylic } from "./js/windowAppearance";
+import { useMembership } from "./js/membership";
+import { supportsAcrylic, glassAppearance } from "./js/windowAppearance";
 import {
   supportsSchedules,
   listSchedules,
@@ -46,19 +48,38 @@ export default defineComponent({
       supportsSchedules: supportsSchedules(utoolsFull),
       enterData: {},
       subInputEvent: null,
-      isVIP: false,
+      membership: useMembership(),
+      previewTheme: null,
       acrylic: false,
       firstVisit: false,
     };
   },
   computed: {
+    isVIP() {
+      return this.membership.active;
+    },
+    activeTheme() {
+      return this.previewTheme || themes.find(t => t.id === this.profile.themeId);
+    },
+    accentColor() {
+      return this.previewTheme?.accent || this.profile.primaryColor;
+    },
     wallpaper() {
       return this.$q.dark.isActive
         ? this.profile.backgroundImgDark
         : this.profile.backgroundImgLight;
     },
+    glass() {
+      return glassAppearance(
+        this.isVIP || !!this.previewTheme,
+        this.acrylic,
+        this.previewTheme?.glassEffect ?? this.profile.glassEffect,
+        this.wallpaper,
+        this.activeTheme
+      );
+    },
     useHostAcrylic() {
-      return this.acrylic && !this.wallpaper;
+      return this.glass.acrylic;
     },
   },
   created: function () {
@@ -94,6 +115,7 @@ export default defineComponent({
     },
     startUp() {
       this.loadProfile();
+      this.membership.refresh();
       if (this.supportsSchedules) {
         listenSchedules(utoolsFull, this.runScheduledCommand);
         this.refreshSchedules();
@@ -164,6 +186,7 @@ export default defineComponent({
       }
     },
     enterPlugin(enter) {
+      this.membership.refresh();
       this.$refs.view?.resumeAssistant?.();
       this.refreshSchedules();
       this.acrylic = supportsAcrylic(
@@ -321,16 +344,14 @@ export default defineComponent({
     useHostAcrylic(enabled) {
       document.body.classList.toggle("host-acrylic", enabled);
     },
-    // 监听 glassEffect 值变化
-    "profile.glassEffect": {
+    "glass.blur": {
       immediate: true,
       handler(val) {
         document.body.classList.toggle("panel-glass", val > 0);
         document.body.style.setProperty("--glass-effect-strength", val);
       },
     },
-    // 监听 primaryColor 值变化
-    "profile.primaryColor": {
+    accentColor: {
       immediate: true,
       handler(val) {
         this.setCssVar("primary", val);

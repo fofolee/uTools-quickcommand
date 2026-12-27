@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(
   new URL("../src/js/windowAppearance.js", import.meta.url)
 );
-const { supportsAcrylic } = await import(
+const { supportsAcrylic, glassAppearance } = await import(
   "data:text/javascript;base64," + source.toString("base64")
 );
 assert(supportsAcrylic("8.0.0", "darwin", undefined, "main"));
@@ -12,3 +12,29 @@ assert(!supportsAcrylic("8.1.1", "win32", 19045, "main"));
 assert(!supportsAcrylic("7.8.0", "darwin", undefined, "main"));
 assert(!supportsAcrylic("8.0.0", "darwin", undefined, "detach"));
 assert(!supportsAcrylic("8.0.0", "linux", undefined, "main"));
+
+const options = readFileSync(
+  new URL("../src/js/options/themes.js", import.meta.url)
+);
+const { themes, themeBackground } = await import(
+  "data:text/javascript;base64," + options.toString("base64")
+);
+for (const theme of themes) {
+  assert.equal(theme.glassEffect, 1);
+  for (const dark of [true, false]) {
+    assert(!themeBackground(theme, dark, true).includes("linear-gradient"));
+    assert(themeBackground(theme, dark, false).includes("linear-gradient"));
+  }
+  assert.deepEqual(glassAppearance(true, true, 7, "wallpaper", theme), {
+    blur: 7,
+    acrylic: true,
+  });
+}
+assert.deepEqual(glassAppearance(false, true, 8), { blur: 0, acrylic: false });
+assert.deepEqual(glassAppearance(true, true, 0), { blur: 0, acrylic: false });
+assert.deepEqual(glassAppearance(true, false, 5), { blur: 5, acrylic: false });
+assert.deepEqual(glassAppearance(true, true, 6, "wallpaper"), {
+  blur: 6,
+  acrylic: false,
+});
+assert.deepEqual(glassAppearance(true, true, null), { blur: 6, acrylic: true });

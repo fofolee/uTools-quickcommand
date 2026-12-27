@@ -1,6 +1,8 @@
 export default {
   common: {
     commandCardStyle: "normal",
+    themeId: "",
+    previousAccent: "",
     primaryColor: "#009688",
     defaultPrimaryColor: "#009688",
     backgroundImgLight: "",
@@ -14,7 +16,7 @@ export default {
     pluNickNameEnable: false,
     pluNickNameTag: "别名",
     autoDetachFeatures: [],
-    glassEffect: 0,
+    glassEffect: null,
   },
   native: {
     crontabs: {},
