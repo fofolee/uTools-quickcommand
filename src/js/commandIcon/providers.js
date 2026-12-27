@@ -16,6 +16,30 @@ const providers = {
   },
 };
 
+// 当前供应商沿用原有字段，其他供应商的地址、模型和密钥始终成组保存。
+function imageSettings({ provider, auto, profiles = {}, url, model, token }) {
+  return {
+    provider,
+    auto,
+    profiles: { ...profiles },
+    ...(provider && { url, model, token: token?.trim() || "" }),
+  };
+}
+
+function switchImageProvider(current, provider) {
+  const {
+    provider: previous,
+    auto,
+    profiles,
+    ...fields
+  } = imageSettings(current);
+  if (previous) profiles[previous] = fields;
+  const saved = profiles[provider];
+  delete profiles[provider];
+  const { url, model, token = "" } = saved || providers[provider] || {};
+  return { provider, auto, profiles, url, model, token };
+}
+
 function imageEndpoint({ provider, url, token }) {
   if (!Object.hasOwn(providers, provider) || !url?.trim())
     throw Error("请填写生图地址");
@@ -99,6 +123,8 @@ async function requestImage(config, prompt, signal) {
   return url;
 }
 module.exports = {
+  imageSettings,
+  switchImageProvider,
   providers,
   imageEndpoint,
   resolveImageConfig,

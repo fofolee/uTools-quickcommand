@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const {
   providers,
+  imageSettings,
+  switchImageProvider,
   resolveImageConfig,
   requestImage,
 } = require("../src/js/commandIcon/providers");
@@ -38,6 +40,31 @@ module.exports = async function testImageProviders() {
       icon.includes(composition === "单主体" ? "一个完整" : "辅助意象")
     );
   }
+
+  // 旧版单供应商配置 → SVG → 另一供应商 → 保存重开 → 原供应商。
+  const originalImage = {
+    provider: "ark",
+    auto: false,
+    url: "https://example.org/images/generations",
+    model: "custom",
+    token: "ark-key",
+  };
+  const svg = switchImageProvider(originalImage, "");
+  const saved = JSON.parse(JSON.stringify(imageSettings(svg)));
+  assert.equal(saved.token, undefined);
+  const other = switchImageProvider(saved, "openai");
+  assert.equal(other.token, "");
+  other.token = "openai-key";
+  const restored = switchImageProvider(imageSettings(other), "ark");
+  assert.deepEqual(
+    resolveImageConfig(restored),
+    resolveImageConfig(originalImage)
+  );
+  assert.equal(restored.auto, false);
+  assert.equal(switchImageProvider(restored, "openai").token, "openai-key");
+  assert.equal(originalImage.profiles, undefined);
+  const cleared = switchImageProvider({ ...restored, token: "" }, "");
+  assert.equal(switchImageProvider(cleared, "ark").token, "");
 
   const ark = { ...providers.ark, provider: "ark", sourceId: "chat" };
   assert.throws(

@@ -1,7 +1,7 @@
 import { iconPrompt } from "./design";
 import { dbManager } from "js/utools";
 import { readConfigs } from "js/ai/modelConfig";
-import { providers, requestImage, resolveImageConfig } from "./providers";
+import { imageSettings, providers, requestImage, resolveImageConfig } from "./providers";
 import { drawSvg } from "./svg";
 import { normalizeIcon } from "./normalize";
 
@@ -10,13 +10,7 @@ export function readIconConfig() {
   return { provider: "", auto: true, ...dbManager.getStorage(key) };
 }
 export function saveIconConfig(config) {
-  const { provider, auto, url, model, token } = config;
-  dbManager.setStorage(
-    key,
-    provider
-      ? { provider, auto, url, model, token: token.trim() }
-      : { provider: "", auto }
-  );
+  dbManager.setStorage(key, imageSettings(config));
 }
 export function selectedChat(configs = readConfigs()) {
   return (

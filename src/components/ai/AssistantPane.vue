@@ -61,7 +61,6 @@ export default {
   flex: none;
   max-width: max(270px, 100% - 240px);
   min-width: 270px;
-  border-left: 1px solid var(--border-color);
 }
 .divider {
   position: absolute;
@@ -72,9 +71,13 @@ export default {
   touch-action: none;
   user-select: none;
 }
-.divider:is(:hover, :active, :focus-visible)::after {
+.divider::before {
   content: "";
   position: absolute;
+  inset: 10px 3px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.divider:is(:hover, :active, :focus-visible)::before {
   inset: 0 2px;
   background: var(--q-primary);
 }

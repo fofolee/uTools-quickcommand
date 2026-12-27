@@ -84,7 +84,7 @@
 <script setup>
 import ModelIcon from "./ModelIcon.vue";
 import { ref } from "vue";
-import { providers } from "js/commandIcon/providers";
+import { providers, switchImageProvider } from "js/commandIcon/providers";
 import { listImageModels } from "js/commandIcon/modelList";
 import { generateIcon } from "js/commandIcon";
 import ModelList from "./ModelList.vue";
@@ -103,13 +103,7 @@ function patch(data) {
   emit("update:modelValue", { ...props.modelValue, ...data });
 }
 function select(provider) {
-  const { model, url } = providers[provider] || {};
-  patch({
-    provider,
-    model,
-    url,
-    token: "",
-  });
+  patch(switchImageProvider(props.modelValue, provider));
 }
 async function test() {
   busy.value = true;

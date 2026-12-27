@@ -307,21 +307,18 @@ export default defineComponent({
   height: 100%;
   display: flex;
   flex-direction: column;
+  font-size: 12px;
+}
+.ai-assistant:not(.management) {
   background: linear-gradient(
     155deg,
     color-mix(in srgb, var(--q-primary) 6%, transparent),
     transparent 45%
   );
-  font-size: 12px;
 }
 .management {
   --chat-width: min(620px, 92%);
   overflow: auto;
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    color-mix(in srgb, var(--q-primary) 10%, transparent),
-    transparent 67%
-  );
 }
 
 .management.chatting {
