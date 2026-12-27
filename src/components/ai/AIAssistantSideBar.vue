@@ -4,6 +4,8 @@
       :key="threadId"
       v-if="chatHistory.length"
       :messages="chatHistory"
+      :management="management"
+      @command-changed="$emit('command-changed', $event)"
       :streaming="streamingResponse"
       :render-md="renderMd"
       @undo-edit="undoLastEdit"
@@ -86,7 +88,7 @@ export default defineComponent({
       default: "",
     },
   },
-  emits: ["close"],
+  emits: ["close", "command-changed"],
   data() {
     return {
       prompt: "",

@@ -7,6 +7,7 @@ const {
 } = require("../plugin/lib/ai.js");
 const {
   editorTools,
+  draftParams,
   trimHistory,
   createInitialContext,
   findUniqueText,
@@ -23,16 +24,40 @@ const {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
-test("内置 AI 只复用环境、API 和原有运行工具", () => {
-  const tools = Object.keys(require("../plugin/plugin.json").tools).map(
-    (name) => ({ function: { name } })
+test("侧栏仅公开当前草稿运行工具，复用 MCP 运行参数", () => {
+  const tools = Object.entries(require("../plugin/plugin.json").tools).map(
+    ([name,spec]) => ({ function: { name, parameters: spec.inputSchema } })
   );
-  assert.deepStrictEqual(
-    editorTools(tools).map((t) => t.function.name).sort(),
-    ["qc_api", "qc_get_environment", "qc_run_command"]
-  );
-  const run = tools.find((t) => t.function.name === "qc_run_command");
-  assert.ok(editorTools(tools).includes(run));
+  const available = editorTools(tools);
+  assert.deepStrictEqual(available.map(t=>t.function.name).sort(),
+    ["qc_api", "qc_get_environment", "run_current_command"]);
+  const run = available.find(t=>t.function.name==="run_current_command");
+  assert.deepStrictEqual(Object.keys(run.function.parameters.properties).sort(),["input","timeout","validateOnly"]);
+  assert.equal(editorTools(tools,false).length,2);
+});
+
+test("执行最新代码和真实配置，忽略模型传入的命令和编号，不改写草稿", () => {
+  const draft={program:"quickcommand",cmd:"old",features:{explain:"",platform:["darwin"]}};
+  const params=draftParams(draft,"new",{command:{cmd:"other"},code:"saved",validateOnly:true,input:"demo",timeout:100});
+  assert.deepStrictEqual(params,{command:{...draft,cmd:"new",features:{...draft.features,explain:"未命名草稿"}},validateOnly:true,input:"demo",timeout:100});
+  assert.equal(draft.features.explain,"");
+  assert.equal(draft.cmd,"old");
+});
+
+test("折叠流式及工具中断的思考段，保留回答和代码示例",()=>{
+ const {splitAssistantText}=require("../src/js/ai/assistantText");
+ const content="<think>过程</think>回答";
+ assert.deepStrictEqual(splitAssistantText(content),{thinking:"过程",answer:"回答"});
+ assert.equal(splitAssistantText("<think>未结束").answer,"");
+ assert.equal(splitAssistantText("示例 `<think>`").answer,"示例 `<think>`");
+ assert.deepStrictEqual(trimHistory([{role:"assistant",content},{role:"assistant",content:"<think>未结束"}]),[{role:"assistant",content:"回答"}]);
+});
+
+test("创建记录仅保存命令编号，不持久化完整脚本",()=>{
+ const {sanitizeConversationMessage}=require("../src/js/aiConversationUtils");
+ const m=sanitizeConversationMessage({role:"tool",toolName:"qc_create_command",status:"success",result:{code:"key_1",command:{cmd:"test"}}});
+ assert.equal(m.result.code,"key_1");
+ assert.equal(m.result.command,undefined);
 });
 
 test("文本和工具调用按时间排列，重复 ID 不覆盖上一轮", () => {

@@ -63,6 +63,11 @@
             </div>
             <pre>{{ formatData(message.result) || "等待返回…" }}</pre>
           </div>
+          <CreatedCommand
+            v-if="management && message.toolName === 'qc_create_command' && message.status === 'success' && message.result?.code"
+            :code="message.result.code"
+            @action="$emit('command-changed', $event)"
+          />
           <CodeDiffViewer
             v-if="hasDiff(message)"
             class="tool-diff"
@@ -92,17 +97,7 @@
               @click="toggleExpanded(message, index)"
             />
           </template>
-          <div
-            v-else-if="renderMd"
-            class="message-content markdown"
-            v-html="getAssistantMsg(message.content)"
-            @click="handleContentClick"
-          />
-          <div
-            v-else
-            class="message-content pre-text"
-            v-text="message.content"
-          />
+          <AssistantReply v-else :content="message.content" :render-md="renderMd" />
         </div>
       </div>
       <div v-if="streaming" class="q-px-sm">
@@ -115,8 +110,12 @@
 <script>
 import { defineComponent } from "vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
+import CreatedCommand from "./chat/CreatedCommand.vue";
+import AssistantReply from "./chat/AssistantReply.vue";
 
+const isRun = (name) => ["qc_run_command", "run_current_command"].includes(name);
 const toolLabels = {
+  run_current_command: "运行当前草稿",
   qc_list_commands: "查询命令",
   qc_get_command: "读取命令",
   qc_create_command: "创建命令",
@@ -141,6 +140,8 @@ export default defineComponent({
   name: "AIChatHistory",
   components: {
     CodeDiffViewer,
+    CreatedCommand,
+    AssistantReply,
   },
   props: {
     messages: {
@@ -148,12 +149,13 @@ export default defineComponent({
       default: () => [],
     },
     streaming: Boolean,
+    management: Boolean,
     renderMd: {
       type: Boolean,
       default: true,
     },
   },
-  emits: ["undo-edit"],
+  emits: ["undo-edit", "command-changed"],
   data() {
     return {
       expandedItems: {},
@@ -189,18 +191,15 @@ export default defineComponent({
         scrollArea.setScrollPosition("vertical", target.scrollHeight, 0);
       });
     },
-    getAssistantMsg(content) {
-      return window.aiResponseParser(content || "");
-    },
     getToolTitle(message) {
-      if (message.toolName === "qc_run_command" && message.args?.validateOnly)
+      if (isRun(message.toolName) && message.args?.validateOnly)
         return "校验草稿";
       return toolLabels[message.toolName] || message.toolName || "Agent 工具";
     },
     getToolIcon(message) {
       if (message.status === "error") return "error_outline";
       if (message.status === "running") return "pending";
-      if (message.toolName === "qc_run_command") return "play_arrow";
+      if (isRun(message.toolName)) return "play_arrow";
       if (message.toolName === "get_diagnostics") return "fact_check";
       if (message.toolName === "update_command_config") return "tune";
       if (["undo", "rollback"].includes(message.toolName)) return "undo";
@@ -227,7 +226,7 @@ export default defineComponent({
         const count = message.result?.diagnostics?.length || 0;
         return count ? `发现 ${count} 条诊断信息` : "未发现语法问题";
       }
-      if (message.toolName === "qc_run_command" && message.result?.durationMs != null)
+      if (isRun(message.toolName) && message.result?.durationMs != null)
         return `耗时 ${message.result.durationMs} ms`;
       return message.result?.description || "";
     },
@@ -292,12 +291,6 @@ export default defineComponent({
         !message.persisted &&
         this.isEditMessage(message)
       );
-    },
-    handleContentClick(event) {
-      const link = event.target.closest("a");
-      if (!link?.href) return;
-      event.preventDefault();
-      window.utools.shellOpenExternal(link.href);
     },
   },
   watch: {
@@ -377,14 +370,6 @@ export default defineComponent({
 .message-content :deep(a) {
   color: var(--q-primary);
   text-decoration: none;
-}
-
-.message-content :deep(think) {
-  display: block;
-  color: #8b8b8b;
-  border-left: 3px solid #8b8b8b;
-  padding-left: 8px;
-  margin-bottom: 5px;
 }
 
 .tool-card {

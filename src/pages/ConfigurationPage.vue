@@ -41,6 +41,7 @@
       }"
       management
       session-key="management-assistant"
+      @command-changed="commandChanged"
       @keydown.esc.stop="assistantOpen = false"
       @close="assistantOpen = false"
     />

@@ -1,10 +1,15 @@
+const { splitAssistantText } = require("./assistantText");
+
 function trimHistory(history, maxCharacters = 24000) {
   const result = [];
   let size = 0;
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index];
     if (!["user", "assistant"].includes(message.role)) continue;
-    const content = String(message.content || "");
+    const raw = String(message.content || "");
+    const content =
+      message.role === "assistant" ? splitAssistantText(raw).answer : raw;
+    if (!content) continue;
     if (size + content.length > maxCharacters) break;
     result.unshift({ role: message.role, content });
     size += content.length;
@@ -45,14 +50,41 @@ function findUniqueText(code, oldText) {
   return firstIndex;
 }
 
-function editorTools(tools = []) {
-  return tools.filter(({ function: spec }) =>
-    ["qc_api", "qc_get_environment", "qc_run_command"].includes(spec.name)
+function editorTools(tools = [], hasDraft = true) {
+  const available = tools.filter(({ function: spec }) =>
+    ["qc_api", "qc_get_environment"].includes(spec.name)
   );
+  const run = tools.find((t) => t.function.name === "qc_run_command");
+  if (run && hasDraft) {
+    const { input, timeout, validateOnly } = run.function.parameters.properties;
+    available.push({
+      type: "function",
+      function: {
+        name: "run_current_command",
+        description:
+          "直接读取并运行编辑器当前草稿，不保存。只校验时传 validateOnly=true。无需传代码或命令配置。",
+        parameters: {
+          type: "object",
+          additionalProperties: false,
+          properties: { input, timeout, validateOnly },
+        },
+      },
+    });
+  }
+  return available;
+}
+
+function draftParams(draft, code, options = {}) {
+  const { input, timeout, validateOnly } = options;
+  const command = JSON.parse(JSON.stringify(draft));
+  command.cmd = code;
+  command.features.explain ||= "未命名草稿";
+  return { command, input, timeout, validateOnly };
 }
 
 module.exports = {
   editorTools,
+  draftParams,
   trimHistory,
   createInitialContext,
   findUniqueText,

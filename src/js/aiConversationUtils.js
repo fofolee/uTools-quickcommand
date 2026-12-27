@@ -33,6 +33,9 @@ function sanitizeConversationMessage(message) {
       : undefined,
     result: {
       success: result.success,
+      ...(message.toolName === "qc_create_command" && result.code
+        ? { code: result.code }
+        : {}),
       error: result.error,
       description: result.description,
       changedFields: Array.isArray(result.changedFields)

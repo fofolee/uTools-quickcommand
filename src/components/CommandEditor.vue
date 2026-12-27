@@ -173,6 +173,7 @@ export default {
     agentCommandAdapter() {
       return {
         read: () => createCommandContext(this.currentCommand),
+        readDraft: () => this.currentCommand,
         beginTask: () => this.beginAgentCommandTask(),
         applyPatch: (patch) => this.applyAgentCommandPatch(patch),
         rollbackTask: () => this.rollbackAgentCommandTask(),
