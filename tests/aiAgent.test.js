@@ -269,16 +269,120 @@ test("已存 AI 配置只执行一次 v1 迁移", () => {
 });
 
 let failed = 0;
-tests.forEach(({ name, run }) => {
-  try {
-    run();
-    console.log(`✓ ${name}`);
-  } catch (error) {
-    failed += 1;
-    console.error(`✗ ${name}`);
-    console.error(error);
-  }
-});
+async function runAll() {
+  const { chatAgent } = require("../plugin/lib/ai.js");
+  const makeSseResponse = (delta) => {
+    const line = `data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`;
+    const encoded = new TextEncoder().encode(line);
+    let sent = false;
+    return {
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (sent) return { done: true };
+            sent = true;
+            return { value: encoded, done: false };
+          },
+          releaseLock() {},
+        }),
+      },
+    };
+  };
 
-if (failed) process.exit(1);
-console.log(`\n${tests.length} tests passed`);
+  test("达到 maxSteps 时软着陆总结且末轮不传 tools", async () => {
+    const origFetch = global.fetch;
+    const bodies = [];
+    let callIdx = 0;
+    global.fetch = async (url, init) => {
+      bodies.push(JSON.parse(init.body));
+      callIdx += 1;
+      if (callIdx <= 2) {
+        return makeSseResponse({
+          tool_calls: [
+            {
+              index: 0,
+              id: `c${callIdx}`,
+              function: { name: "ping", arguments: `{"n":${callIdx}}` },
+            },
+          ],
+        });
+      }
+      return makeSseResponse({ content: "已完成收尾总结" });
+    };
+    try {
+      const res = await chatAgent(
+        {
+          prompt: "test",
+          tools: [{ type: "function", function: { name: "ping", parameters: {} } }],
+        },
+        { apiType: "openai", apiUrl: "https://example.com/v1", model: "m" },
+        { maxSteps: 2, executeTool: async () => ({ ok: true }) }
+      );
+      assert.strictEqual(res.success, true);
+      assert.strictEqual(res.reachedMaxSteps, true);
+      assert.strictEqual(res.result, "已完成收尾总结");
+      assert.strictEqual("tools" in bodies.at(-1), false);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  test("非连续重复调用不中断，连续 3 次相同调用触发熔断", async () => {
+    const origFetch = global.fetch;
+    const seq = [
+      { name: "read", args: "{}" },
+      { name: "edit", args: "{}" },
+      { name: "read", args: "{}" },
+      { name: "edit", args: "{}" },
+      { name: "read", args: "{}" },
+    ];
+    let i = 0;
+    global.fetch = async () => {
+      if (i < seq.length) {
+        const item = seq[i++];
+        return makeSseResponse({
+          tool_calls: [{ index: 0, id: `id${i}`, function: { name: item.name, arguments: item.args } }],
+        });
+      }
+      return makeSseResponse({ content: "ok" });
+    };
+    try {
+      const okRes = await chatAgent(
+        { prompt: "test", tools: [{ type: "function", function: { name: "read", parameters: {} } }] },
+        { apiType: "openai", apiUrl: "https://example.com/v1", model: "m" },
+        { maxSteps: 10, executeTool: async () => ({ ok: true }) }
+      );
+      assert.strictEqual(okRes.success, true);
+      assert.strictEqual(okRes.result, "ok");
+
+      global.fetch = async () =>
+        makeSseResponse({
+          tool_calls: [{ index: 0, id: "same", function: { name: "read", arguments: "{}" } }],
+        });
+      const failRes = await chatAgent(
+        { prompt: "test", tools: [{ type: "function", function: { name: "read", parameters: {} } }] },
+        { apiType: "openai", apiUrl: "https://example.com/v1", model: "m" },
+        { maxSteps: 10, executeTool: async () => ({ ok: true }) }
+      );
+      assert.strictEqual(failRes.success, false);
+      assert.match(failRes.error, /连续重复/);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  for (const { name, run } of tests) {
+    try {
+      await run();
+      console.log(`✓ ${name}`);
+    } catch (error) {
+      failed += 1;
+      console.error(`✗ ${name}`);
+      console.error(error);
+    }
+  }
+  if (failed) process.exit(1);
+  console.log(`\n${tests.length} tests passed`);
+}
+runAll();

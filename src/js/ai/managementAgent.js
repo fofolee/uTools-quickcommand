@@ -32,7 +32,7 @@ export async function runManagementAgent({
     apiConfig,
     {
       scope: "management",
-      maxSteps: 18,
+      maxSteps: 60,
       async executeTool(name, args) {
         const result = await agentCall(mcp, name, args, approve);
         if (result.command?.features?.icon?.startsWith("data:")) {

@@ -191,7 +191,7 @@
       }
     },
     "qc_run_command": {
-      "description": "传 code 运行已保存命令，或传 command 预览草稿。仅校验请传 command 和 validateOnly=true，不执行、不保存。执行返回 output、logs、durationMs，异步脚本应返回 Promise。HTML 仅预览，超时仅停止等待。",
+      "description": "传 code 运行已保存命令，或传 command 预览草稿。仅校验请传 command 和 validateOnly=true，不执行、不保存。执行返回 output、logs、durationMs，异步脚本应返回 Promise。HTML（含桌面组件）在隐藏沙箱中静默执行并返回日志与报错，不会弹窗；超时仅停止等待。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

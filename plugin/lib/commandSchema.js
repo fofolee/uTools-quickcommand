@@ -24,7 +24,7 @@ module.exports = `# 快捷命令数据结构
 
 - quickcommand：JavaScript，跑在插件沙箱里，可以用 quickcommand.* / utools.* / fs / require 等，通过 console.log 输出，输入优先读取 quickcommand.payload。异步脚本用返回 Promise 的表达式，例如 (async()=>{ ... })()
 - quickcomposer：可视化编排，内容在 flows 数组里（见下文）
-- html：HTML 页面，默认输出 html。预览仅请求界面渲染，不能读取 DOM。
+- html：HTML 页面，默认输出 html。Agent/MCP 运行时会在隐藏沙箱中静默执行并返回日志与报错，不弹出窗口。
 - shell / applescript / cmd / powershell / python / javascript / ruby / php / c / csharp / lua / perl：对应语言的脚本文件
 - custom：自定义解释器，额外需要 customOptions: { bin, argv, ext }
 

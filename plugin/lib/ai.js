@@ -537,15 +537,16 @@ async function requestOpenAIAgentRound(
     API_ENDPOINTS[API_TYPES.OPENAI].chat
   );
   const config = buildRequestConfig(apiConfig);
+  const body = {
+    model: apiConfig.model,
+    messages,
+    stream: true,
+  };
+  if (tools?.length) body.tools = tools;
   const response = await fetch(url, {
     method: "POST",
     headers: config.headers,
-    body: JSON.stringify({
-      model: apiConfig.model,
-      messages,
-      tools,
-      stream: true,
-    }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!response.ok) {
@@ -598,15 +599,16 @@ async function requestOllamaAgentRound(
     apiConfig.apiUrl,
     API_ENDPOINTS[API_TYPES.OLLAMA].chat
   );
+  const body = {
+    model: apiConfig.model,
+    messages,
+    stream: true,
+  };
+  if (tools?.length) body.tools = tools;
   const response = await fetch(url, {
     method: "POST",
     headers: buildRequestConfig(apiConfig).headers,
-    body: JSON.stringify({
-      model: apiConfig.model,
-      messages,
-      tools,
-      stream: true,
-    }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!response.ok) {
@@ -783,7 +785,7 @@ async function chatAgent(content, apiConfig, options = {}) {
     executeTool = async () => {
       throw new Error("未配置工具执行器");
     },
-    maxSteps = 8,
+    maxSteps = 60,
   } = options;
   const callbacks = { onStream, onToolStart, onToolEnd };
   const controller = {
@@ -831,17 +833,18 @@ async function chatAgent(content, apiConfig, options = {}) {
       return { success: true, result, steps: 1 };
     }
 
-    const repeatedCalls = new Map();
+    let lastFingerprint = "";
+    let consecutiveRepeats = 0;
+    const requestRound =
+      apiConfig.apiType === API_TYPES.OPENAI
+        ? requestOpenAIAgentRound
+        : requestOllamaAgentRound;
     for (let step = 1; step <= maxSteps; step++) {
       if (controller.cancelled) {
         return { success: false, cancelled: true, error: "请求已取消" };
       }
       const abortController = new AbortController();
       controller.setCurrent(abortController);
-      const requestRound =
-        apiConfig.apiType === API_TYPES.OPENAI
-          ? requestOpenAIAgentRound
-          : requestOllamaAgentRound;
       const round = await requestRound(
         messages,
         tools,
@@ -866,10 +869,14 @@ async function chatAgent(content, apiConfig, options = {}) {
       });
       for (const toolCall of round.toolCalls) {
         const fingerprint = `${toolCall.function.name}:${toolCall.function.arguments}`;
-        const repeats = (repeatedCalls.get(fingerprint) || 0) + 1;
-        repeatedCalls.set(fingerprint, repeats);
-        if (repeats > 2) {
-          throw new Error(`Agent 重复调用工具：${toolCall.function.name}`);
+        if (fingerprint === lastFingerprint) {
+          consecutiveRepeats += 1;
+        } else {
+          lastFingerprint = fingerprint;
+          consecutiveRepeats = 1;
+        }
+        if (consecutiveRepeats >= 3) {
+          throw new Error(`Agent 连续重复调用工具：${toolCall.function.name}`);
         }
         const result = await executeAgentTool(
           toolCall,
@@ -888,7 +895,31 @@ async function chatAgent(content, apiConfig, options = {}) {
         messages.push(message);
       }
     }
-    throw new Error(`Agent 已达到最大步骤数（${maxSteps}）`);
+    // 到达安全上限时做一次无工具收尾总结，保留已完成进展而非直接抛错。
+    if (controller.cancelled) {
+      return { success: false, cancelled: true, error: "请求已取消" };
+    }
+    messages.push({
+      role: "system",
+      content: `已达到本轮最大工具调用步数（${maxSteps}）。请立即停止调用工具，简要总结已完成的内容、验证结果及仍待处理的问题。`,
+    });
+    const finalAbortController = new AbortController();
+    controller.setCurrent(finalAbortController);
+    const finalRound = await requestRound(
+      messages,
+      [],
+      apiConfig,
+      finalAbortController.signal,
+      onStream
+    );
+    onStream("", true);
+    return {
+      success: true,
+      result:
+        finalRound.content || "已达到本轮最大步骤数，请继续指示下一步操作。",
+      steps: maxSteps,
+      reachedMaxSteps: true,
+    };
   } catch (error) {
     if (error.name === "AbortError" || controller.cancelled) {
       return { success: false, cancelled: true, error: "请求已取消" };
