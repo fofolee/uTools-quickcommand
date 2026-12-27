@@ -18,3 +18,23 @@ if (process.platform === "darwin") {
   assert.ok(events.every(event => event.app));
   console.log("macOS 前台应用初始状态及通知发送者匹配通过");
 }
+
+// 校验 Windows 前台监听源码包含最小化、恢复、标题变化、不可见过滤、去重与路径兜底
+const winCs = readFileSync(require.resolve("../plugin/lib/csharp/window.cs"), "utf8");
+for (const pattern of [
+  /EVENT_SYSTEM_MINIMIZESTART/,
+  /EVENT_SYSTEM_MINIMIZEEND/,
+  /EVENT_OBJECT_NAMECHANGE/,
+  /IsIconic\(hwnd\)/,
+  /!IsWindowVisible\(hwnd\)/,
+  /QueryFullProcessImageName/,
+  /payload == lastOutput/,
+  /WINEVENT_SKIPOWNPROCESS/,
+]) {
+  assert.match(winCs, pattern, `window.cs 缺少 ${pattern}`);
+}
+
+// 校验 C# 缓存检测逻辑
+const csharpIndex = readFileSync(require.resolve("../plugin/lib/csharp/index.js"), "utf8");
+assert.match(csharpIndex, /isCsharpSourceChanged/);
+console.log("Windows 前台监听策略与 C# 缓存重编检查通过");

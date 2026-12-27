@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const iconv = require("iconv-lite");
@@ -96,29 +97,56 @@ const getCsharpFeatureCs = (feature) => {
   return path.join(__dirname, feature + ".cs");
 };
 
+const getSourceHash = (srcCsPath) => {
+  return crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(srcCsPath))
+    .digest("hex");
+};
+
+const isCsharpSourceChanged = (srcCsPath, hashPath) => {
+  try {
+    if (!fs.existsSync(hashPath)) return true;
+    return fs.readFileSync(hashPath, "utf8").trim() !== getSourceHash(srcCsPath);
+  } catch {
+    return true;
+  }
+};
+
 const getCsharpFeatureExe = async (feature, alwaysBuildNewExe = false, name = feature) => {
   const exePath = getQuickcommandFolderFile(name, "exe");
-  if (!fs.existsSync(exePath) || alwaysBuildNewExe) {
-    await buildCsharpFeature(feature, exePath, name);
+  const srcCsPath = getCsharpFeatureCs(feature);
+  const hashPath = getQuickcommandFolderFile(name, "hash");
+  if (!fs.existsSync(exePath) || alwaysBuildNewExe || isCsharpSourceChanged(srcCsPath, hashPath)) {
+    await buildCsharpFeature(feature, exePath, name, hashPath);
   }
   return exePath;
 };
 
-const buildCsharpFeature = async (feature, exePath, name) => {
+const buildCsharpFeature = async (feature, exePath, name, hashPath) => {
   return new Promise((resolve, reject) => {
     const srcCsPath = getCsharpFeatureCs(feature);
     const destCsPath = getQuickcommandFolderFile(name, "cs");
     const { path: cscPath } = getCscPath();
     const references = getFeatureReferences(feature);
+    let sourceHash = "";
+    try {
+      sourceHash = getSourceHash(srcCsPath);
+    } catch {}
 
     fs.copyFile(srcCsPath, destCsPath, (err) => {
       if (err) return reject(err.toString());
       const command = `${cscPath} /nologo ${references}/out:"${exePath}" "${destCsPath}"`;
       console.log(command);
       child_process.exec(command, { encoding: null }, (err, stdout) => {
-        if (err) return reject(iconv.decode(stdout, "gbk"));
-        else resolve(iconv.decode(stdout, "gbk"));
         fs.unlink(destCsPath, () => {});
+        if (err) return reject(iconv.decode(stdout, "gbk"));
+        if (hashPath && sourceHash) {
+          try {
+            fs.writeFileSync(hashPath, sourceHash, "utf8");
+          } catch {}
+        }
+        resolve(iconv.decode(stdout, "gbk"));
       });
     });
   });

@@ -67,6 +67,17 @@ public class WindowManager
   [DllImport("user32.dll")]
   private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+  private static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern bool CloseHandle(IntPtr hObject);
+
+  private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
   [StructLayout(LayoutKind.Sequential)]
   private struct RECT
   {
@@ -105,33 +116,136 @@ public class WindowManager
   private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   #endregion
 
-  // 只订阅前台窗口变化。回调在本进程消息循环执行，不注入目标进程。
+  // 监听前台切换、最小化/恢复及前台窗口标题变化。回调在本进程消息循环执行，不注入目标进程。
   private delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd,
     int objectId, int childId, uint thread, uint time);
   [DllImport("user32.dll")]
   private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module,
     WinEventProc callback, uint process, uint thread, uint flags);
 
+  private static string TryQueryProcessPath(uint processId)
+  {
+    IntPtr hProcess = IntPtr.Zero;
+    try
+    {
+      hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+      if (hProcess == IntPtr.Zero) return "";
+      uint size = 1024;
+      StringBuilder buffer = new StringBuilder((int)size);
+      if (QueryFullProcessImageName(hProcess, 0, buffer, ref size))
+      {
+        return buffer.ToString();
+      }
+    }
+    catch { }
+    finally
+    {
+      if (hProcess != IntPtr.Zero) CloseHandle(hProcess);
+    }
+    return "";
+  }
+
   private static void WatchForeground()
   {
     Console.OutputEncoding = new UTF8Encoding(false);
     var json = new JavaScriptSerializer();
-    WinEventProc publish = delegate {
-      IntPtr hwnd = GetForegroundWindow();
-      Console.WriteLine(hwnd == IntPtr.Zero ? "null" : json.Serialize(GetBasicWindowInfo(hwnd)));
+    string lastOutput = null;
+    IntPtr lastHwnd = IntPtr.Zero;
+
+    var timer = new System.Windows.Forms.Timer();
+    Action<string> emit = delegate(string payload)
+    {
+      if (payload == lastOutput) return;
+      lastOutput = payload;
+      Console.WriteLine(payload);
     };
-    const uint EVENT_SYSTEM_FOREGROUND = 3;
-    if (SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
-        IntPtr.Zero, publish, 0, 0, 0) == IntPtr.Zero) return;
+
+    Action<int> scheduleRecheck = delegate(int delayMs)
+    {
+      timer.Stop();
+      timer.Interval = delayMs;
+      timer.Start();
+    };
+
+    Action<IntPtr, bool> publishHandle = delegate(IntPtr hwnd, bool retryEmptyTitle)
+    {
+      if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !IsWindowVisible(hwnd))
+      {
+        lastHwnd = IntPtr.Zero;
+        emit("null");
+        return;
+      }
+      var info = GetBasicWindowInfo(hwnd);
+      lastHwnd = hwnd;
+      emit(json.Serialize(info));
+      if (retryEmptyTitle && string.IsNullOrEmpty(info["title"] as string))
+      {
+        scheduleRecheck(150);
+      }
+    };
+
+    timer.Tick += delegate
+    {
+      timer.Stop();
+      publishHandle(GetForegroundWindow(), false);
+    };
+
+    WinEventProc onEvent = delegate(IntPtr hook, uint evt, IntPtr hwnd,
+      int objectId, int childId, uint thread, uint time)
+    {
+      const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+      const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+      const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+      const uint EVENT_OBJECT_NAMECHANGE = 0x800C;
+
+      if (evt == EVENT_SYSTEM_MINIMIZESTART)
+      {
+        if (hwnd != IntPtr.Zero && (hwnd == lastHwnd || hwnd == GetForegroundWindow()))
+        {
+          lastHwnd = IntPtr.Zero;
+          emit("null");
+          scheduleRecheck(80);
+        }
+        return;
+      }
+      if (evt == EVENT_OBJECT_NAMECHANGE)
+      {
+        if (objectId == 0 && hwnd != IntPtr.Zero && hwnd == GetForegroundWindow())
+        {
+          publishHandle(hwnd, false);
+        }
+        return;
+      }
+      if (evt == EVENT_SYSTEM_FOREGROUND || evt == EVENT_SYSTEM_MINIMIZEEND)
+      {
+        IntPtr target = GetForegroundWindow();
+        if (target == IntPtr.Zero) target = hwnd;
+        publishHandle(target, true);
+      }
+    };
+
+    const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    const uint EV_FOREGROUND = 0x0003;
+    const uint EV_MINIMIZESTART = 0x0016;
+    const uint EV_MINIMIZEEND = 0x0017;
+    const uint EV_NAMECHANGE = 0x800C;
+    if (SetWinEventHook(EV_FOREGROUND, EV_FOREGROUND,
+        IntPtr.Zero, onEvent, 0, 0, WINEVENT_SKIPOWNPROCESS) == IntPtr.Zero) return;
+    SetWinEventHook(EV_MINIMIZESTART, EV_MINIMIZEEND,
+        IntPtr.Zero, onEvent, 0, 0, WINEVENT_SKIPOWNPROCESS);
+    SetWinEventHook(EV_NAMECHANGE, EV_NAMECHANGE,
+        IntPtr.Zero, onEvent, 0, 0, WINEVENT_SKIPOWNPROCESS);
+
     var parent = new System.Threading.Thread(new System.Threading.ThreadStart(delegate {
       Console.ReadLine();
       Environment.Exit(0);
     }));
     parent.IsBackground = true;
     parent.Start();
-    publish(IntPtr.Zero, 0, IntPtr.Zero, 0, 0, 0, 0);
+    publishHandle(GetForegroundWindow(), true);
     System.Windows.Forms.Application.Run();
-    GC.KeepAlive(publish);
+    GC.KeepAlive(onEvent);
+    GC.KeepAlive(timer);
   }
 
   public static void Main(string[] args)
@@ -366,7 +480,15 @@ public class WindowManager
     {
       var process = Process.GetProcessById((int)processId);
       processName = process.ProcessName;
-      processPath = process.MainModule.FileName;
+      try
+      {
+        processPath = process.MainModule.FileName;
+      }
+      catch { }
+      if (string.IsNullOrEmpty(processPath))
+      {
+        processPath = TryQueryProcessPath(processId);
+      }
     }
     catch { }
 
