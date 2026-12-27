@@ -30,8 +30,8 @@ defineEmits(["suggest", "select"]);
 const suggestions = props.management
   ? [
       { icon: "help_outline", text: "快捷命令能做什么？" },
-      { icon: "add", text: "创建一个文本去重命令" },
-      { icon: "category", text: "按标签列出我的命令" },
+      { icon: "add", text: "创建IP归属地查询工具" },
+      { icon: "category", text: "创建一个内存监控小组件" },
     ]
   : [
       { icon: "add", text: "帮我编写一个脚本" },
