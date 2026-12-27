@@ -18,6 +18,7 @@
           dense
           borderless
           v-model="query"
+          :debounce="120"
           placeholder="搜索历史对话"
           class="q-px-sm"
         >
@@ -26,40 +27,48 @@
         <div v-if="!matches.length" class="q-pa-md text-grey">
           暂无匹配的对话
         </div>
-        <q-item
-          v-for="item in matches"
-          :key="item.id"
-          dense
-          clickable
-          :active="active === item.id"
-          @click="$emit('select', item.id)"
-          v-close-popup
+        <q-virtual-scroll
+          v-else
+          :key="query"
+          :items="matches"
+          :virtual-scroll-item-size="54"
+          style="max-height: 264px"
+          v-slot="{ item }"
         >
-          <q-item-section>
-            <q-item-label class="ellipsis">{{ item.title }}</q-item-label>
-            <q-item-label caption>{{
-              new Date(item.updatedAt).toLocaleString()
-            }}</q-item-label>
-          </q-item-section>
-          <q-btn
+          <q-item
+            :key="item.id"
             dense
-            round
-            flat
-            size="xs"
-            icon="edit"
-            aria-label="重命名"
-            @click.stop="edit(item)"
-          />
-          <q-btn
-            dense
-            round
-            flat
-            size="xs"
-            icon="delete_outline"
-            aria-label="删除"
-            @click.stop="edit(item, true)"
-          />
-        </q-item>
+            clickable
+            :active="active === item.id"
+            @click="$emit('select', item.id)"
+            v-close-popup
+          >
+            <q-item-section>
+              <q-item-label class="ellipsis">{{ item.title }}</q-item-label>
+              <q-item-label caption>{{
+                new Date(item.updatedAt).toLocaleString()
+              }}</q-item-label>
+            </q-item-section>
+            <q-btn
+              dense
+              round
+              flat
+              size="xs"
+              icon="edit"
+              aria-label="重命名"
+              @click.stop="edit(item)"
+            />
+            <q-btn
+              dense
+              round
+              flat
+              size="xs"
+              icon="delete_outline"
+              aria-label="删除"
+              @click.stop="edit(item, true)"
+            />
+          </q-item>
+        </q-virtual-scroll>
       </div>
     </q-menu>
   </q-btn>
@@ -71,9 +80,10 @@ export default {
   data: () => ({ query: "" }),
   computed: {
     matches() {
-      return this.items.filter((i) =>
-        i.title.toLowerCase().includes(this.query.trim().toLowerCase())
-      );
+      const query = this.query.trim().toLowerCase();
+      return query
+        ? this.items.filter((i) => i.title.toLowerCase().includes(query))
+        : this.items;
     },
   },
   methods: {
