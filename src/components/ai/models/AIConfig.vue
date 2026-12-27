@@ -124,7 +124,7 @@ import {
   supportsUTools,
 } from "js/ai/modelConfig";
 import { getUniqueId } from "js/common/uuid";
-import mcpDefaults from "../../../../plugin/lib/mcpDefaults.json";
+const { normalizePermissions } = require("../../../../plugin/lib/agentPermissions");
 import ModelIcon from "./ModelIcon.vue";
 import ModelForm from "./ModelForm.vue";
 import AgentPermissions from "./AgentPermissions.vue";
@@ -149,10 +149,7 @@ export default {
         configs.find((c) => c.id === this.selectedId)?.id ||
         configs[0]?.id ||
         "add",
-      permissions: {
-        ...mcpDefaults,
-        ...this.$root.nativeProfile.mcpPermissions,
-      },
+      permissions: normalizePermissions(this.$root.nativeProfile.mcpPermissions),
       error: "",
     };
   },

@@ -18,7 +18,7 @@
       @select="selectThread"
       @suggest="suggest"
     />
-    <RunApproval ref="approval" />
+    <RunApproval ref="approval" :mode="$root.nativeProfile.mcpPermissions?.run" />
     <ChatComposer
       ref="composer"
       v-model:prompt="prompt"

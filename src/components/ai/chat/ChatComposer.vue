@@ -88,7 +88,7 @@
         :round="!management"
         :size="management ? undefined : 'sm'"
         :label="management ? '新对话' : ''"
-        :icon="mdiNewBox"
+        :icon="mdiCommentPlusOutline"
         aria-label="新对话"
         :disable="streamingResponse"
         @click="$emit('select', '')"
@@ -142,7 +142,7 @@
   </div>
 </template>
 <script setup>
-import { mdiNewBox } from "@quasar/extras/mdi-v6/index.mjs";
+import { mdiCommentPlusOutline } from "@quasar/extras/mdi-v6/index.mjs";
 import { useChatAttachments } from "js/ai/chatAttachments";
 import { ref, computed } from "vue";
 import ChatMoreMenu from "./ChatMoreMenu.vue";

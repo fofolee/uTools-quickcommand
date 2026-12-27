@@ -4,7 +4,7 @@ const store = require("./commandStore");
 const api = require("./mcpApi");
 const schema = require("./commandSchema");
 const { tools } = require("../plugin.json");
-const defaults = require("./mcpDefaults.json");
+const { normalizePermissions } = require("./agentPermissions");
 const host = window.utools;
 const labels = { read: "读取", write: "写入", run: "运行", delete: "删除" };
 const TOOL_GROUPS = {
@@ -18,9 +18,9 @@ const TOOL_GROUPS = {
 function getPermissions() {
   try {
     const profile = host.db.get(`cfg_${host.getNativeId()}_profile`);
-    return { ...defaults, ...profile?.data?.mcpPermissions };
+    return normalizePermissions(profile?.data?.mcpPermissions);
   } catch {
-    return { read: false, write: false, run: false, delete: false };
+    return { read: false, write: false, run: "deny", delete: false };
   }
 }
 
@@ -184,9 +184,9 @@ function execute(params) {
 }
 
 const handlers = {
-  qc_get_environment: ({ includeSchema }) => ({
+  qc_get_environment: ({ includeSchema }, permissions) => ({
     ...api.environment(),
-    permissions: getPermissions(),
+    permissions,
     uiReady: !!window.qcBridge,
     ...(includeSchema === true ? { schema } : {}),
   }),
@@ -224,21 +224,36 @@ const handlers = {
 const groupOf = (name) =>
   Object.keys(TOOL_GROUPS).find((group) => TOOL_GROUPS[group].includes(name));
 const withPermissionCheck =
-  (name) =>
+  (name, internal = false, approve) =>
   async (params = {}) => {
     const group =
       name === "qc_run_command" && params?.validateOnly === true
         ? "public"
         : groupOf(name);
     if (!group) return { ok: false, error: "未知工具" };
-    const permissions = getPermissions();
+    const { run: runMode, ...other } = getPermissions();
+    const permissions = {
+      ...other,
+      runMode,
+      run: runMode === "allow" || (internal && runMode === "ask"),
+    };
     if (group !== "public" && permissions[group] !== true)
-      return { ok: false, error: `AI 配置中未开启「${labels[group]}」权限` };
+      return {
+        ok: false,
+        error: group === "run" && runMode === "ask"
+          ? "运行权限为「每次询问」，外部 MCP 无法请求确认，已禁止执行"
+          : `AI 配置中未开启「${labels[group]}」权限`,
+      };
     try {
+      // 确认回调只由内置助手传入，MCP 请求参数不能标记为已授权。
+      if (group === "run" && runMode === "ask") {
+        if ((await approve?.(params)) !== true || getPermissions().run === "deny")
+          return { ok: false, error: "未获准执行，请停止运行并说明未验证的部分" };
+      }
       const creating = name === "qc_create_command";
       const saving = creating || name === "qc_update_command";
       if (saving) params = await prepareIcon(params, creating);
-      const result = await handlers[name](params);
+      const result = await handlers[name](params, name === "qc_get_environment" ? permissions : undefined);
       if (saving && result.command)
         scheduleIcon(params, result, creating, store, () => getPermissions().write === true);
       if (!permissions.read && group !== "public") delete result.command;
@@ -268,6 +283,6 @@ module.exports = {
         function: { name, description, parameters: inputSchema },
       })
     ),
-    call: (name, args) => withPermissionCheck(name)(args),
+    call: (name, args, approve) => withPermissionCheck(name, true, approve)(args),
   },
 };

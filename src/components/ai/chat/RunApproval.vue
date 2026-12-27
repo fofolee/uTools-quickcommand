@@ -1,22 +1,32 @@
 <template>
-  <section v-if="request" class="approval">
-    <strong>允许在本机运行{{ request.command?.program || "命令" }}？</strong>
-    <div>{{ request.command?.features?.explain || request.code }}</div>
-    <pre>{{ request.command?.cmd || JSON.stringify(request.command?.flows) || request.code }}<template v-if="request.input != null">{{ "\n输入：" + request.input }}</template></pre>
-    <div class="row justify-end">
-      <q-btn flat dense label="拒绝" @click="finish(false)" />
-      <q-btn flat dense label="本次对话允许" @click="allowThread" />
-      <q-btn
-        unelevated
-        dense
-        color="primary"
-        label="运行一次"
-        @click="finish(true)"
-      />
-    </div>
-  </section>
+  <q-dialog :model-value="!!request" @update:model-value="finish(false)">
+    <q-card v-if="request" class="approval">
+      <strong
+        >允许在本机运行{{
+          request.command?.program ? " " + request.command.program : "命令"
+        }}？</strong
+      >
+      <div class="q-mt-xs">
+        {{ request.command?.features?.explain || request.code }}
+      </div>
+      <pre
+        v-if="
+          request.command || request.input != null
+        ">{{ request.command?.cmd || JSON.stringify(request.command?.flows) }}<template v-if="request.input != null">{{ "\n输入：" + request.input }}</template></pre>
+      <div class="row justify-end q-mt-md">
+        <q-btn flat label="拒绝" @click="finish(false)" />
+        <q-btn outline color="primary" label="运行一次" @click="finish(true)" />
+        <q-btn
+          unelevated
+          color="primary"
+          label="本次对话允许"
+          @click="allowThread"
+        />
+      </div>
+    </q-card>
+  </q-dialog>
   <q-btn
-    v-else-if="allowed"
+    v-if="allowed"
     flat
     dense
     size="sm"
@@ -26,7 +36,8 @@
   />
 </template>
 <script setup>
-import { ref, shallowRef, onBeforeUnmount } from "vue";
+import { ref, shallowRef, onBeforeUnmount, watch } from "vue";
+const props = defineProps({ mode: [String, Boolean] });
 const request = shallowRef(null),
   allowed = ref(false);
 let resolve;
@@ -49,25 +60,28 @@ function reset() {
   allowed.value = false;
   finish(false);
 }
+watch(() => props.mode, reset);
 onBeforeUnmount(reset);
 defineExpose({ ask, reset });
 </script>
 <style scoped>
 .approval {
-  margin: 0 10px;
-  padding: 10px;
+  width: 460px;
+  padding: 20px;
+  background: var(--utools-bg-color);
   border: 1px solid var(--q-primary-opacity-40);
   border-radius: 12px;
-  max-height: 45%;
+  max-height: 85vh;
   overflow: auto;
   overflow-wrap: anywhere;
 }
 pre {
   white-space: pre-wrap;
-  background: var(--ai-code);
+  background: color-mix(in srgb, var(--q-primary) 10%, transparent);
   padding: 8px;
   border-radius: 6px;
-  max-height: 96px;
+  max-height: 36vh;
+  user-select: text;
   overflow: auto;
 }
 .row {

@@ -5,6 +5,7 @@ const tools = {};
 global.window = {
   utools: {
     getNativeId: () => "test",
+    getAppVersion: () => "8.0.0",
     db: { get: () => ({ data: { mcpPermissions: permissions } }) },
     registerTool: (name, handler) => (tools[name] = handler),
   },
@@ -21,7 +22,7 @@ assert.deepEqual(Object.values(TOOL_GROUPS).flat().sort(), names);
 assert.deepEqual(getPermissions(), {
   read: true,
   write: true,
-  run: true,
+  run: "ask",
   delete: false,
 });
 const index = require("../plugin/lib/apiIndex.json");
@@ -130,8 +131,24 @@ async function test() {
   const snippet = { program: "javascript", code: "console.log(6 * 7)", reason: "计算" };
   const run = (approve) => agentCall(internal, "run_snippet", snippet, approve);
   assert.match((await run(() => true)).error, /权限/);
-  permissions.run = true;
+  assert.equal(getPermissions().run, "deny");
+  window.getuToolsLite = () => window.utools;
+  const params = { command };
+  const neverAsk = () => { throw Error("不应请求确认"); };
+  permissions.run = "deny";
+  assert.match((await run(neverAsk)).error, /权限/);
+  assert.match((await internal.call("qc_run_command", params, neverAsk)).error, /权限/);
+  assert.equal((await validate(command)).ok, true);
+  permissions.run = "ask";
+  assert.equal((await tools.qc_get_environment()).permissions.run, false);
+  assert.equal((await internal.call("qc_get_environment")).permissions.run, true);
+  assert.match((await tools.qc_run_command({ ...params, approved: true })).error, /禁止执行/);
+  assert.match((await tools.qc_run_command({ code: "saved" })).error, /禁止执行/);
+  assert.equal((await tools.qc_run_command({ ...params, validateOnly: true })).ok, true);
   assert.match((await run(() => false)).error, /未获准/);
+  assert.match((await internal.call("qc_run_command", params)).error, /未获准/);
+  assert.match((await run(() => { permissions.run = "deny"; return true; })).error, /未获准/);
+  permissions.run = "ask";
   window.qcBridge = {
     runCommand({ cmd, features }) {
       assert.equal(features.code, undefined);
@@ -140,6 +157,13 @@ async function test() {
     },
   };
   assert.equal((await run(() => true)).output, "42");
+  assert.equal((await internal.call("qc_run_command", params, () => true)).output, "1");
+  permissions.run = true;
+  assert.equal(getPermissions().run, "allow");
+  permissions.run = "allow";
+  assert.equal((await run(neverAsk)).output, "42");
+  assert.equal((await tools.qc_run_command(params)).output, "1");
+  assert.equal((await tools.qc_get_environment()).permissions.run, true);
   delete window.qcBridge;
   await testAgentScopes();
   await require("./iconProviders.test")();

@@ -57,9 +57,7 @@ async function agentCall(mcp, name, args, approve) {
   } else if (name !== "qc_run_command") {
     return mcp.call(name, args);
   }
-  if (args.validateOnly !== true && !(await approve?.(args)))
-    return { ok: false, error: "未获准执行，请停止运行并说明未验证的部分" };
-  const result = await mcp.call("qc_run_command", args);
+  const result = await mcp.call("qc_run_command", args, approve);
   delete result.command;
   return result;
 }

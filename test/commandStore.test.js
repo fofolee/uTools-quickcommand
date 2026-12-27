@@ -152,7 +152,7 @@ async function testMergedTools() {
     runCommand: command => ({ output: [command.cmd] }),
   };
   const use = async (name, args) => {
-    const result = await call("qc_" + name, args);
+    const result = await call("qc_" + name, args, () => true);
     assert.strictEqual(result.ok, true, result.error);
     return result;
   };
