@@ -72,8 +72,8 @@
         <q-btn flat icon="groups" label="分享中心" @click="goShareCenter" />
         <q-btn
           flat
-          icon="settings"
-          label="设置"
+          icon="menu"
+          label="更多"
           class="settings-trigger"
           :aria-expanded="settings"
           @click="settings = !settings"

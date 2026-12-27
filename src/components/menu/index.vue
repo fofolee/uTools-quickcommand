@@ -18,16 +18,16 @@
         round
         dense
         icon="arrow_back"
-        aria-label="返回设置"
+        aria-label="返回"
         @click="section = 'home'"
       />
-      <strong class="col">{{ sections[section]?.title || "设置" }}</strong>
+      <strong class="col">{{ sections[section]?.title || "更多" }}</strong>
       <q-btn
         flat
         round
         dense
         icon="close"
-        aria-label="关闭设置"
+        aria-label="关闭"
         v-close-popup
       />
     </header>
@@ -48,7 +48,7 @@
             class="favorite"
             @click="favorite ? unMarkTag() : (showPanelConf = true)"
           >
-            <q-icon :name="favorite ? 'star' : 'star_outline'" size="19px" />
+            <q-icon :name="favorite ? 'star' : 'star_outline'" size="18px" />
             <span class="ellipsis">{{ currentTag }}</span>
             <small>{{ favorite ? "取消收藏" : "收藏标签" }}</small>
             <q-tooltip>收藏后可在 uTools 搜索标签名直接打开面板</q-tooltip>
@@ -153,11 +153,11 @@ export default {
       showEnv: false,
       sections: {
         commands: { title: "命令管理", icon: "dashboard_customize" },
-        tools: { title: "实用功能", icon: "widgets" },
         ai: { title: "AI 设置", icon: "auto_awesome", dialog: "showAIConfig" },
-        env: { title: "环境配置", icon: "terminal", dialog: "showEnv" },
-        theme: { title: "外观", icon: "palette", premium: true },
         dock: { title: "桌面悬浮栏", icon: "picture_in_picture_alt", premium: true },
+        theme: { title: "外观", icon: "palette", premium: true },
+        env: { title: "环境配置", icon: "terminal", dialog: "showEnv" },
+        tools: { title: "扩展工具", icon: "widgets" },
         about: {
           title: "关于和帮助",
           icon: "help_outline",
@@ -291,12 +291,15 @@ nav button {
 }
 .favorite {
   width: 100%;
+  min-height: 36px;
+  padding: 5px 9px;
+  gap: 10px;
+  border-radius: 9px;
   font-size: 13px;
-  background: var(--q-primary-opacity-10);
+  background: transparent;
 }
-.favorite .q-icon,
 .favorite small {
-  color: var(--q-primary);
+  opacity: 0.68;
 }
 .favorite small,
 nav button .q-icon + .q-icon {
