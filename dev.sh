@@ -1,4 +1,10 @@
 #!/bin/sh
-git pull
-cd plugin && npm i && cd .. && npm i
-quasar dev
+set -eu
+
+cd "$(dirname "$0")"
+
+if [ ! -d node_modules ] || [ ! -d plugin/node_modules ]; then
+  npm run setup
+fi
+
+exec npm run dev
