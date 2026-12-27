@@ -117,8 +117,9 @@ import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import CreatedCommand from "./chat/CreatedCommand.vue";
 import AssistantReply from "./chat/AssistantReply.vue";
 
-const isRun = (name) => ["qc_run_command", "run_current_command"].includes(name);
+const isRun = (name) => ["qc_run_command", "run_current_command", "run_snippet"].includes(name);
 const toolLabels = {
+  run_snippet: "执行代码片段",
   run_current_command: "运行当前草稿",
   qc_list_commands: "查询命令",
   qc_get_command: "读取命令",

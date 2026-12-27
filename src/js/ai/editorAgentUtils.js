@@ -1,3 +1,4 @@
+const { withSnippet } = require("./agentRun");
 const { splitAssistantText } = require("./assistantText");
 
 function trimHistory(history, maxCharacters = 24000) {
@@ -71,7 +72,7 @@ function editorTools(tools = [], hasDraft = true) {
       },
     });
   }
-  return available;
+  return withSnippet(tools, available);
 }
 
 function draftParams(draft, code, options = {}) {

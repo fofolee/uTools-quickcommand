@@ -126,6 +126,21 @@ async function test() {
   ])
     assert.equal((await validate(draft)).ok, false);
   console.log("MCP 内部接口、声明、权限和校验通过");
+  const { agentCall } = require("../src/js/ai/agentRun");
+  const snippet = { program: "javascript", code: "console.log(6 * 7)", reason: "计算" };
+  const run = (approve) => agentCall(internal, "run_snippet", snippet, approve);
+  assert.match((await run(() => true)).error, /权限/);
+  permissions.run = true;
+  assert.match((await run(() => false)).error, /未获准/);
+  window.qcBridge = {
+    runCommand({ cmd, features }) {
+      assert.equal(features.code, undefined);
+      const output = require("child_process").execFileSync(process.execPath, ["-e", cmd]);
+      return { ok: true, output: output.toString().trim() };
+    },
+  };
+  assert.equal((await run(() => true)).output, "42");
+  delete window.qcBridge;
   await testAgentScopes();
   await require("./iconProviders.test")();
 }

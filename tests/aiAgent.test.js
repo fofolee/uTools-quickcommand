@@ -39,16 +39,16 @@ test("图片按服务格式发送，历史记录只存张数", () => {
   assert.deepEqual(sanitizeConversationMessage({...text,images:[url],imageCount:1}),{...text,imageCount:1});
 });
 
-test("侧栏仅公开当前草稿运行工具，复用 MCP 运行参数", () => {
+test("侧栏提供片段与当前草稿运行工具，复用 MCP 运行参数", () => {
   const tools = Object.entries(require("../plugin/plugin.json").tools).map(
     ([name,spec]) => ({ function: { name, parameters: spec.inputSchema } })
   );
   const available = editorTools(tools);
   assert.deepStrictEqual(available.map(t=>t.function.name).sort(),
-    ["qc_api", "qc_get_environment", "run_current_command"]);
+    ["qc_api", "qc_get_environment", "run_current_command", "run_snippet"]);
   const run = available.find(t=>t.function.name==="run_current_command");
   assert.deepStrictEqual(Object.keys(run.function.parameters.properties).sort(),["input","timeout","validateOnly"]);
-  assert.equal(editorTools(tools,false).length,2);
+  assert.equal(editorTools(tools,false).length,3);
 });
 
 test("执行最新代码和真实配置，忽略模型传入的命令和编号，不改写草稿", () => {

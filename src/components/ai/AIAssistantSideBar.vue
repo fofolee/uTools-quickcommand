@@ -18,6 +18,7 @@
       @select="selectThread"
       @suggest="suggest"
     />
+    <RunApproval ref="approval" />
     <ChatComposer
       ref="composer"
       v-model:prompt="prompt"
@@ -41,6 +42,7 @@
 </template>
 <script>
 import { defineComponent } from "vue";
+import RunApproval from "./chat/RunApproval.vue";
 import ChatComposer from "./chat/ChatComposer.vue";
 import AssistantWelcome from "./chat/AssistantWelcome.vue";
 import AIChatHistory from "components/ai/AIChatHistory.vue";
@@ -61,6 +63,7 @@ const CHANGE_TOOL_NAMES = [
 export default defineComponent({
   name: "AIAssistantSideBar",
   components: {
+    RunApproval,
     ChatComposer,
     AssistantWelcome,
     AIChatHistory,
@@ -150,6 +153,7 @@ export default defineComponent({
         editorAdapter: this.editorAdapter,
         commandContext: this.commandContext,
         commandAdapter: this.commandAdapter,
+        approve: (args) => this.$refs.approval?.ask(args),
         callbacks: {
           onFetch: (controller) => {
             this.currentRequest = controller;
@@ -176,6 +180,7 @@ export default defineComponent({
       this.saveChatHistory();
     },
     stopStreaming() {
+      this.$refs.approval.reset();
       this.currentRequest?.abort?.();
     },
     undoLastEdit() {
@@ -222,6 +227,7 @@ export default defineComponent({
       this.$refs.composer.focus();
     },
     loadThread(id) {
+      this.$refs.approval?.reset();
       this.$refs.composer?.reset();
       this.threadId = id;
       this.prompt = this.threads.find((t) => t.id === id)?.draft || "";
@@ -259,6 +265,7 @@ export default defineComponent({
   },
   watch: {
     scopeKey(key, oldKey) {
+      this.$refs.approval?.reset();
       this.refreshThreads();
       if (this.threadId === oldKey)
         this.threadId = aiConversationStore.directory(key).active;
