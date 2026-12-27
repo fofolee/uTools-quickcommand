@@ -45,6 +45,10 @@
     </q-linear-progress>
     <q-dialog v-model="showPayPage">
       <MembershipPanel
+        @dock="
+          showPayPage = false;
+          $emit('dock');
+        "
         @appearance="
           showPayPage = false;
           $emit('appearance');
@@ -61,7 +65,7 @@ import { dbManager } from "js/utools.js";
 
 export default {
   components: { MembershipPanel },
-  emits: ["appearance"],
+  emits: ["appearance", "dock"],
   computed: {
     membership() {
       return this.$root.membership;

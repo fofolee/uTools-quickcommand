@@ -71,15 +71,12 @@
 </template>
 
 <script>
-import { resolveTriggers } from "js/commandRules";
+import { prepareCommand, executeCommand } from "js/commandExecution";
+import { manualEntry } from "js/manualEntry";
 import outputTypes from "js/options/outputTypes.js";
 import specialVars from "js/options/specialVars.js";
-import commandTypes from "js/options/commandTypes.js";
 import ResultArea from "components/ResultArea.vue";
 import ResultMenu from "components/popup/ResultMenu.vue";
-import { generateFlowsCode } from "js/composer/generateCode";
-import { dbManager } from "js/utools.js";
-import programs from "js/options/programs.js";
 
 export default {
   components: { ResultArea, ResultMenu },
@@ -122,19 +119,17 @@ export default {
   methods: {
     // 运行命令
     async runCurrentCommand(currentCommand) {
-      let command = window.lodashM.cloneDeep(currentCommand);
-      if (!command.output) command.output = "text";
-      // 如果是composer命令，则动态生成cmd
-      if (command.program === "quickcomposer") {
-        command.cmd = generateFlowsCode(command.flows);
+      const command = prepareCommand(currentCommand);
+      if (this.needTempPayload && command.features?.cmds) {
+        const entry = await manualEntry(command.features);
+        if (!entry) return;
+        this.$root.enterData = entry;
       }
-      this.needTempPayload && (await this.getTempPayload(command));
       // 如果命令包含子输入框，则设置子输入框
       if (command.cmd.includes("{{subinput")) return this.setSubInput(command);
       this.fire(command);
     },
     async fire(currentCommand) {
-      currentCommand.cmd = this.assignSpecialVars(currentCommand.cmd);
       this.enableHtml = currentCommand.output === "html";
       let { outPlugin, action } = outputTypes[currentCommand.output];
       let earlyExit = this.fromUtools && outPlugin;
@@ -145,39 +140,18 @@ export default {
         !earlyExit || setTimeout(utools.outPlugin, 500);
       }
       let resultOpts = { outPlugin, action, earlyExit };
-      switch (currentCommand.program) {
-        case "quickcommand":
-        case "quickcomposer":
-          window.runCodeInSandbox(
-            currentCommand.cmd,
-            (stdout, stderr) => this.handleResult(stdout, stderr, resultOpts),
-            { enterData: this.$root.enterData }
-          );
-          break;
-        case "html":
-          this.showRunResult(currentCommand.cmd, true);
-          break;
-        default:
-          this.childProcess = window.runCodeFile(
-            currentCommand.cmd,
-            this.getCommandOpt(currentCommand),
-            currentCommand.output === "terminal" ? {} : false,
-            (stdout, stderr) => this.handleResult(stdout, stderr, resultOpts)
-          );
-          this.listenStopSign();
-          break;
+      const child = executeCommand(
+        currentCommand,
+        this.$root.enterData,
+        this.$root.nativeProfile,
+        (stdout, stderr) => currentCommand.program === "html"
+          ? this.showRunResult(stdout, true)
+          : this.handleResult(stdout, stderr, resultOpts)
+      );
+      if (child) {
+        this.childProcess = child;
+        this.listenStopSign();
       }
-    },
-    getCommandOpt(command) {
-      let option =
-        command.program === "custom"
-          ? command.customOptions || {}
-          : programs[command.program] || {};
-      option.scptarg = command.scptarg || "";
-      option.charset = command.charset || {};
-      option.envPath = this.$root.nativeProfile.envPath.trim() || "";
-      option.alias = this.$root.nativeProfile.alias.trim() || "";
-      return option;
     },
     listenStopSign() {
       // ctrl c 终止
@@ -189,43 +163,6 @@ export default {
         }
       };
       document.addEventListener("keydown", this.ctrlCListener);
-    },
-    escapeItem(item) {
-      // 无论什么类型，先转为String
-      if (typeof item === "object") {
-        try {
-          item = JSON.stringify(item);
-        } catch (_) {
-          item = item.toString();
-        }
-      } else {
-        item = item.toString();
-      }
-      // 通过JSON.stringify，将所有特殊字符转义，输出为一个带双引号的字符串
-      item = JSON.stringify(item)
-        // 去掉两边双引号
-        .slice(1, -1)
-        // 单独转义单引号、反引号
-        .replace(/`|'/g, "\\$&")
-        // 转义双括号
-        .replace(/\{\{/g, "\\{\\{");
-      // .replace("$", '$$$')
-      return item;
-    },
-    // 特殊变量赋值
-    assignSpecialVars(cmd) {
-      let userData = dbManager.userData.all();
-      let spVars = window.lodashM.filter(specialVars, (sp) => sp.repl);
-      window.lodashM.forIn(spVars, (val, key) => {
-        let label = val.label.slice(0, -2);
-        if (cmd.includes(label)) {
-          let replData = label === "{{usr:" ? userData : this.$root.enterData;
-          cmd = cmd.replace(val.match, (x) =>
-            this.escapeItem(val.repl(x, replData))
-          );
-        }
-      });
-      return cmd;
     },
     // 子输入框
     setSubInput(currentCommand) {
@@ -275,23 +212,6 @@ export default {
       };
       this.$root.subInputEvent = ["keydown", listener, true];
       document.addEventListener(...this.$root.subInputEvent);
-    },
-    // payload 临时赋值
-    async getTempPayload(currentCommand) {
-      const { features } = currentCommand;
-      const firstCmd = features?.cmds && resolveTriggers(features).cmds[0];
-      if (!firstCmd) return;
-      const type = firstCmd.type || "text";
-      const getPayload = async () => {
-        if (type === "text") return firstCmd;
-        const cmdType = commandTypes[type];
-        if (!cmdType.tempPayload) return {};
-        return await cmdType.tempPayload();
-      };
-      this.$root.enterData = {
-        type,
-        payload: await getPayload(),
-      };
     },
     handleResult(stdout, stderr, options) {
       if (stderr) {

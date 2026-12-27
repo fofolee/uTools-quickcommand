@@ -34,8 +34,8 @@
       <p>
         {{
           membership.active
-            ? "感谢你的支持。从主题到布局，按自己的习惯调整工作台。"
-            : "用紧凑布局容纳更多标签，用主题和玻璃效果打造专属工作台。"
+            ? "把常用命令固定到桌面，再为工作台挑选喜欢的主题。"
+            : "在桌面一键运行常用命令，自定义主题、卡片与布局。"
         }}
       </p>
     </header>
@@ -66,6 +66,7 @@
             <strong>{{ membership.user?.nickname || "会员" }}</strong
             ><small>已享有全部会员权益，无需重复购买</small>
           </div>
+          <q-btn flat label="设置悬浮栏" @click="$emit('dock')" />
           <q-btn
             unelevated
             label="去设置外观"
@@ -102,8 +103,11 @@
   </q-card>
 </template>
 <script>
+import { trialMinutes } from "../../../plugin/lib/dock/settings";
+
 const rows = [
   ["terminal", "命令创建与运行", "完整使用", "完整使用"],
+  ["picture_in_picture_alt", "桌面悬浮栏", `每次试用 ${trialMinutes} 分钟`, "不限时使用，可随插件启动"],
   ["palette", "主题工作室", "免费预览", "应用与保存"],
   ["dashboard_customize", "命令卡片", "经典样式与三种视图", "自定义样式与显示信息"],
   ["wallpaper", "主色与壁纸", "默认外观", "自定义明暗壁纸与主色"],
@@ -111,7 +115,7 @@ const rows = [
   ["label_outline", "标签栏", "标准布局", "标准或紧凑布局"],
 ];
 export default {
-  emits: ["appearance"],
+  emits: ["appearance", "dock"],
   methods: {
     showHelp() {
       window.showUb.help("#W8cuz");
@@ -251,7 +255,7 @@ table {
 }
 th,
 td {
-  padding: 8px 6px;
+  padding: 6px;
   font-weight: 500;
   text-align: center;
 }

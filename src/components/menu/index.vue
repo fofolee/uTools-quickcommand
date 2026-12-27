@@ -36,6 +36,7 @@
         v-show="section === 'home'"
         ref="account"
         @appearance="section = 'theme'"
+        @dock="navigate('dock')"
         :allQuickCommandsLength="allQuickCommandsLength"
         :allFeaturesLength="allFeaturesLength"
       />
@@ -75,12 +76,15 @@
               @click="navigate(id)"
             >
               <q-icon :name="item.icon" size="18px" />{{ item.title }}
-              <small v-if="id === 'theme'" class="premium">会员</small>
+              <small v-if="item.premium" class="premium">{{
+                id === "dock" && !$root.isVIP ? "试用" : "会员"
+              }}</small>
               <q-icon v-if="item.dialog" name="open_in_new" size="12px" />
             </button>
           </nav>
         </template>
         <CommandManageMenu v-else-if="section === 'commands'" />
+        <DockSettings v-else-if="section === 'dock'" />
         <UtilityFeaturesMenu v-else-if="section === 'tools'" />
         <template v-else-if="section === 'theme'">
           <ThemeStudio @membership="$refs.account.showPayPage = true">
@@ -122,6 +126,7 @@ import UtilityFeaturesMenu from "components/menu/UtilityFeaturesMenu.vue";
 import EnvConfigMenu from "components/menu/EnvConfigMenu.vue";
 import PersonalizeMenu from "components/menu/PersonalizeMenu.vue";
 import AIConfig from "components/ai/models/AIConfig.vue";
+import DockSettings from "./DockSettings.vue";
 import ThemeStudio from "./ThemeStudio.vue";
 import { utoolsFull } from "js/utools.js";
 import { useCommandManager } from "js/commandManager";
@@ -139,6 +144,7 @@ export default {
     EnvConfigMenu,
     PersonalizeMenu,
     ThemeStudio,
+    DockSettings,
     AIConfig,
   },
   data() {
@@ -150,7 +156,8 @@ export default {
         tools: { title: "实用功能", icon: "widgets" },
         ai: { title: "AI 设置", icon: "auto_awesome", dialog: "showAIConfig" },
         env: { title: "环境配置", icon: "terminal", dialog: "showEnv" },
-        theme: { title: "外观", icon: "palette" },
+        theme: { title: "外观", icon: "palette", premium: true },
+        dock: { title: "桌面悬浮栏", icon: "picture_in_picture_alt", premium: true },
         about: {
           title: "关于和帮助",
           icon: "help_outline",
@@ -258,7 +265,7 @@ h3 {
   color: var(--q-primary);
   background: var(--q-primary-opacity-10);
   border-radius: 5px;
-  padding: 1px 5px;
+  padding: 1px 4px;
   font-size: 10px;
 }
 nav {
@@ -272,12 +279,15 @@ nav button,
   color: inherit;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   font-size: 12px;
   background: var(--wash);
   border: none;
   border-radius: 10px;
-  padding: 10px;
+  padding: 10px 7px;
+}
+nav button {
+  white-space: nowrap;
 }
 .favorite {
   width: 100%;

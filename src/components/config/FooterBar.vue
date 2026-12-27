@@ -53,13 +53,6 @@
                   >
                 </q-item-section>
               </q-item>
-              <q-separator class="q-my-xs" />
-              <q-item clickable @click="$emit('open-dock')">
-                <q-item-section side><q-icon name="picture_in_picture_alt" size="18px" /></q-item-section>
-                <q-item-section>打开桌面悬浮栏
-                  <q-item-label caption>使用当前列表中的可运行命令</q-item-label>
-                </q-item-section>
-              </q-item>
               <template v-if="isDev">
                 <q-separator class="q-my-xs" />
                 <q-item clickable @click="$q.dark.toggle()">
@@ -92,16 +85,16 @@
             label="新建命令"
             @click="$emit('add-new', 'quickcommand')"
           >
-            <q-tooltip>新建脚本</q-tooltip>
+            <q-tooltip>编写脚本</q-tooltip>
           </q-btn>
           <q-btn
             color="primary"
             class="compose"
             icon="expand_more"
-            aria-label="新建可视化编排"
+            aria-label="可视化编排"
             @click="$emit('add-new', 'quickcomposer')"
           >
-            <q-tooltip>新建可视化编排</q-tooltip>
+            <q-tooltip>可视化编排</q-tooltip>
           </q-btn>
         </q-btn-group>
       </div>
@@ -129,7 +122,7 @@ export default {
       required: true,
     },
   },
-  emits: ["add-new", "open-dock"],
+  emits: ["add-new"],
   computed: {
     commandSearchKeyword() {
       return this.commandManager.state.commandSearchKeyword;
@@ -245,7 +238,7 @@ export default {
 .footer-bar .compose :deep(.q-icon) {
   margin: 0;
 }
-@container (max-width: 590px) {
+@container (max-width: 650px) {
   .footer-bar :deep(.q-btn) {
     padding: 0 4px;
   }

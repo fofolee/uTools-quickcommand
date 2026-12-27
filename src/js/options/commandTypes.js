@@ -1,7 +1,7 @@
 /**
  * 所有的匹配类型
  */
-export default {
+const commandTypes = {
   key: {
     name: "key",
     label: "关键词",
@@ -15,10 +15,6 @@ export default {
     icon: "rule",
     color: "cyan",
     desc: "匹配主输入框或超级面板选中的文本，可以获取输入框文本或选中文本作为变量",
-    tempPayload: async () => {
-      let [payload] = await quickcommand.showInputBox(["需要处理的文本"]);
-      return payload;
-    },
   },
   over: {
     name: "over",
@@ -26,10 +22,6 @@ export default {
     icon: "emergency",
     color: "light-green",
     desc: "匹配主输入框的所有文本，但只有在该文本未设置对应的插件或功能时才生效",
-    tempPayload: async () => {
-      let [payload] = await quickcommand.showInputBox(["需要处理的文本"]);
-      return payload;
-    },
   },
   window: {
     name: "window",
@@ -44,18 +36,10 @@ export default {
     icon: "panorama",
     color: "deep-orange",
     desc: "匹配剪贴板的图片，并返回图片的 DataUrl",
-    tempPayload: () =>
-      window.resolveFileToBase64(
-        utools.showOpenDialog({
-          title: "需要处理的图片",
-          filters: [
-            {
-              name: "Images",
-              extensions: ["png", "jpg", "jpeg", "bmp", "gif"],
-            },
-          ],
-        })[0]
-      ),
+    fileDialog: {
+      title: "需要处理的图片",
+      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "bmp", "gif"] }],
+    },
   },
   files: {
     name: "files",
@@ -63,12 +47,11 @@ export default {
     icon: "description",
     color: "light-blue",
     desc: "匹配主输入框或超级面板选中的文件，可以获取复制及选中的文件信息作为变量",
-    tempPayload: () =>
-      window.convertFilePathToUtoolsPayload(
-        utools.showOpenDialog({
-          title: "需要处理的文件",
-          properties: ["openFile", "multiSelections"],
-        })
-      ),
+    fileDialog: {
+      title: "需要处理的文件",
+      properties: ["openFile", "multiSelections"],
+    },
   },
 };
+
+export default commandTypes;

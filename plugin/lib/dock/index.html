@@ -1,26 +1,30 @@
 <!doctype html>
 <html lang="zh">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'">
-<title>快捷命令</title>
-<style>
-  * { box-sizing:border-box }
-  body { margin:0; height:100vh; display:flex; align-items:center; user-select:none; color:#232834; background:#f6f8fc; -webkit-app-region:drag; font:12px system-ui }
-  body.dark { background:#20232a; color:#f6f8fc }
-  aside { width:30px; text-align:center; opacity:.45; font-size:20px }
-  main { display:flex; overflow-x:auto; flex:1; scroll-snap-type:x proximity; -webkit-app-region:no-drag }
-  ::-webkit-scrollbar { height:4px }
-  ::-webkit-scrollbar-thumb { background:#8993a480; border-radius:4px }
-  button { font:inherit; color:inherit; border:none; background:transparent; padding:6px; border-radius:12px; cursor:pointer; -webkit-app-region:no-drag }
-  button:hover, button:focus-visible { background:#8497b526; outline-offset:-2px }
-  button:active { transform:scale(.95) }
-  main button { flex:0 0 82px; min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; scroll-snap-align:start }
-  img { display:block; width:34px; height:34px; object-fit:contain; margin:0 auto 5px }
-  #close { width:30px; margin:0 4px; font-size:18px }
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="dock.css">
+<link rel="stylesheet" href="settings.css">
+<title>快捷命令悬浮栏</title>
 <body>
-  <aside title="拖动悬浮栏">⠿</aside>
-  <main aria-label="命令"></main>
-  <button id="close" title="关闭 (Esc)" aria-label="关闭">×</button>
+  <div id="handle"></div>
+  <section id="bar">
+    <button id="grip" title="拖动悬浮栏，靠近屏幕边缘吸附">⠿</button>
+    <main aria-label="固定命令"></main>
+    <div id="tools">
+      <button id="add" title="添加或移除命令"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="settings" title="悬浮栏设置"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg></button>
+      <button id="close" title="关闭 (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+    </div>
+  </section>
+  <section id="context" role="menu" hidden>
+    <header><strong id="target"></strong><button id="dismiss" title="返回 (Esc)">×</button></header>
+    <button role="menuitem" data-action="edit"><svg viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20H4zM13 7l4 4"/></svg>编辑命令</button>
+    <button role="menuitem" data-action="locate"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>定位命令</button>
+    <button role="menuitem" data-action="remove"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg>从悬浮栏移除</button>
+  </section>
+  <section id="editor" hidden>
+    <header><strong>桌面悬浮栏</strong><button id="done">完成</button></header>
+    <div id="panel"></div>
+  </section>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { validSetting, trialMinutes } from "../../plugin/lib/dock/settings";
+import { fileDialogFor, redirectInput, manualRule } from "./manualEntry";
 import { utoolsFull } from "./utools";
 
 export function supportsPlatform({ platform }) {
@@ -5,7 +7,8 @@ export function supportsPlatform({ platform }) {
 }
 
 export function canLaunch(features, enabled) {
-  return enabled && supportsPlatform(features) && features.cmds?.[0]?.type !== "window";
+  return enabled && supportsPlatform(features) &&
+    (features.cmds?.[0]?.type !== "window" || typeof manualRule(features, true) === "string");
 }
 
 function available(state, code) {
@@ -13,29 +16,158 @@ function available(state, code) {
   return features && canLaunch(features, state.activatedQuickCommandFeatureCodes.includes(code));
 }
 
-export function openDock(root, commands) {
-  const manager = root.commandManager;
-  const items = commands.map(c => c.features.code)
-    .filter(code => available(manager.state, code))
-    .map(code => {
-      const { explain, icon } = manager.state.allQuickCommands[code].features;
-      return { code, name: explain, icon };
+export function togglePin(root, code) {
+  const dock = root.nativeProfile.dock;
+  if (dock.codes.includes(code)) {
+    dock.codes = dock.codes.filter((id) => id !== code);
+  } else if (available(root.commandManager.state, code)) {
+    dock.codes.push(code);
+  } else return;
+  root.saveProfile();
+}
+
+export function autoStartDock(root) {
+  if (!root.nativeProfile.dock.autoStart) return;
+  // 单独购买的插件会员需要等首次权益查询完成。
+  if (!root.isVIP && root.membership.status === "loading") {
+    const stop = root.$watch(() => root.membership.status, () => {
+      stop();
+      autoStartDock(root);
     });
-  if (!items.length) return utoolsFull.showNotification("当前列表没有可运行的命令");
-  window.openCommandDock(items, async code => {
-    if (root.$route.name === "loading") {
+    return;
+  }
+  if (!root.isVIP || root.dockWindow) return;
+  root.commandManager.getAllQuickCommands();
+  root.commandManager.getActivatedFeatures();
+  openDock(root);
+}
+
+function openDock(root) {
+  if (root.dockWindow) return;
+  try {
+    root.dockWindow = createDockWindow(root);
+  } catch (error) {
+    utoolsFull.showNotification("悬浮栏打开失败，" + error.message);
+  }
+}
+
+function changeDockSetting(root, key, value) {
+  if (!validSetting(key, value)) return;
+  if (key === "autoStart" && !root.isVIP) return;
+  if (key === "enabled") {
+    if (value) openDock(root);
+    else root.dockWindow?.close();
+    return;
+  }
+  root.nativeProfile.dock[key] = value;
+  root.saveProfile();
+}
+
+export function createDockModel(root) {
+  const manager = root.commandManager;
+  const state = manager.state;
+  const dock = root.nativeProfile.dock;
+  const items = () => {
+    const enabled = new Set(state.activatedQuickCommandFeatureCodes);
+    return dock.codes
+      .filter((code) => state.allQuickCommands[code])
+      .map((code) => {
+        const { features } = state.allQuickCommands[code];
+        return {
+          code,
+          name: features.explain,
+          icon: features.icon,
+          fileDialog: fileDialogFor(manualRule(features, true)),
+          disabled: !canLaunch(features, enabled.has(code)),
+        };
+      });
+  };
+  const snapshot = () => ({
+    items: items(),
+    vertical: dock.vertical,
+    size: dock.size,
+    labels: dock.labels,
+    autoHide: dock.autoHide,
+    autoStart: root.isVIP && !!dock.autoStart,
+    enabled: true,
+    trialMinutes: root.isVIP ? 0 : trialMinutes,
+    dark: root.$q.dark.isActive,
+  });
+  const catalog = () => {
+    const enabled = new Set(state.activatedQuickCommandFeatureCodes);
+    return Object.values(state.allQuickCommands)
+      .filter(({ features }) => canLaunch(features, enabled.has(features.code)))
+      .map(({ features: { code, explain, icon } }) => ({ code, name: explain, icon }));
+  };
+  const change = (action, value) => {
+    if (action === "pin") return togglePin(root, value);
+    if (action === "move") {
+      const from = dock.codes.indexOf(value?.from);
+      const to = dock.codes.indexOf(value?.to);
+      if (from < 0 || to < 0 || from === to) return;
+      const [code] = dock.codes.splice(from, 1);
+      dock.codes.splice(to, 0, code);
+    } else return changeDockSetting(root, action, value);
+    root.saveProfile();
+  };
+  return { snapshot, catalog, change };
+}
+
+function createDockWindow(root) {
+  const { snapshot, catalog, change } = createDockModel(root);
+  const manager = root.commandManager;
+  const state = manager.state;
+  const dock = root.nativeProfile.dock;
+  const activate = async (action, code, paths) => {
+    const command = state.allQuickCommands[code];
+    if (!dock.codes.includes(code) || !command) return;
+    const canNavigate = () =>
+      ["loading", "configuration", "command"].includes(root.$route.name) &&
+      !root.$refs.view?.isEditorShow;
+    if (!canNavigate()) return utoolsFull.showNotification("请先退出当前编辑界面");
+    if (action !== "run") {
+      if (!(await root.dockEntry.resume())) return;
       await root.$router.push("/configuration");
       await root.$nextTick();
+      if (!root.dockEntry.isActive() || !canNavigate()) return;
+      utoolsFull.showMainWindow();
+      root.$refs.view?.commandChanged?.({ type: action, data: code });
+      return;
     }
-    const page = root.$refs.view;
-    if (root.$route.name !== "configuration" || page?.isEditorShow || !page?.runCommand) {
-      return utoolsFull.showNotification("请先返回快捷命令主页");
-    }
+
     manager.getActivatedFeatures();
-    if (!available(manager.state, code)) {
-      return utoolsFull.showNotification("命令已不可用，请重新打开悬浮栏");
-    }
-    utoolsFull.showMainWindow();
-    page.runCommand(code);
+    if (!available(state, code)) return utoolsFull.showNotification("该命令已不可用");
+    const rule = manualRule(command.features, true);
+    if (typeof rule === "string") return root.dockEntry.redirect(rule);
+
+    const payload = await redirectInput(rule, paths);
+    if (payload == null || !root.dockWindow || !canNavigate()) return;
+    if (!dock.codes.includes(code) || !available(state, code))
+      return utoolsFull.showNotification("该命令已不可用");
+    return root.dockEntry.redirect(rule.label, payload);
+  };
+  function pruneDeleted({ items }) {
+    if (items.length === dock.codes.length) return;
+    dock.codes = items.map((item) => item.code);
+    root.saveProfile();
+  }
+  const initial = snapshot();
+  pruneDeleted(initial);
+  return window.openCommandDock(initial, {
+    activate: (action, code, paths) =>
+      activate(action, code, paths).catch((error) => utoolsFull.showNotification(error.message)),
+    change,
+    catalog,
+    subscribe(update) {
+      const stop = root.$watch(snapshot, (next) => {
+        pruneDeleted(next);
+        update(next);
+      });
+      return () => {
+        stop();
+        root.dockWindow = null;
+        root.dockEntry.cancel();
+      };
+    },
   });
 }

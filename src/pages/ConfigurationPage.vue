@@ -24,7 +24,6 @@
       />
       <!-- 底栏 -->
       <FooterBar
-        @open-dock="openDock($root, $refs.panels.currentTagQuickCommands)"
         v-show="!assistantOpen"
         :height="footerBarHeight"
         :left="tabBarWidth"
@@ -61,7 +60,6 @@
 
 <script>
 import { editableTriggers } from "js/commandRules";
-import { openDock } from "js/commandDock";
 import { useCommandManager } from "js/commandManager.js";
 import { utoolsFull } from "js/utools.js";
 import CommandEditor from "components/CommandEditor";
@@ -129,7 +127,6 @@ export default {
     this.initPage();
   },
   methods: {
-    openDock,
     resumeAssistant() {
       if (this.assistantOpen) this.$refs.workbench?.resume();
     },

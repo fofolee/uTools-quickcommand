@@ -11,6 +11,8 @@
 import { defineComponent } from "vue";
 import { setCssVar } from "quasar";
 import { utoolsFull, dbManager } from "./js/utools.js";
+import { autoStartDock } from "./js/commandDock";
+import { createDockEntry } from "./js/dockEntry";
 import { useCommandManager } from "./js/commandManager.js";
 import programmings from "./js/options/programs.js";
 import { themes } from "./js/options/themes";
@@ -38,6 +40,8 @@ export default defineComponent({
   data() {
     return {
       commandManager: useCommandManager(),
+      dockWindow: null,
+      dockEntry: createDockEntry(utoolsFull),
       setCssVar: setCssVar,
       programs: programmings,
       profile: defaultProfile.common,
@@ -126,7 +130,9 @@ export default defineComponent({
         this.acrylic = false;
       });
       this.utools.onPluginEnter((enter) => {
-        this.enterPlugin(enter);
+        // Dock 编辑和定位会接管路由，窗口外观仍需在每次进入时同步。
+        this.refreshWindowAppearance();
+        this.dockEntry.enter(enter, this.enterPlugin);
       });
       window.isAppVersion4() &&
         this.utools.onMainPush(
@@ -144,6 +150,7 @@ export default defineComponent({
           }
         );
       this.utools.onPluginOut(() => {
+        this.dockEntry.leave();
         this.outPlugin();
       });
     },
@@ -172,6 +179,7 @@ export default defineComponent({
     startUpOnce() {
       if (window.multiProcessDetection())
         return console.log("multiProcess Detected");
+      autoStartDock(this);
       // 计划任务
       window.lodashM.forIn(
         this.nativeProfile.crontabs,
@@ -186,20 +194,32 @@ export default defineComponent({
         console.log("Server Start...");
       }
     },
-    enterPlugin(enter) {
+    refreshWindowAppearance() {
       this.membership.refresh();
-      this.$refs.view?.resumeAssistant?.();
-      this.refreshSchedules();
       this.acrylic = supportsAcrylic(
         this.utools.getAppVersion(),
         window.processPlatform,
         window.windowsBuild,
         this.utools.getWindowType?.()
       );
-      this.updateExp();
       this.$q.dark.set(utools.isDarkColors());
+      this.applyGlass();
+    },
+    applyGlass() {
+      const { acrylic, blur } = this.glass;
+      document.body.classList.toggle("host-acrylic", acrylic);
+      document.body.classList.toggle("panel-glass", blur > 0);
+      document.body.style.setProperty("--glass-effect-strength", blur);
+    },
+    async enterPlugin(enter) {
+      // 连续跳转命令时，重新挂载只在 mounted 中执行脚本的 CommandPage。
+      if (this.$route.name === "command" && enter.from === "redirect")
+        await this.$router.replace("/");
+      this.$refs.view?.resumeAssistant?.();
+      this.refreshSchedules();
+      this.updateExp();
       this.enterData = enter;
-      this.$router.push(enter.code);
+      return this.$router.push(enter.code);
     },
     outPlugin() {
       // 退出时保存RunCode和RunComposer的命令
@@ -342,16 +362,7 @@ export default defineComponent({
     },
   },
   watch: {
-    useHostAcrylic(enabled) {
-      document.body.classList.toggle("host-acrylic", enabled);
-    },
-    "glass.blur": {
-      immediate: true,
-      handler(val) {
-        document.body.classList.toggle("panel-glass", val > 0);
-        document.body.style.setProperty("--glass-effect-strength", val);
-      },
-    },
+    glass: { immediate: true, handler: "applyGlass" },
     accentColor: {
       immediate: true,
       handler(val) {

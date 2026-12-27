@@ -1,0 +1,126 @@
+.dock-options {
+  --dock-accent: var(--q-primary, var(--accent));
+  font: 13px/1.5 system-ui;
+}
+.dock-options > :is(div, label) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 10px;
+  padding: 5px 9px;
+  min-height: 39px;
+}
+.dock-options > label { cursor: pointer }
+.dock-options > label:has(input:disabled) { opacity: .55; cursor: not-allowed }
+.dock-options input:disabled { cursor: not-allowed }
+.dock-options > label:hover, .dock-options [role=group] { background: var(--wash) }
+.dock-options > label:first-child {
+  background: var(--q-primary-opacity-10, var(--tint));
+  font-weight: 600;
+}
+.dock-options input {
+  appearance: none;
+  width: 32px;
+  height: 19px;
+  border-radius: 12px;
+  margin: 0;
+  padding: 2px;
+  background: #898e9866;
+  cursor: pointer;
+}
+.dock-options input:checked { background: var(--dock-accent) }
+.dock-options input::before {
+  display: block;
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  transition: transform .15s;
+}
+.dock-options input:checked::before { transform: translateX(13px) }
+.dock-options [role=group] {
+  display: flex;
+  width: 126px;
+  padding: 3px;
+  border-radius: 9px;
+}
+.dock-options button {
+  flex: 1;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.dock-options button[aria-pressed=true] {
+  color: inherit;
+  box-shadow: inset 0 0 0 1px var(--dock-accent);
+  background: var(--q-primary-opacity-10, var(--tint));
+  font-weight: 600;
+}
+.dock-options small {
+  display: block;
+  margin: 3px 9px 8px;
+  font-size: 12px;
+  opacity: .68;
+}
+
+.dock-panel, .dock-panel .picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+.dock-panel {
+  --dock-accent: var(--q-primary, var(--accent));
+  --dock-tint: var(--q-primary-opacity-10, var(--tint));
+  font: 13px/1.5 system-ui;
+}
+.dock-panel [hidden] { display: none !important }
+.dock-panel nav {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--wash);
+}
+.dock-panel nav button, .dock-panel .results button, .dock-panel .search {
+  border: none;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border-radius: 9px;
+  padding: 6px;
+  cursor: pointer;
+}
+.dock-panel nav button { flex: 1 }
+.dock-panel nav button[aria-pressed=true] {
+  background: var(--q-primary, #00867b);
+  color: white;
+}
+.dock-panel .search {
+  padding: 9px 10px;
+  cursor: text;
+  outline-color: var(--dock-accent);
+  background: var(--wash);
+}
+.dock-panel .results { overflow: auto; flex: 1; min-height: 60px }
+.dock-panel .results button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 9px;
+}
+.dock-panel .results button:hover { background: var(--wash) }
+.dock-panel .results img { flex: none; width: 22px; height: 22px; object-fit: contain; margin: 0 }
+.dock-panel .results span { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.dock-panel .results b { font-size: 16px; line-height: 18px; font-weight: 500 }
+.dock-panel .results [aria-pressed=true] { background: var(--dock-tint); margin-bottom: 2px }
+.dock-panel .results [aria-pressed=true] b { color: var(--dock-accent) }
+.dock-panel small { opacity: .68; line-height: 1.6; font-size: 12px }

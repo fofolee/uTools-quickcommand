@@ -1,25 +1,161 @@
 const { ipcRenderer } = require("electron");
+const { commandIcon, mountPanel } = require("./panel");
+let panel, pickingFiles = false;
+const el = (id) => document.getElementById(id);
+let parentId, state, timer, dragging, offset;
+const send = (action, value) => ipcRenderer.sendTo(parentId, "qc-dock", action, value);
 
-ipcRenderer.once("qc-dock-init", (event, { items, dark }) => {
-  const parent = event.senderId;
+function renderBar() {
   const list = document.querySelector("main");
-  document.body.classList.toggle("dark", dark);
-  items.forEach(({ code, name, icon }, i) => {
+  const buttons = state.items.map(({ code, name, icon, disabled, fileDialog }, i) => {
     const button = document.createElement("button");
-    const image = document.createElement("img");
-    image.alt = "";
-    image.src = /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(icon)
-      ? icon : /^logo\/[\w.-]+$/.test(icon) ? "../../" + icon : "../../logo.png";
-    button.title = name + (i < 9 ? ` (${i + 1})` : "");
-    button.append(image, name);
-    button.onclick = () => ipcRenderer.sendTo(parent, "qc-dock-run", code);
-    list.append(button);
+    button.title =
+      name + (disabled ? " · 当前不可用" : i < 9 ? " (" + (i + 1) + ")" : "") + " · 右键管理命令";
+    button.setAttribute("aria-label", name);
+    button.setAttribute("aria-disabled", !!disabled);
+    button.append(commandIcon(icon, "../../"), state.labels ? name : "");
+    button.onclick = () => {
+      if (disabled || pickingFiles) return;
+      if (!fileDialog) return send("run", { code });
+      // 主插件在后台时无法弹出文件对话框，直接由当前 Dock 托管。
+      pickingFiles = true;
+      clearTimeout(timer);
+      try {
+        const paths = utools.showOpenDialog(fileDialog);
+        if (paths?.length) send("run", { code, paths });
+      } catch (error) {
+        utools.showNotification(error.message);
+      } finally {
+        pickingFiles = false;
+        scheduleHide();
+      }
+    };
+    button.oncontextmenu = (e) => {
+      e.preventDefault();
+      send("context", code);
+    };
+    button.draggable = true;
+    button.ondragstart = (e) => {
+      clearTimeout(timer);
+      dragging = code;
+      e.dataTransfer.setData("text/plain", name);
+      e.dataTransfer.effectAllowed = "move";
+    };
+    button.ondragover = (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      button.classList.add("target");
+    };
+    button.ondragleave = () => button.classList.remove("target");
+    button.ondrop = (e) => {
+      e.preventDefault();
+      button.classList.remove("target");
+      if (dragging && dragging !== code) send("move", { from: dragging, to: code });
+      dragging = null;
+    };
+    button.ondragend = () => {
+      dragging = null;
+      scheduleHide();
+    };
+    return button;
   });
-  list.onwheel = (e) => { if (!e.deltaX) list.scrollLeft += e.deltaY; };
-  document.querySelector("#close").onclick = () => window.close();
+  const scroll = [list.scrollLeft, list.scrollTop];
+  list.replaceChildren(...buttons);
+  list.scrollTo(...scroll);
+  list.onwheel = (e) => {
+    if (!state.vertical && !e.deltaX) list.scrollLeft += e.deltaY;
+  };
+}
+
+function finish() {
+  if (state.menu) return send("context", null);
+  if (!state.editing || !state.items.length) send("close");
+  else send("edit", false);
+}
+
+function scheduleHide() {
+  clearTimeout(timer);
+  if (
+    !pickingFiles &&
+    !state.menu &&
+    !state.editing &&
+    !state.hidden &&
+    state.autoHide &&
+    state.edge &&
+    !offset &&
+    !dragging
+  ) {
+    timer = setTimeout(() => {
+      if (!document.body.matches(":hover")) send("hide", true);
+    }, 600);
+  }
+}
+
+function bind() {
+  el("dismiss").onclick = () => send("context", null);
+  window.addEventListener("blur", () => {
+    if (state?.menu) send("context", null);
+  });
+  for (const option of el("context").querySelectorAll("[data-action]"))
+    option.onclick = () => send("command", option.dataset.action);
+  el("close").onclick = el("done").onclick = finish;
+  panel = mountPanel(el("panel"), send, "../../");
+  el("add").onclick = el("settings").onclick = (e) => {
+    panel.select(e.currentTarget.id === "settings");
+    send("edit", true);
+  };
   document.onkeydown = (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "Escape") window.close();
-    if (/^[1-9]$/.test(e.key)) list.children[Number(e.key) - 1]?.click();
+    if (e.key === "Escape") finish();
+    if (!state.menu && !state.editing && /^[1-9]$/.test(e.key))
+      document.querySelector("main").children[Number(e.key) - 1]?.click();
   };
+  const grip = el("grip");
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    offset = { x: e.clientX, y: e.clientY };
+  };
+  grip.onpointermove = () => {
+    if (offset) send("drag", offset);
+  };
+  grip.onlostpointercapture = () => {
+    if (offset) send("drop", offset);
+    offset = null;
+  };
+  document.onmouseenter = () => {
+    clearTimeout(timer);
+    if (state.hidden) send("hide", false);
+  };
+  document.onmouseleave = scheduleHide;
+  window.addEventListener("pagehide", () => send("dispose"));
+  el("handle").onclick = () => send("hide", false);
+}
+
+ipcRenderer.on("qc-dock-state", (event, next) => {
+  if (parentId && parentId !== event.senderId) return;
+  if (!state) {
+    parentId = event.senderId;
+    bind();
+  }
+  const entering = next.editing && !state?.editing;
+  if (entering && !next.items.length) panel.select(false);
+  state = next;
+  document.body.classList.toggle("dark", state.dark);
+  document.body.classList.toggle("vertical", state.vertical);
+  document.body.classList.toggle("icons", !state.labels);
+  document.body.classList.toggle("collapsed", state.hidden);
+  document.body.style.setProperty("--size", state.size + "px");
+  el("bar").hidden = state.editing || !!state.menu;
+  el("context").hidden = !state.menu;
+  el("editor").hidden = !state.editing;
+  scheduleHide();
+  if (state.menu) {
+    el("target").textContent = state.items.find((item) => item.code === state.menu).name;
+    return;
+  }
+  if (!state.editing) return renderBar();
+  panel.update(state);
+  el("done").textContent = state.items.length ? "完成" : "关闭";
+  if (entering && document.hasFocus()) panel.focus();
 });

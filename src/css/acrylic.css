@@ -1,6 +1,6 @@
-/* 仅让主窗口的命令页面透出宿主背景，保留系统减少透明度选项。 */
+/* 主窗口在退出、加载和命令页面切换期间也保持透明，保留系统减少透明度选项。 */
 @media not (prefers-reduced-transparency: reduce) {
-  body.host-acrylic:has(.config-page-container, .command-editor, .command-composer, .command-run-result) {
+  body.host-acrylic {
     background: transparent;
     --editor-surface: rgba(255, 255, 255, 0.36);
   }

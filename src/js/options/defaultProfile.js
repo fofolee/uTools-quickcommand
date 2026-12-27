@@ -21,6 +21,7 @@ export default {
   },
   native: {
     crontabs: {},
+    dock: { codes: [], vertical: false, size: 34, labels: true, autoHide: false, autoStart: false },
     serverPort: 33442,
     serverStatus: false,
     envPath: "",
