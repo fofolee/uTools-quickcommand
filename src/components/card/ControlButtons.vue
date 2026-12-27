@@ -1,49 +1,52 @@
 <template>
   <div>
     <!-- 开关按钮 -->
-    <div class="absolute" style="z-index: 1; left: 12px; bottom: 10px">
+    <div class="absolute" style="z-index: 1; right: 10px; top: 14px">
       <q-toggle
         :model-value="isActivated"
-        checked-icon="flash_on"
-        color="orange-6"
+        :aria-label="isActivated ? '停用命令' : '启用命令'"
+        color="primary"
         @click="toggleCommandActivated"
-        :size="toggleBtnSize"
+        size="sm"
       />
     </div>
 
     <!-- 控制按钮组 -->
     <div
       class="absolute control-buttons"
-      style="z-index: 1; right: 16px; top: 10px"
-      :class="{ 'buttons-visible': isVisible }"
+      style="z-index: 1; right: 10px; bottom: 10px"
     >
       <q-btn
-        flat
-        round
+        v-if="isRunButtonVisible"
         dense
-        color="green"
+        flat
         icon="play_arrow"
-        v-show="isRunButtonVisible"
+        label="运行"
+        color="primary"
+        class="launch"
         @click="runCommand"
-        size="12px"
+      />
+      <q-btn
+        flat
+        dense
+        round
+        size="11px"
+        icon="edit"
+        aria-label="编辑命令"
+        @click="$emit('commandChanged', { type: 'edit', data: featureCode })"
+        ><q-tooltip>编辑命令</q-tooltip></q-btn
       >
-      </q-btn>
-
       <q-btn
         v-if="canEdit"
         dense
         flat
         round
-        :color="!!cronExp || !!task ? 'amber' : 'blue-9'"
-        :icon="!!cronExp || !!task ? 'timer' : 'insights'"
-        @click="isMenuOpen = true"
+        :color="!!cronExp || !!task ? 'amber' : undefined"
+        :icon="!!cronExp || !!task ? 'timer' : 'more_horiz'"
+        aria-label="更多操作"
         size="12px"
       >
-        <q-menu
-          transition-show="jump-down"
-          transition-hide="jump-up"
-          @hide="hideMenu"
-        >
+        <q-menu transition-show="jump-down" transition-hide="jump-up">
           <q-list style="min-width: 100px" dense>
             <q-item clickable v-close-popup @click="exportCommandFile">
               <q-item-section side>
@@ -92,23 +95,20 @@
                 不同电脑间的定时任务不会同步
               </q-tooltip>
             </q-item>
+            <q-separator />
+            <q-item
+              clickable
+              v-close-popup
+              class="text-negative"
+              @click="removeCommand"
+              ><q-item-section side
+                ><q-icon name="delete_outline" /></q-item-section
+              ><q-item-section>删除命令</q-item-section></q-item
+            >
           </q-list>
         </q-menu>
       </q-btn>
-
-      <q-btn
-        v-if="canEdit"
-        flat
-        round
-        dense
-        color="red"
-        icon="close"
-        @click="removeCommand"
-        size="12px"
-      >
-      </q-btn>
     </div>
-
     <!-- 定时任务设置对话框 -->
     <q-dialog v-model="showCrontab">
       <CrontabSetting
@@ -129,16 +129,13 @@ export default {
     CrontabSetting,
   },
   props: {
-    isVisible: Boolean,
     isActivated: Boolean,
     commandInfo: Object,
     isRunButtonVisible: Boolean,
-    toggleBtnSize: String,
   },
-  emits: ["update:isVisible", "commandChanged"],
+  emits: ["commandChanged"],
   data() {
     return {
-      isMenuOpen: false,
       showCrontab: false,
     };
   },
@@ -169,10 +166,6 @@ export default {
     },
   },
   methods: {
-    hideMenu() {
-      this.isMenuOpen = false;
-      this.$emit("update:isVisible", false);
-    },
     runCommand() {
       this.$emit("commandChanged", {
         type: "run",
@@ -237,27 +230,18 @@ export default {
 
 <style scoped>
 .control-buttons {
-  opacity: 0;
-  transform: translateY(5px);
-  visibility: hidden;
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: transform, opacity, visibility;
+  display: flex;
+  gap: 2px;
+  align-items: center;
 }
-
-.control-buttons.buttons-visible {
-  opacity: 1;
-  transform: translateY(0);
-  visibility: visible;
-  backdrop-filter: blur(1px);
+.launch {
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--q-primary) 11%, transparent);
+  font-size: 12px;
 }
-
-/* 按钮悬浮效果 */
-.q-btn {
-  transition: transform 0.35s cubic-bezier(0.68, -0.6, 0.32, 1.6);
-  will-change: transform;
-}
-
-.q-btn:hover {
-  transform: scale(1.15);
+.launch :deep(.q-icon) {
+  margin-right: 2px;
+  font-size: 16px;
 }
 </style>
