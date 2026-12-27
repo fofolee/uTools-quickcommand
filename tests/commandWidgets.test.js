@@ -461,7 +461,54 @@ assert.deepEqual(widgetQc.userData, udA);
   assert.equal(opts.scriptCode, undefined);
   await assert.rejects(() => runCode("x", { language: "nope" }), /不支持的语言/);
   await assert.rejects(() => runCode("x", { language: "javascript", args: "bad" }), /Array/);
-  console.log("userData、quickcommandProfile 与 runCode 公共模块测试通过");
+  if (process.platform !== "win32") {
+    const shellOut = await runCode("a=hello\r\necho \"$a\"\necho world", {
+      language: "shell",
+      scriptCode: "utf-8",
+    });
+    assert.equal(shellOut.trim(), "hello\nworld");
+
+    // 并发执行多个同语言脚本互不覆盖临时文件，且多字节中文输出无乱码
+    const parallel = await Promise.all([
+      runCode("sleep 0.08\necho '组件一中文输出'", { language: "shell", scriptCode: "utf-8" }),
+      runCode("sleep 0.05\necho '组件二中文输出'", { language: "shell", scriptCode: "utf-8" }),
+    ]);
+    assert.deepEqual(
+      parallel.map((s) => s.trim()),
+      ["组件一中文输出", "组件二中文输出"]
+    );
+  }
+
+  // getQuickcommandTempFile 优先使用 utools.getPluginTempPath，缺失或异常时回退 os.tmpdir()
+  const os = require("node:os");
+  const path = require("node:path");
+  const { getQuickcommandTempFile } = require("../plugin/lib/getQuickcommandFile");
+  const origUtools = global.window.utools;
+  const customTmp = path.join(os.tmpdir(), "qc-plugin-temp-test");
+  try {
+    global.window.utools = { getPluginTempPath: () => customTmp };
+    const f1 = getQuickcommandTempFile("sh");
+    assert.ok(f1.startsWith(customTmp + path.sep));
+    const f2 = getQuickcommandTempFile("sh");
+    assert.notEqual(f1, f2);
+    assert.equal(getQuickcommandTempFile("", "noext"), path.join(customTmp, "noext"));
+
+    global.window.utools = {
+      getPluginTempPath: () => {
+        throw new Error("unsupported");
+      },
+    };
+    const fallback = getQuickcommandTempFile("sh", "fb");
+    assert.equal(fallback, path.join(os.tmpdir(), "quickcommandTempDir", "fb.sh"));
+
+    global.window.utools = {};
+    const legacy = getQuickcommandTempFile("sh", "lg");
+    assert.equal(legacy, path.join(os.tmpdir(), "quickcommandTempDir", "lg.sh"));
+  } finally {
+    global.window.utools = origUtools;
+    fs.rmSync(customTmp, { recursive: true, force: true });
+  }
+  console.log("userData、quickcommandProfile、runCode 与临时目录兼容测试通过");
 
   // 8. 校验桌面组件内置日志面板与离屏沙箱异步等待
   const widgetHtml = fs.readFileSync(require.resolve("../plugin/lib/widget/index.html"), "utf8");

@@ -2,11 +2,26 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
+function resolveTempDir(dir = "quickcommandTempDir") {
+  const host = typeof window !== "undefined" ? window.utools : global.utools;
+  if (typeof host?.getPluginTempPath === "function") {
+    try {
+      const pluginTemp = host.getPluginTempPath();
+      if (typeof pluginTemp === "string" && pluginTemp) {
+        return pluginTemp;
+      }
+    } catch {}
+  }
+  return path.join(os.tmpdir(), dir);
+}
+
 const getQuickcommandTempFile = (ext, name, dir = "quickcommandTempDir") => {
-  if (!name) name = new Date().getTime() + (Math.random() * 10 ** 6).toFixed();
-  let tempDir = path.join(os.tmpdir(), dir);
-  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir);
-  return path.join(tempDir, `${name}.${ext}`);
+  if (!name) {
+    name = `${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
+  }
+  const tempDir = resolveTempDir(dir);
+  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  return path.join(tempDir, ext ? `${name}.${ext}` : name);
 };
 
 const getQuickcommandFolderFile = (name, ext) => {

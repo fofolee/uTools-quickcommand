@@ -51,51 +51,95 @@ const buildCommandLine = (bin, argv, script, scptarg, host) => {
   return `${bin} ${argv} "${script}" ${scptarg}`;
 };
 
-const handleProcessOutput = (child, charset, callback, realTime) => {
+const safeUnlink = (filePath) => {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch {}
+};
+
+const handleProcessOutput = (child, charset, callback, realTime, cleanup) => {
   const chunks = [];
   const errChunks = [];
+  let finished = false;
+  const finish = (stdout, stderr) => {
+    if (finished) return;
+    finished = true;
+    cleanup?.();
+    callback(stdout, stderr);
+  };
+  const decodeBuffer = (buffers) => {
+    if (!buffers.length) return "";
+    const merged = Buffer.concat(buffers);
+    return charset.outputCode
+      ? iconv.decode(merged, charset.outputCode)
+      : merged.toString("utf8");
+  };
 
   child.stdout.on("data", (chunk) => {
-    const decodedChunk = charset.outputCode
-      ? iconv.decode(chunk, charset.outputCode)
-      : chunk;
-    realTime
-      ? callback(decodedChunk.toString(), null)
-      : chunks.push(decodedChunk);
+    if (realTime) {
+      const decodedChunk = charset.outputCode
+        ? iconv.decode(chunk, charset.outputCode)
+        : chunk;
+      callback(decodedChunk.toString(), null);
+    } else {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
   });
 
   child.stderr.on("data", (errChunk) => {
-    const decodedChunk = charset.outputCode
-      ? iconv.decode(errChunk, charset.outputCode)
-      : errChunk;
-    realTime
-      ? callback(null, decodedChunk.toString())
-      : errChunks.push(decodedChunk);
+    if (realTime) {
+      const decodedChunk = charset.outputCode
+        ? iconv.decode(errChunk, charset.outputCode)
+        : errChunk;
+      callback(null, decodedChunk.toString());
+    } else {
+      errChunks.push(
+        Buffer.isBuffer(errChunk) ? errChunk : Buffer.from(errChunk)
+      );
+    }
   });
 
-  if (!realTime) {
-    child.on("close", () => {
-      callback(chunks.join(""), errChunks.join(""));
-    });
-  }
+  child.on("error", (err) => {
+    if (realTime) {
+      cleanup?.();
+      callback(null, err?.message || String(err));
+    } else {
+      finish(decodeBuffer(chunks), err?.message || String(err));
+    }
+  });
+
+  child.on("close", () => {
+    if (realTime) {
+      cleanup?.();
+    } else {
+      finish(decodeBuffer(chunks), decodeBuffer(errChunks));
+    }
+  });
 };
 
 function runCodeFile(cmd, option, terminalOptions, callback, realTime = true) {
   const { bin, argv, ext, charset = {}, scptarg = "", envPath, alias } = option;
-  const script = getQuickcommandTempFile(ext, "quickcommandTempScript");
+  const script = getQuickcommandTempFile(ext);
+  const host = typeof window !== "undefined" ? window.utools : global.utools;
+  const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";
 
+  const shouldUseCRLF = ["bat", "ps1"].includes(ext);
+  const normalizedCmd = shouldUseCRLF
+    ? cmd.replace(/\r?\n/g, "\r\n")
+    : cmd.replace(/\r\n/g, "\n");
   const processedCmd = charset.scriptCode
-    ? iconv.encode(cmd.replace(/\n/g, "\r\n"), charset.scriptCode)
-    : cmd;
+    ? iconv.encode(normalizedCmd, charset.scriptCode)
+    : normalizedCmd;
   fs.writeFileSync(script, processedCmd);
 
-  let cmdline = buildCommandLine(
-    bin,
-    argv,
-    script,
-    scptarg,
-    typeof window !== "undefined" ? window.utools : global.utools
-  );
+  let cmdline = buildCommandLine(bin, argv, script, scptarg, host);
+  const tempFiles = [script];
+  if (bin.slice(-7) === "csc.exe") {
+    tempFiles.push(script.slice(0, -2) + "exe");
+  } else if (bin === "gcc") {
+    tempFiles.push(script.slice(0, -2) + (isWin ? ".exe" : ""));
+  }
 
   const processEnv = { ...process.env };
   if (envPath) processEnv.PATH = envPath;
@@ -111,7 +155,10 @@ function runCodeFile(cmd, option, terminalOptions, callback, realTime = true) {
   });
 
   console.log("Running: " + cmdline);
-  handleProcessOutput(child, charset, callback, realTime);
+  const cleanup = terminalOptions
+    ? null
+    : () => tempFiles.forEach(safeUnlink);
+  handleProcessOutput(child, charset, callback, realTime, cleanup);
   return child;
 }
 
