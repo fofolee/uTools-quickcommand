@@ -40,11 +40,4 @@ export default {
   color: var(--q-primary);
   box-shadow: inset 2px 0 var(--q-primary);
 }
-.ai-entry::after {
-  position: absolute;
-  content: "";
-  inset: auto 12px 0;
-  height: 1px;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-}
 </style>
