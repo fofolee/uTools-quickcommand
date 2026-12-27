@@ -8,8 +8,8 @@
     @click="query = ''"
   >
     <q-menu
-      anchor="bottom right"
-      self="top right"
+      anchor="top right"
+      self="bottom right"
       :offset="[0, 6]"
       @keydown.esc.stop
     >

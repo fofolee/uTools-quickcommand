@@ -1,4 +1,8 @@
-import { editableTriggers, getDefaultCommand, getFeatureCode } from "./commandRules";
+import {
+  editableTriggers,
+  getDefaultCommand,
+  getFeatureCode,
+} from "./commandRules";
 import { finalizeCommand } from "./ai/editorCommandUtils";
 import { reactive, nextTick } from "vue";
 import quickcommandParser from "js/common/quickcommandParser.js";
@@ -177,6 +181,13 @@ export function useCommandManager() {
     return parsedData.qc;
   };
 
+  // AI 工作台打开时分类栏没有选中项。
+  const scrollToCurrentTag = () => {
+    document
+      .querySelector(".tag-bar .q-tab--active")
+      ?.scrollIntoView({ behavior: "smooth" });
+  };
+
   // 定位命令, 包含changeCurrentTag
   const locateToCommand = (tags = ["默认"], code) => {
     state.currentTag = !tags || !tags.length ? "未分类" : tags[0];
@@ -192,9 +203,7 @@ export function useCommandManager() {
         el.querySelector(".q-card").style.boxShadow = "";
       }, 5000);
       // 跳转标签
-      document
-        .querySelector(".q-tab--active")
-        .scrollIntoView({ behavior: "smooth" });
+      scrollToCurrentTag();
     });
   };
 
@@ -247,11 +256,7 @@ export function useCommandManager() {
   // 修改并定位当前标签事件
   const changeCurrentTag = (tagName) => {
     state.currentTag = tagName;
-    nextTick(() => {
-      document.querySelector(".q-tab--active").scrollIntoView({
-        behavior: "smooth",
-      });
-    });
+    nextTick(scrollToCurrentTag);
   };
 
   const getFullComposerCommand = (command) => {

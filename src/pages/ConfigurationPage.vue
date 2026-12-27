@@ -6,7 +6,7 @@
       <AIEntry
         :tab-bar-width="tabBarWidth"
         :active="assistantOpen"
-        @open="openWorkbench"
+        @open="assistantOpen ? (assistantOpen = false) : openWorkbench()"
       />
       <!-- 标签栏 -->
       <TagBar
@@ -131,11 +131,11 @@ export default {
     resumeAssistant() {
       if (this.assistantOpen) this.$refs.workbench?.resume();
     },
-    async openWorkbench(prompt = "") {
+    async openWorkbench() {
       this.assistantMounted = true;
       this.assistantOpen = true;
       await this.$nextTick();
-      this.$refs.workbench.startRequest(prompt);
+      this.$refs.workbench.activate();
     },
     // 初始化
     initPage() {
