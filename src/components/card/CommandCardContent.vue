@@ -14,22 +14,22 @@
       <img :src="features.icon" alt="" draggable="false" />
       <div class="title">
         <strong class="ellipsis block" v-html="highlighted"></strong>
-        <small class="ellipsis block" v-if="!mini"
-          >{{ program }} · {{ platform }}</small
-        >
+        <div class="trigger">
+          <q-icon :name="triggerIcon" size="14px" />
+          <span class="ellipsis">{{ trigger }}</span>
+          <b v-if="rules.length > 1">+{{ rules.length - 1 }}</b>
+        </div>
       </div>
     </div>
-    <div class="trigger ellipsis">
-      <q-icon :name="type.icon" size="15px" />
-      {{ trigger }}
-      <span v-if="rules.length > 1">+{{ rules.length - 1 }}</span>
+    <div v-if="!mini" class="details" :class="{ hidden: menuOpen }">
+      <span class="platforms ellipsis">{{ platform }}</span>
+      <span class="ellipsis">{{ program }}</span>
     </div>
-    <q-tooltip :delay="600" class="text-no-wrap"
-      >{{ name }} · {{ mini ? "点击运行" : "点击编辑" }}
-      <div v-for="(rule, i) in rules" :key="i">
-        {{ describe(rule) }}
-      </div></q-tooltip
-    >
+    <q-tooltip :delay="550" style="max-width: 360px; overflow-wrap: anywhere">
+      {{ name }} · {{ mini ? "点击运行" : "点击编辑" }}
+      <div v-for="(rule, i) in rules" :key="i">{{ describe(rule) }}</div>
+      <div>{{ platform }} · {{ program }}</div>
+    </q-tooltip>
   </q-card>
 </template>
 <script setup>
@@ -40,9 +40,9 @@ import platforms from "js/options/platformTypes";
 import { textDisplayRules } from "js/options/textDisplayRules";
 const props = defineProps({
   commandInfo: Object,
+  menuOpen: Boolean,
   cardStyleCode: Number,
   isActivated: Boolean,
-  isPlatformSupported: Boolean,
 });
 defineEmits(["click"]);
 const features = computed(() => props.commandInfo.features);
@@ -62,117 +62,148 @@ const program = computed(() =>
 );
 const platform = computed(() => {
   const list = features.value.platform || [];
-  if (!props.isPlatformSupported) return "当前系统不可用";
   return !list.length || list.length === 3
     ? "全平台"
     : list.map((k) => platforms[k]?.label || k).join(" / ");
 });
-const type = computed(() => types[rules.value[0]?.type] || types.key);
+const triggerIcon = computed(() => {
+  const type = rules.value[0]?.type || "key";
+  return { key: "keyboard", over: "text_fields" }[type] || types[type]?.icon;
+});
 function describe(rule) {
   if (typeof rule === "string")
-    return rule === name.value ? "按名称触发" : "输入「" + rule + "」";
+    return rule === name.value ? "输入命令名" : "输入「" + rule + "」";
   const detail = textDisplayRules[rule.type]?.(rule, true);
   return (
     {
-      over: "选中文本后使用",
-      img: "复制图片后使用",
+      over: "选中文本",
+      img: "复制图片",
       regex: "匹配正则 " + detail,
       window: "在 " + detail + " 中使用",
       files: "选择 " + detail,
     }[rule.type] ||
     detail ||
-    "按名称触发"
+    "输入命令名"
   );
 }
-const trigger = computed(() => describe(rules.value[0] || name.value));
+const trigger = computed(() => {
+  const rule = rules.value[0];
+  if (rule?.type === "window" && rule.match.app.length > 1)
+    return rule.match.app[0] + " 等 " + rule.match.app.length + " 个应用";
+  return describe(rule || name.value);
+});
 </script>
 <style scoped>
 .command {
-  height: 124px;
-  padding: 14px;
-  border-radius: 15px;
+  contain: inline-size;
+  height: 102px;
+  padding: 12px 14px;
+  border-radius: 12px;
   cursor: pointer;
   user-select: none;
-  border: 1px solid color-mix(in srgb, currentColor 9%, transparent);
-  background: color-mix(in srgb, var(--utools-bg-color) 65%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 6%, transparent);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 2px 6px #171d3210;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
-.command:hover,
-.command:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--q-primary) 55%, transparent);
-  box-shadow: 0 4px 14px #0000000d;
+.body--dark .command {
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: 0 2px 6px #0002;
 }
-.identity {
+.card-wrapper:is(:hover, :focus-within) .command {
+  border-color: var(--q-primary-opacity-40);
+  box-shadow: 0 4px 12px #131a2a12;
+}
+.identity,
+.trigger,
+.details {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-right: 40px;
+}
+.identity {
+  gap: 11px;
+  padding-right: 37px;
 }
 .identity img {
-  width: 36px;
-  height: 36px;
+  width: 39px;
+  height: 39px;
   object-fit: contain;
+  transition: transform 0.18s;
+}
+.card-wrapper:hover .identity img {
+  transform: scale(1.06);
 }
 .title {
   min-width: 0;
-  line-height: 1.6;
 }
-.title strong {
-  font-size: 14px;
-  font-weight: 600;
+strong {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
 }
-.title :deep(strong strong) {
+strong :deep(strong) {
   color: var(--q-primary);
 }
-.title small,
 .trigger {
-  opacity: 0.7;
-  font-size: 11px;
-}
-.trigger {
-  margin-top: 16px;
-  border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
-  line-height: 45px;
-  padding-right: 116px;
+  margin-top: 4px;
+  gap: 5px;
   font-size: 12px;
+  line-height: 19px;
+  color: color-mix(in srgb, currentColor 76%, transparent);
 }
-.trigger i {
-  margin-right: 4px;
+.details {
+  position: absolute;
+  bottom: 10px;
+  right: 14px;
+  max-width: calc(100% - 100px);
+  height: 19px;
+  gap: 7px;
+  font-size: 12px;
+  opacity: 0.68;
 }
-.trigger span {
-  color: var(--q-primary);
+.platforms {
+  padding-right: 7px;
+  border-right: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  line-height: 12px;
+}
+.card-wrapper:is(:hover, :focus-within) .details {
+  visibility: hidden;
 }
 .muted .identity,
-.muted .trigger {
-  opacity: 0.52;
+.muted .details {
+  opacity: 0.55;
+  filter: grayscale(1);
 }
 .compact {
-  height: 143px;
-  padding: 12px;
+  padding: 12px 10px;
 }
-.compact img {
-  width: 28px;
-  height: 28px;
+.compact .identity {
+  gap: 7px;
 }
-.compact .trigger,
-.mini .trigger {
-  margin-top: 7px;
-  line-height: 26px;
-  padding: 0;
-  border: none;
+.compact strong {
+  font-size: 13px;
+}
+.compact .identity img {
+  width: 30px;
+  height: 30px;
+}
+.compact .platforms {
+  display: none;
 }
 .mini {
-  height: 120px;
   text-align: center;
-  padding: 13px 6px;
+  padding: 10px 6px;
+  height: 112px;
 }
 .mini .identity {
   display: block;
   padding: 0;
 }
+.mini strong {
+  font-size: 13px;
+}
 .mini .trigger {
-  font-size: 11px;
-  margin: 0;
+  justify-content: center;
+  margin: 5px auto 0;
 }
 </style>

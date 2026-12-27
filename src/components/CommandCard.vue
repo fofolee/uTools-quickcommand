@@ -1,12 +1,13 @@
 <template>
   <!-- mini 模式下如果命令未启用或者不可直接运行则隐藏卡片面板 -->
   <div
-    class="relative-position"
+    class="relative-position card-wrapper"
     v-if="canRunInConfigurationPage || cardStyle.code > 1"
     :id="commandInfo.features.code"
   >
     <!-- mini 模式下不显示各类按钮 -->
     <ControlButtons
+      @menu="menuOpen = $event"
       ref="controlButtons"
       v-show="cardStyle.code > 1"
       :isActivated="isCommandActivated"
@@ -15,9 +16,9 @@
       @commandChanged="$emit('commandChanged', $event)"
     />
     <CommandCardContent
+      :menu-open="menuOpen"
       :commandInfo="commandInfo"
       :isActivated="isCommandActivated"
-      :isPlatformSupported="isPlatformSupported"
       :cardStyleCode="cardStyle.code"
       @click="handleCardClick"
     />
@@ -33,6 +34,7 @@ export default {
     ControlButtons,
     CommandCardContent,
   },
+  data: () => ({ menuOpen: false }),
   computed: {
     isPlatformSupported() {
       let { platform } = this.commandInfo.features;
