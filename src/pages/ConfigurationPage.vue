@@ -16,6 +16,7 @@
         :tab-bar-width="tabBarWidth"
       />
       <CommandPanels
+        ref="panels"
         v-show="!assistantOpen"
         :footer-bar-height="footerBarHeight"
         :tab-bar-width="tabBarWidth"
@@ -23,6 +24,7 @@
       />
       <!-- 底栏 -->
       <FooterBar
+        @open-dock="openDock($root, $refs.panels.currentTagQuickCommands)"
         v-show="!assistantOpen"
         :height="footerBarHeight"
         :left="tabBarWidth"
@@ -59,7 +61,7 @@
 
 <script>
 import { editableTriggers } from "js/commandRules";
-import { defineAsyncComponent } from "vue";
+import { openDock } from "js/commandDock";
 import { useCommandManager } from "js/commandManager.js";
 import { utoolsFull } from "js/utools.js";
 import CommandEditor from "components/CommandEditor";
@@ -70,9 +72,7 @@ import FooterBar from "components/config/FooterBar.vue";
 import TagBar from "components/config/TagBar.vue";
 import BackgroundLayer from "components/config/BackgroundLayer.vue";
 import CommandPanels from "components/config/CommandPanels.vue";
-const CommandRunResult = defineAsyncComponent(() =>
-  import("components/CommandRunResult.vue")
-);
+import CommandRunResult from "components/CommandRunResult.vue";
 // Performance Rendering > 300ms
 
 export default {
@@ -129,6 +129,7 @@ export default {
     this.initPage();
   },
   methods: {
+    openDock,
     resumeAssistant() {
       if (this.assistantOpen) this.$refs.workbench?.resume();
     },

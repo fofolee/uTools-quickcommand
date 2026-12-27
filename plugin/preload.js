@@ -18,6 +18,7 @@ const md5 = (input) => {
   return crypto.createHash("md5").update(input, "utf8").digest("hex");
 };
 
+window.openCommandDock = require("./lib/dock");
 window.lodashM = require("./lib/lodashMini");
 window.pinyinMatch = require("pinyin-match");
 window.DOMPurify = DOMPurify;

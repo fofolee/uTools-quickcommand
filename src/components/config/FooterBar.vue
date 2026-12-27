@@ -53,6 +53,13 @@
                   >
                 </q-item-section>
               </q-item>
+              <q-separator class="q-my-xs" />
+              <q-item clickable @click="$emit('open-dock')">
+                <q-item-section side><q-icon name="picture_in_picture_alt" size="18px" /></q-item-section>
+                <q-item-section>打开桌面悬浮栏
+                  <q-item-label caption>使用当前列表中的可运行命令</q-item-label>
+                </q-item-section>
+              </q-item>
               <template v-if="isDev">
                 <q-separator class="q-my-xs" />
                 <q-item clickable @click="$q.dark.toggle()">
@@ -115,7 +122,7 @@ export default {
       required: true,
     },
   },
-  emits: ["add-new"],
+  emits: ["add-new", "open-dock"],
   computed: {
     commandSearchKeyword() {
       return this.commandManager.state.commandSearchKeyword;
