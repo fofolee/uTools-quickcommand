@@ -38,6 +38,7 @@
               @click="page = c.id"
             >
               <q-icon class="drag" name="drag_indicator" size="16px" />
+              <ModelIcon :config="c" />
               <span class="ellipsis">{{
                 c.name || c.model || providerOf(c.apiType)?.label
               }}</span>
@@ -124,13 +125,14 @@ import {
 } from "js/ai/modelConfig";
 import { getUniqueId } from "js/common/uuid";
 import mcpDefaults from "../../../../plugin/lib/mcpDefaults.json";
+import ModelIcon from "./ModelIcon.vue";
 import ModelForm from "./ModelForm.vue";
 import AgentPermissions from "./AgentPermissions.vue";
 import ImageModelForm from "./ImageModelForm.vue";
 import { readIconConfig, saveIconConfig } from "js/commandIcon";
 import { resolveImageConfig } from "js/commandIcon/providers";
 export default {
-  components: { draggable, ModelForm, ImageModelForm, AgentPermissions },
+  components: { draggable, ModelIcon, ModelForm, ImageModelForm, AgentPermissions },
   props: { initialPage: String, initialProvider: String, selectedId: [String, Number] },
   emits: ["save"],
   data() {

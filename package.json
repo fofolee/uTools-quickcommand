@@ -11,6 +11,7 @@
     "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node test/commandStore.test.js && node test/mcp.test.js"
   },
   "dependencies": {
+    "@lobehub/icons-static-svg": "^1.107.0",
     "@quasar/extras": "^1.14.0",
     "core-js": "^3.6.5",
     "croner": "^4.3.9",

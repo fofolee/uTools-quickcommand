@@ -34,6 +34,7 @@
         :active="m.id === config.model"
         @click="$emit('pick', m)"
       >
+        <ModelIcon :config="{ model: m.id, name: m.label, apiType: config.apiType }" class="q-mr-sm self-center" />
         <q-item-section>{{ m.label }}</q-item-section
         ><q-icon v-if="m.vision" name="image" color="primary" size="16px"
           ><q-tooltip>支持图片输入</q-tooltip></q-icon
@@ -44,6 +45,7 @@
   </div>
 </template>
 <script setup>
+import ModelIcon from "./ModelIcon.vue";
 import { ref, computed, onMounted } from "vue";
 import { listModels } from "js/ai/modelConfig";
 const props = defineProps({

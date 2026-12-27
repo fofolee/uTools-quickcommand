@@ -6,10 +6,10 @@
       no-caps
       class="trigger"
       :class="{ empty: !modelValue.model }"
-      :icon="providerOf(modelValue.apiType)?.icon || 'layers'"
       icon-right="expand_more"
       :aria-label="modelValue.model || '选择模型'"
     >
+      <ModelIcon :config="modelValue" class="q-mr-xs" />
       <span class="ellipsis">{{
         modelValue.name || modelValue.model || "选择模型"
       }}</span>
@@ -58,10 +58,7 @@
                 :active="item.id === modelValue.id"
                 @click="choose(item)"
               >
-                <q-icon
-                  :name="providerOf(item.apiType)?.icon || 'layers'"
-                  size="18px"
-                />
+                <ModelIcon :config="item" />
                 <q-item-section class="q-mx-sm"
                   ><q-item-label lines="1">{{
                     item.name || item.model
@@ -120,6 +117,7 @@
   </div>
 </template>
 <script setup>
+import ModelIcon from "./ModelIcon.vue";
 import { ref, onMounted, onBeforeUnmount } from "vue";
 import {
   providers,

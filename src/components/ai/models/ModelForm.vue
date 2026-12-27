@@ -52,6 +52,7 @@
         :model-value="config.model"
         @update:model-value="change('model', $event)"
       >
+        <template #prepend><ModelIcon :config="config" /></template>
         <template #append>
           <q-btn
             flat
@@ -87,6 +88,7 @@
   </div>
 </template>
 <script setup>
+import ModelIcon from "./ModelIcon.vue";
 import { computed, ref } from "vue";
 import { providerOf, supportsUTools } from "js/ai/modelConfig";
 import ModelList from "./ModelList.vue";
