@@ -183,6 +183,44 @@ async function testMergedTools() {
   await use("delete_command", { code: second.code });
   assert.strictEqual(db.size, size);
   console.log("MCP 合并工具分流通过");
+
+  const png = "data:image/png;base64,AAAA";
+  let calls = 0, complete;
+  window.qcBridge.icons = {
+    auto: () => true,
+    normalize: async value => {
+      assert.equal(value, "/tmp/logo.png");
+      return png;
+    },
+    generate: () => new Promise(resolve => { calls++; complete = resolve; }),
+  };
+  const imported = await use("create_command", {
+    command, icon: {type: "file", value: "/tmp/logo.png"},
+  });
+  assert.equal(store.get(imported.code).features.icon, png);
+  assert(!JSON.stringify(store.get(imported.code)).includes("/tmp/"));
+  await use("update_command", {code: imported.code, command});
+  assert.equal(store.get(imported.code).features.icon, png);
+  assert.equal(calls, 0);
+  const generated = await use("create_command", {command});
+  assert.equal(generated.iconStatus, "generating");
+  assert.equal((await use("get_command", {code:generated.code})).iconStatus, "generating");
+  complete(png);
+  await new Promise(setImmediate);
+  assert.equal(store.get(generated.code).features.icon, png);
+  assert.equal((await use("get_command", {code:generated.code})).iconStatus, undefined);
+  await use("update_command", {code: imported.code, icon:{type:"ai"}});
+  db.set("cfg_test_profile", {mcpPermissions:{write:false}});
+  complete(png + "changed");
+  await new Promise(setImmediate);
+  assert.equal(store.get(imported.code).features.icon, png);
+  db.set("cfg_test_profile", {mcpPermissions:{write:true}});
+  const {scheduleIcon} = require("../plugin/lib/mcpIcon");
+  scheduleIcon({icon:{type:"ai"}}, {...imported,revision:"outdated"}, false, store, ()=>true);
+  complete(png + "changed");
+  await new Promise(setImmediate);
+  assert.equal(store.get(imported.code).features.icon, png);
+  console.log("MCP 自带图标、后台生成、权限撤销和版本冲突检查通过");
 }
 testMergedTools().catch(error => {
   console.error(error);

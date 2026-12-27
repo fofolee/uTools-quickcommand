@@ -45,6 +45,8 @@
             </button>
           </template>
         </draggable>
+        <q-btn flat align="left" icon="palette" label="图标生成" class="nav"
+          :class="{ selected: page === 'image' }" @click="page = 'image'" />
         <q-btn
           flat
           no-caps
@@ -57,7 +59,8 @@
         />
       </aside>
       <main :key="page">
-        <AgentPermissions v-if="page === 'permissions'" v-model="permissions" />
+        <ImageModelForm v-if="page === 'image'" v-model="image" :configs="configs" />
+        <AgentPermissions v-else-if="page === 'permissions'" v-model="permissions" />
         <template v-else-if="page === 'add'">
           <strong>添加模型</strong>
           <p class="text-caption q-mt-xs">
@@ -123,9 +126,12 @@ import { getUniqueId } from "js/common/uuid";
 import mcpDefaults from "../../../../plugin/lib/mcpDefaults.json";
 import ModelForm from "./ModelForm.vue";
 import AgentPermissions from "./AgentPermissions.vue";
+import ImageModelForm from "./ImageModelForm.vue";
+import { readIconConfig, saveIconConfig } from "js/commandIcon";
+import { resolveImageConfig } from "js/commandIcon/providers";
 export default {
-  components: { draggable, ModelForm, AgentPermissions },
-  props: { initialProvider: String, selectedId: [String, Number] },
+  components: { draggable, ModelForm, ImageModelForm, AgentPermissions },
+  props: { initialPage: String, initialProvider: String, selectedId: [String, Number] },
   emits: ["save"],
   data() {
     const configs = readConfigs().map((c) => ({
@@ -136,7 +142,8 @@ export default {
       configs,
       providers,
       supportsUTools,
-      page:
+      image: readIconConfig(),
+      page: this.initialPage ||
         configs.find((c) => c.id === this.selectedId)?.id ||
         configs[0]?.id ||
         "add",
@@ -184,6 +191,14 @@ export default {
             : "该模型已存在，请移除重复项";
           return;
         }
+      }
+      try {
+        if (this.image.provider) resolveImageConfig(this.image);
+        saveIconConfig(this.image);
+      } catch (e) {
+        this.page = "image";
+        this.error = e.message;
+        return;
       }
       saveConfigs(configs);
       this.$root.nativeProfile.mcpPermissions = { ...this.permissions };

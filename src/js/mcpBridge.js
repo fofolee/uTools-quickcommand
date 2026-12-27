@@ -1,3 +1,4 @@
+import { iconBridge } from "./commandIcon";
 import { editorVersionStore as history } from "./editorVersionStore";
 import { aiConversationStore } from "./aiConversationStore";
 import { generateFlowsCode } from "./composer/generateCode";
@@ -71,6 +72,7 @@ function serializable(value) {
 export function createMcpBridge(app) {
   return {
     history,
+    icons: iconBridge,
     removeHistory(code) {
       history.clearVersions(code);
       aiConversationStore.clearConversation(code);

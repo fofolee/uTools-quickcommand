@@ -46,7 +46,7 @@ module.exports = `# 快捷命令数据结构
   - 多种类型混用时会自动变成 "professional"
 - platform：命令生效的系统，新建默认三个平台都生效，更新省略沿用原配置
 - mainPush：为 true 时命令出现在 uTools 主输入框的推送列表里（输出类型会被限制）
-- icon：data URL 或相对路径。**建议留空**，留空时会自动用该执行方式的默认图标（如 shell 命令用 logo/shell.png），用户可以在界面里改成自己喜欢的。自己传的话超过 32KB 会报错
+- icon：features.icon 保存 PNG Data URL（上限 32KB）或插件内置相对路径。创建/更新可另传外层 icon 对象，例如 {"type":"file","value":"/tmp/logo.png"}，也支持 svg、url、base64、ai。自带图片会压缩并嵌入，不保留路径。创建省略时按设置自动生成，返回 iconStatus=generating 时用 qc_get_command 查看状态和最新 revision，failed 表示生成失败并保留原图；普通编辑保留图标。
 
 ## output（输出方式）
 

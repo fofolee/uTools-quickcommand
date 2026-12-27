@@ -106,6 +106,15 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "icon": {
+            "type": "object",
+            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。ai 表示后台生成，value 可选风格要求，可能计费。新建省略时按设置自动生成，default 跳过自动生成。更新时勿重复提交旧图标。",
+            "properties": {
+              "type": {"type":"string","enum":["file","svg","base64","url","ai","default"]},
+              "value": {"type":"string"}
+            },
+            "required":["type"]
+          },
           "command": {
             "type": "object",
             "description": "完整命令对象，至少包含 program、features.explain 和脚本 cmd（编排传 flows），其余字段参考 qc_get_environment(includeSchema=true)",
@@ -116,7 +125,7 @@
                 "properties": {
                   "explain": { "type": "string", "description": "命令名称，不能为空" },
                   "cmds": { "type": "array", "description": "省略或空数组按名称触发，提供自定义规则将替换默认名称。关键词字符串，或 {type, match} 形式的匹配规则" },
-                  "icon": { "type": "string", "description": "建议留空，留空时自动用该执行方式的默认图标" },
+                  "icon": { "type": "string", "description": "可传图片 Data URL 或插件资源。自带 Logo 也可使用外层 icon 参数" },
                   "platform": { "type": "array", "items": { "type": "string" }, "description": "生效平台，默认三个平台都生效" }
                 },
                 "required": ["explain"]
@@ -137,6 +146,15 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "icon": {
+            "type": "object",
+            "description": "自带 Logo 优先传 file 绝对路径、svg 源码、base64 图片或 url，最终存为 PNG Data URL。ai 表示后台生成，value 可选风格要求，可能计费。新建省略时按设置自动生成，default 跳过自动生成。更新时勿重复提交旧图标。",
+            "properties": {
+              "type": {"type":"string","enum":["file","svg","base64","url","ai","default"]},
+              "value": {"type":"string"}
+            },
+            "required":["type"]
+          },
           "code": {"type": "string", "description": "已保存的命令 code"},
           "command": {"type": "object", "description": "修改后的完整命令对象，字段说明见 qc_get_environment(includeSchema=true)"},
           "revision": {"type": "string", "description": "qc_get_command 返回的 revision，传入后检查冲突"},

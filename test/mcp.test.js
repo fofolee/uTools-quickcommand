@@ -118,6 +118,7 @@ async function test() {
     assert.equal((await validate(draft)).ok, false);
   console.log("MCP 内部接口、声明、权限和校验通过");
   await testAgentScopes();
+  await require("./iconProviders.test")();
 }
 test().catch((e) => {
   console.error(e);

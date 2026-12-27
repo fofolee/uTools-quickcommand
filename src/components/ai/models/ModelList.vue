@@ -43,7 +43,10 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
 import { listModels } from "js/ai/modelConfig";
-const props = defineProps({ config: { type: Object, required: true } });
+const props = defineProps({
+  config: { type: Object, required: true },
+  loader: { type: Function, default: listModels },
+});
 defineEmits(["pick"]);
 const query = ref(""),
   models = ref([]),
@@ -61,7 +64,7 @@ async function load() {
   error.value = "";
   models.value = [];
   try {
-    models.value = await listModels({ ...props.config });
+    models.value = await props.loader({ ...props.config });
   } catch (e) {
     error.value = e.message || "获取失败，请刷新重试";
   } finally {

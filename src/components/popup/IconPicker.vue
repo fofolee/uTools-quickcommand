@@ -1,145 +1,245 @@
 <template>
-  <q-card>
-    <q-card-section class="text-h5 text-center">更改图标</q-card-section>
-    <q-card-section>
-      <q-select
-        ref="icon8"
-        v-model="icon8sIcon"
-        :options="options"
-        label="搜索ICON8S"
-        options-dense
-        use-input
-        :loading="loading"
-        input-debounce="2000"
-        @input-value="searchIcon8s"
-        @update:model-value="getIcon8sIcon"
-        transition-show="jump-down"
-        transition-hide="jump-up"
-        virtual-scroll-slice-size="30"
-        standout="bg-primary text-white"
-      >
-        <template v-slot:no-option>
-          <q-item>
-            <q-item-section class="text-grey"> 键入关键词搜索 </q-item-section>
-          </q-item>
+  <q-card class="picker">
+    <header class="row items-center">
+      <strong>更换图标</strong><q-space /><q-btn
+        flat
+        dense
+        round
+        icon="close"
+        aria-label="关闭"
+        v-close-popup
+      />
+    </header>
+    <nav>
+      <q-btn
+        v-for="(item, id) in tabs"
+        :key="id"
+        flat
+        dense
+        no-caps
+        :icon="item[0]"
+        :label="item[1]"
+        :class="{ active: tab === id }"
+        :disable="busy"
+        @click="
+          tab = id;
+          error = '';
+          note = '';
+        "
+      />
+    </nav>
+    <main>
+      <aside>
+        <div class="preview"><img :src="preview" width="80" /></div>
+        <div class="samples">
+          <span
+            v-for="bg in ['#fff', '#242734']"
+            :key="bg"
+            :style="{ background: bg }"
+            ><img :src="preview" width="32"
+          /></span>
+        </div>
+        <small>{{ chosen ? "预览 · PNG" : "当前图标" }}</small>
+      </aside>
+      <section>
+        <template v-if="tab === 'ai'">
+          <div class="row items-center">
+            <span class="ellipsis col text-caption">{{ model }}</span
+            ><q-btn
+              flat
+              dense
+              icon="tune"
+              size="sm"
+              label="AI 设置"
+              @click="config = true"
+              :disable="busy"
+            />
+          </div>
+          <q-input
+            outlined
+            dense
+            v-model="title"
+            label="命令名称"
+            placeholder="例如 文本去重"
+            :disable="busy"
+          />
+          <q-input
+            outlined
+            dense
+            v-model="style"
+            label="设计偏好（可选）"
+            placeholder="例如 蓝绿配色、突出纸张轮廓"
+            :disable="busy"
+          />
+          <div class="row items-center">
+            <q-btn
+              unelevated
+              class="generate"
+              :icon="generated ? 'refresh' : 'auto_awesome'"
+              :label="generated ? '重新生成' : '生成图标'"
+              :disable="busy || !title.trim()"
+              @click="generate"
+            />
+            <q-space /><q-btn
+              flat
+              dense
+              v-if="alternative"
+              :label="alternative.label"
+              @click="swap"
+              :disable="busy"
+            />
+          </div>
         </template>
-        <template v-slot:selected>
-          <!-- {{ icon8sIcon?.name || "" }} -->
+        <template v-else-if="tab === 'local'">
+          <button class="local" @click="local" :disabled="busy">
+            <q-icon
+              name="upload_file"
+              size="32px"
+              color="primary"
+            />选择本地图片或应用<small
+              >PNG、JPEG、SVG、WebP、ICO、APP、EXE 等</small
+            >
+          </button>
         </template>
-        <template v-slot:prepend>
-          <q-avatar size="24px" v-if="dataUrl && icon8sIcon">
-            <q-img :src="dataUrl" />
-          </q-avatar>
-          <q-icon v-else name="image" />
+        <template v-else-if="tab === 'web'">
+          <b>网络图片</b>
+          <q-input
+            outlined
+            dense
+            clearable
+            v-model="url"
+            label="图片地址"
+            placeholder="https://"
+            @keyup.enter="remote(url)"
+          />
+          <q-btn
+            class="generate self-start"
+            unelevated
+            label="加载预览"
+            :disable="busy || !url"
+            @click="remote(url)"
+          />
         </template>
-        <template v-slot:option="scope">
-          <q-item v-bind="scope.itemProps">
-            <q-item-section avatar>
-              <q-img :src="getIcon8sIconUrl(scope.opt, 1)" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label v-html="scope.opt.name" />
-            </q-item-section>
-          </q-item> </template
-      ></q-select>
-    </q-card-section>
-    <q-card-section>
-      <q-file
-        standout="bg-primary text-white"
-        :display-value="localIconFile || ''"
-        @click="getLocalIcon"
-        label="选择本地资源"
-      >
-        <template v-slot:prepend>
-          <q-avatar size="24px" v-if="dataUrl && localIconFile">
-            <q-img :src="dataUrl" />
-          </q-avatar>
-          <q-icon v-else name="folder" />
-        </template>
-      </q-file>
-    </q-card-section>
-    <q-card-section>
-      <q-input
-        standout="bg-primary text-white"
-        v-model="netWorkIconUrl"
-        @blur="getRemoteIcon"
-        type="text"
-        label="网络图片地址"
-      >
-        <template v-slot:prepend>
-          <q-avatar size="24px" v-if="dataUrl && netWorkIconUrl">
-            <q-img :src="dataUrl" />
-          </q-avatar>
-          <q-icon v-else name="cloud" /> </template
-      ></q-input>
-    </q-card-section>
-    <q-card-actions align="right">
-      <q-btn flat color="primary" v-close-popup>确定</q-btn>
-    </q-card-actions>
+        <Icons8Search v-else @select="remote" />
+        <small v-if="busy"><q-spinner class="q-mr-xs" />{{ progress }}</small>
+        <small v-else-if="error" class="text-negative">{{ error }}</small>
+        <small v-else>{{
+          note ||
+          (tab === "ai"
+            ? "根据名称生成，调用模型可能计费。"
+            : "确认后保存为 PNG，不依赖原路径。")
+        }}</small>
+      </section>
+    </main>
+    <q-separator />
+    <footer class="row justify-end q-gutter-xs">
+      <q-btn flat label="取消" v-close-popup /><q-btn
+        unelevated
+        color="primary"
+        label="使用图标"
+        :disable="!chosen || busy"
+        @click="$emit('iconChanged', chosen)"
+        v-close-popup
+      />
+    </footer>
+    <q-dialog v-model="config"
+      ><AIConfig initial-page="image" @save="refresh"
+    /></q-dialog>
   </q-card>
 </template>
-
-<script>
-import { ref } from "vue";
-import pictureCompress from "picture-compressor";
-
-export default {
-  data() {
-    return {
-      localIconFile: ref(null),
-      icon8sIcon: ref(null),
-      netWorkIconUrl: "",
-      options: ref(null),
-      loading: false,
-      icon8: {
-        platform:
-          "office80,color,fluent,nolan,3d-fluency,isometric,emoji,dusk,stickers,plasticine,bubbles,cotton,clouds,doodle,arcade,pulsar-color,clr-gls,ultraviolet,flat_round,parakeet,neon,matisse,tiny-color,stencil,avantgarde,water-color,retro,3d-plastilina,stitch",
-        amount: "300",
-        baseUrl: "https://search.icons8.com/api/iconsets/v5/search",
-      },
-      dataUrl: null,
-    };
-  },
-  props: {
-    position: String,
-  },
-  methods: {
-    setIcon(dataUrl) {
-      this.dataUrl = dataUrl;
-      this.$emit("iconChanged", dataUrl);
-    },
-
-    searchIcon8s(val) {
-      if (!val) return;
-      this.loading = true;
-      let language = /[\u4e00-\u9fa5]/.test(val) ? "zh" : "en";
-      let apiUrl = `${this.icon8.baseUrl}?term=${val}&amount=${this.icon8.amount}&offset=0&platform=${this.icon8.platform}&language=${language}`;
-      fetch(apiUrl)
-        .then((res) => res.json())
-        .then((res) => {
-          this.options = res.icons;
-          this.$refs.icon8.showPopup();
-          this.loading = false;
-        });
-    },
-
-    getIcon8sIconUrl(icon, size) {
-      return `https://img.icons8.com/${icon.platform}/${size}x/${icon.commonName}.png`;
-    },
-
-    getIcon8sIcon() {
-      let imgUrl = this.getIcon8sIconUrl(this.icon8sIcon, 2);
-      this.getRemoteIcon(imgUrl);
-    },
-
-    getLocalIcon(e) {
-      // q-file 无法获取 .app 的路径，改用 utools.showOpenDialog
-      e.preventDefault();
-      this.localIconFile = utools.showOpenDialog({
-        title: "请选择图片文件或者可执行文件",
+<script setup>
+import { ref, computed } from "vue";
+import { utoolsFull } from "js/utools";
+import { generateIcon, readIconConfig, selectedChat } from "js/commandIcon";
+import { normalizeIcon } from "js/commandIcon/normalize";
+import AIConfig from "components/ai/models/AIConfig.vue";
+import Icons8Search from "./icon/Icons8Search.vue";
+const props = defineProps({ name: String, icon: String });
+defineEmits(["iconChanged"]);
+const tabs = {
+  ai: ["auto_awesome", "AI 生成"],
+  local: ["folder_open", "本地文件"],
+  web: ["link", "网络图片"],
+  search: ["search", "Icons8"],
+};
+const tab = ref("ai"),
+  title = ref(props.name || ""),
+  style = ref(""),
+  url = ref("");
+const model = ref(""),
+  config = ref(false),
+  busy = ref(false),
+  progress = ref(""),
+  error = ref(""),
+  note = ref("");
+const chosen = ref(""),
+  generated = ref(false),
+  alternative = ref(null);
+const preview = computed(
+  () => chosen.value || props.icon || "logo/quickcommand.png"
+);
+function refresh() {
+  config.value = false;
+  const settings = readIconConfig(),
+    chat = selectedChat();
+  model.value = settings.provider
+    ? settings.model
+    : chat
+    ? "SVG · " + (chat.name || chat.model)
+    : "尚未配置模型";
+}
+refresh();
+function swap() {
+  const { icon, label } = alternative.value;
+  alternative.value = {
+    icon: chosen.value,
+    label: label === "查看初稿" ? "查看定稿" : "查看初稿",
+  };
+  chosen.value = icon;
+}
+async function load(task) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = note.value = "";
+  progress.value = "正在读取图片";
+  try {
+    const result = await task();
+    if (!result) return;
+    chosen.value = result.icon;
+    generated.value = tab.value === "ai";
+    alternative.value = result.draft
+      ? { icon: result.draft, label: "查看初稿" }
+      : null;
+    note.value = result.note;
+  } catch (e) {
+    error.value = e.message || "加载失败，请重试";
+  } finally {
+    busy.value = false;
+  }
+}
+function generate() {
+  load(() =>
+    generateIcon(title.value, {
+      style: style.value,
+      progress: (p) => (progress.value = p),
+    })
+  );
+}
+function remote(value) {
+  load(async () => {
+    if (!/^https?:\/\//i.test(value))
+      throw Error("请填写 HTTP 或 HTTPS 图片地址");
+    return { icon: await normalizeIcon(value) };
+  });
+}
+function local() {
+  load(async () => {
+    const [path] =
+      utoolsFull.showOpenDialog({
+        title: "选择图片或应用",
         filters: [
           {
-            name: "localFile",
+            name: "图片和应用",
             extensions: [
               "png",
               "jpg",
@@ -147,61 +247,107 @@ export default {
               "bmp",
               "ico",
               "gif",
+              "webp",
               "svg",
               "app",
               "exe",
             ],
           },
         ],
-      })[0];
-      if (
-        this.localIconFile.slice(-4) === ".app" ||
-        this.localIconFile.slice(-4) === ".exe"
-      )
-        return this.setIcon(utools.getFileIcon(this.localIconFile));
-      this.compressingPic(window.resolveFileToBase64(this.localIconFile)).then(
-        (dataUrl) => {
-          dataUrl && this.setIcon(dataUrl);
-        }
-      );
-    },
-
-    getRemoteIcon(url = this.netWorkIconUrl) {
-      this.getImg(url, (dataUrl) => {
-        dataUrl && this.setIcon(dataUrl);
-      });
-    },
-
-    getImg(imgUrl, callback) {
-      let imgInfo = window.getFileInfo({
-        type: "file",
-        argvs: imgUrl,
-        readfile: false,
-      });
-      let imgPath = window.getQuickcommandTempFile(imgInfo.ext, "TempImgFile");
-      quickcommand
-        .downloadFile(imgUrl, imgPath)
-        .then(() => {
-          this.compressingPic(window.resolveFileToBase64(imgPath)).then(
-            (src) => {
-              callback(src);
-            }
-          );
-        })
-        .catch((e) => {
-          quickcommand.showMessageBox("图片地址有误！", "error");
-        });
-    },
-    async compressingPic(img, width = 80) {
-      let compressedImage = await pictureCompress({
-        img: img,
-        width: width,
-        height: width,
-        type: "png",
-        quality: 1,
-      });
-      return compressedImage.img;
-    },
-  },
-};
+      }) || [];
+    if (!path) return;
+    const value = /\.(app|exe)$/i.test(path)
+      ? await utoolsFull.getFileIcon(path)
+      : path;
+    return { icon: await normalizeIcon(value) };
+  });
+}
 </script>
+<style scoped>
+.picker {
+  width: 608px;
+  max-width: 94vw !important;
+  border-radius: 18px;
+  background: var(--utools-bg-color);
+  --tint: color-mix(in srgb, var(--q-primary) 11%, transparent);
+}
+header {
+  padding: 14px 20px 10px;
+  font-size: 17px;
+}
+nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 20px;
+  padding: 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.q-btn {
+  border-radius: 9px;
+  font-size: 13px;
+}
+.active,
+.generate {
+  background: var(--tint);
+  color: var(--q-primary);
+}
+main {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+  gap: 24px;
+  padding: 20px;
+  min-height: 270px;
+}
+aside,
+section,
+.local {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+aside {
+  align-items: center;
+}
+.preview,
+.samples span {
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 14px;
+}
+.preview {
+  width: 100%;
+  height: 128px;
+  background: repeating-conic-gradient(#8881 0 25%, transparent 0 50%) 0/16px
+    16px;
+}
+.samples {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.samples span {
+  flex: 1;
+  height: 50px;
+  border-radius: 10px;
+}
+small {
+  font-size: 12px;
+  opacity: 0.76;
+  overflow-wrap: anywhere;
+}
+.local {
+  align-items: center;
+  border: 1px dashed var(--q-primary);
+  background: var(--tint);
+  color: inherit;
+  border-radius: 14px;
+  height: 172px;
+  cursor: pointer;
+}
+footer {
+  padding: 12px 20px;
+}
+</style>

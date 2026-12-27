@@ -63,8 +63,8 @@
     >
       <q-tooltip>保存{{ shortcut && " · " + shortcut + "S" }}</q-tooltip>
     </q-btn>
-    <q-dialog v-model="showIconPicker" position="left">
-      <IconPicker @iconChanged="changeFeature('icon', $event)" />
+    <q-dialog v-model="showIconPicker">
+      <IconPicker :name="features.explain" :icon="features.icon" @iconChanged="changeFeature('icon', $event)" />
     </q-dialog>
     <q-dialog :model-value="!!section" @update:model-value="section = ''">
       <CommandSettings

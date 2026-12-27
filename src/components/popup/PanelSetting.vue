@@ -41,8 +41,8 @@
       <q-btn flat label="取消" color="grey" v-close-popup />
       <q-btn flat label="确定" color="primary" v-close-popup @click="markTag" />
     </q-card-actions>
-    <q-dialog v-model="showIconPicker" position="right">
-      <iconPicker
+    <q-dialog v-model="showIconPicker">
+      <iconPicker :name="features.explain" :icon="features.icon"
         @iconChanged="(dataUrl) => (features.icon = dataUrl)"
         ref="icon"
       />

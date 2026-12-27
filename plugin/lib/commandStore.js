@@ -57,7 +57,7 @@ function prepare(command, current) {
     ...command,
     features: { ...defaults.features, ...features },
   };
-  draft.features.icon ||= defaults.features.icon;
+  draft.features.icon = features.icon || current?.features.icon || defaults.features.icon;
   if (features.platform === undefined && current?.features.platform?.length)
     draft.features.platform = current.features.platform;
   if (features.cmds !== undefined && !Array.isArray(features.cmds))

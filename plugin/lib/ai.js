@@ -415,6 +415,8 @@ async function chat(content, apiConfig, options = {}) {
     );
     const config = buildRequestConfig(apiConfig);
     const requestData = buildRequestData(content, apiConfig);
+    if (options.iconTask && /^https:\/\/ark\.cn-beijing\.volces\.com\//.test(url) && /deepseek/i.test(apiConfig.model))
+      requestData.thinking = { type: "disabled" };
 
     const response = await fetch(url, {
       method: "POST",

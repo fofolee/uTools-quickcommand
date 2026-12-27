@@ -1,4 +1,5 @@
 // uTools、开发服务和内置 AI 共用声明、处理器和本机权限。
+const { prepareIcon, scheduleIcon, withIconStatus } = require("./mcpIcon");
 const store = require("./commandStore");
 const api = require("./mcpApi");
 const schema = require("./commandSchema");
@@ -196,7 +197,7 @@ const handlers = {
   },
   qc_run_command: execute,
   qc_list_commands: store.list,
-  qc_get_command: ({ code }) => store.read(code),
+  qc_get_command: ({ code }) => withIconStatus(store.read(code)),
   qc_create_command: ({ command }) => save(command),
   qc_update_command: update,
   qc_get_versions: ({ code, versionId }) => {
@@ -234,7 +235,12 @@ const withPermissionCheck =
     if (group !== "public" && permissions[group] !== true)
       return { ok: false, error: `AI 配置中未开启「${labels[group]}」权限` };
     try {
+      const creating = name === "qc_create_command";
+      const saving = creating || name === "qc_update_command";
+      if (saving) params = await prepareIcon(params, creating);
       const result = await handlers[name](params);
+      if (saving && result.command)
+        scheduleIcon(params, result, creating, store, () => getPermissions().write === true);
       if (!permissions.read && group !== "public") delete result.command;
       return { ok: true, ...result };
     } catch (e) {

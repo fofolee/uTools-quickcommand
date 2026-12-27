@@ -36,6 +36,7 @@ const {
 window.pluginInfo = pluginInfo;
 window.getUtoolsPlugins = getUtoolsPlugins;
 window.resolveFileToBase64 = resolveFileToBase64;
+window.readIconSource = require("./lib/iconSource");
 window.getFileInfo = getFileInfo;
 window.getCurrentFolderPathFix = getCurrentFolderPathFix;
 window.saveFile = saveFile;

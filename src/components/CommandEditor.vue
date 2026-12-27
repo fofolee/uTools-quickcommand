@@ -65,6 +65,7 @@
 </template>
 
 <script>
+import { generateIcon } from "js/commandIcon";
 import { defineAsyncComponent, computed } from "vue";
 import CommandConfig from "components/editor/CommandConfig.vue";
 import CommandRunResult from "components/CommandRunResult";
@@ -152,6 +153,7 @@ export default {
     document.addEventListener("keydown", this.handleKeydown);
   },
   beforeUnmount() {
+    this.agentCommandTaskSnapshot = null;
     document.removeEventListener("keydown", this.handleKeydown);
   },
   computed: {
@@ -190,11 +192,36 @@ export default {
   },
   methods: {
     beginAgentCommandTask() {
-      this.agentCommandTaskSnapshot = createCommandContext(this.currentCommand);
+      this.agentCommandTaskSnapshot = {
+        ...createCommandContext(this.currentCommand),
+        icon: this.currentCommand.features.icon,
+      };
       return this.agentCommandTaskSnapshot;
     },
-    applyAgentCommandPatch(patch) {
-      const result = applyCommandConfigPatch(this.currentCommand, patch);
+    async applyAgentCommandPatch({ generate_icon, ...patch }) {
+      const current = this.currentCommand;
+      const snapshot = this.agentCommandTaskSnapshot;
+      let generated;
+      if (generate_icon === true) {
+        const { explain, icon } = current.features;
+        generated = await generateIcon(explain);
+        if (
+          current !== this.currentCommand ||
+          current.features.explain !== explain ||
+          current.features.icon !== icon ||
+          !snapshot || snapshot !== this.agentCommandTaskSnapshot
+        ) throw Error("草稿已更改，未替换图标");
+      }
+      const result = generated && !Object.keys(patch).length
+        ? { command: current, changedFields: [], before: createCommandContext(current) }
+        : applyCommandConfigPatch(current, patch);
+      if (generated) {
+        const next = result.command;
+        result.command = { ...next, features: { ...next.features, icon: generated.icon } };
+        result.after = createCommandContext(result.command);
+        result.changedFields.push("图标");
+        result.description = "已更新" + result.changedFields.join("、") + "（尚未保存）";
+      }
       this.commandManager.state.currentCommand = result.command;
       return {
         success: true,
@@ -211,6 +238,7 @@ export default {
       }
       const command = window.lodashM.cloneDeep(this.currentCommand);
       command.features ||= {};
+      command.features.icon = snapshot.icon;
       command.features.cmds = snapshot.matchRules;
       command.features.platform = snapshot.platforms;
       command.features.mainPush = snapshot.mainPush;
