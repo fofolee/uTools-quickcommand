@@ -2,17 +2,17 @@
   <div class="editor-history-container">
     <q-dialog
       v-model="show"
-      position="right"
       transition-show="slide-left"
       transition-hide="slide-right"
       seamless
+      maximized
     >
       <q-card class="version-card q-pa-none">
         <div class="version-layout">
           <div class="preview-container">
             <div class="preview-header">
-              <div>
-                <div class="text-h6">版本预览</div>
+              <div class="preview-title">
+                <div class="text-subtitle2">版本预览</div>
                 <div v-if="selectedVersion" class="text-caption text-grey-7">
                   {{ shortId(selectedVersion.id) }} ·
                   {{ getSourceLabel(selectedVersion.source) }}
@@ -54,21 +54,19 @@
               :new-text="previewNewText"
               :max-lines="160"
             />
-            <pre
-              v-else-if="selectedVersion"
-              class="content-preview"
-            >{{ selectedContent }}</pre>
+            <pre v-else-if="selectedVersion" class="content-preview">{{
+              selectedContent
+            }}</pre>
             <div v-else class="preview-placeholder">
               <q-icon name="account_tree" size="48px" color="grey-7" />
               <div class="text-grey-7 q-mt-sm">尚无代码版本</div>
             </div>
-
           </div>
 
           <div class="version-list-container">
             <q-card-section class="header-section row items-center">
               <div>
-                <div class="text-h6">版本管理</div>
+                <div class="text-subtitle2">版本管理</div>
                 <div class="text-caption text-grey-7">
                   {{ versions.length }}/100 个版本
                 </div>
@@ -98,9 +96,9 @@
 
             <q-separator />
             <q-scroll-area class="version-list">
-              <q-list separator>
+              <q-list>
                 <q-item
-                  v-for="(item, index) in versions"
+                  v-for="item in versions"
                   :key="item.id"
                   clickable
                   v-ripple
@@ -108,51 +106,42 @@
                   active-class="selected-version"
                   @click="selectVersion(item)"
                 >
-                  <q-item-section avatar class="version-graph">
-                    <div class="graph-dot" />
-                    <div
-                      v-if="index < versions.length - 1"
-                      class="graph-line"
-                    />
-                  </q-item-section>
-                  <q-item-section>
-                    <div class="row items-center no-wrap">
-                      <q-item-label class="text-weight-medium ellipsis">
-                        {{ item.label || getSourceLabel(item.source) }}
-                      </q-item-label>
+                  <q-item-section class="no-wrap">
+                    <div class="version-title">
+                      <span class="ellipsis" :title="item.label">{{
+                        item.label || getSourceLabel(item.source)
+                      }}</span>
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="sm"
+                        icon="restore"
+                        aria-label="恢复此版本"
+                        @click.stop="confirmRestore(item)"
+                      >
+                        <q-tooltip>恢复此版本</q-tooltip>
+                      </q-btn>
+                    </div>
+                    <div class="version-meta">
                       <q-badge
                         outline
-                        color="primary"
-                        class="q-ml-xs"
-                        :label="shortId(item.id)"
-                      />
-                    </div>
-                    <div class="row items-center q-gutter-x-xs q-mt-xs">
-                      <q-badge
                         :color="getSourceColor(item.source)"
                         :label="getSourceLabel(item.source)"
                       />
-                      <span class="text-caption text-grey-7">
-                        {{ formatDate(item.timestamp) }}
-                      </span>
+                      <span>{{ formatDate(item.timestamp) }}</span>
                     </div>
-                    <div class="version-stats q-mt-xs">
+                    <div class="version-stats">
                       <span class="added">+{{ item.stats?.added || 0 }}</span>
-                      <span class="removed">-{{ item.stats?.removed || 0 }}</span>
-                      <span class="text-grey-7">{{ item.program }}</span>
+                      <span class="removed"
+                        >-{{ item.stats?.removed || 0 }}</span
+                      >
+                      <span
+                        class="ellipsis version-program"
+                        :title="item.program"
+                        >{{ item.program }}</span
+                      >
                     </div>
-                  </q-item-section>
-                  <q-item-section side>
-                    <q-btn
-                      flat
-                      round
-                      dense
-                      icon="restore"
-                      color="primary"
-                      @click.stop="confirmRestore(item)"
-                    >
-                      <q-tooltip>恢复此版本</q-tooltip>
-                    </q-btn>
                   </q-item-section>
                 </q-item>
               </q-list>
@@ -169,6 +158,7 @@ import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import { editorVersionStore } from "js/editorVersionStore.js";
 
 const sourceOptions = {
+  mcp: { label: "MCP", color: "teal" },
   open: { label: "打开", color: "grey-7" },
   save: { label: "保存", color: "primary" },
   run: { label: "运行", color: "teal" },
@@ -279,9 +269,7 @@ export default {
     async confirmRestore(version = this.selectedVersion) {
       if (!version) return;
       const confirmed = await window.quickcommand.showConfirmBox(
-        `确定恢复版本 ${this.shortId(
-          version.id
-        )} 吗？当前版本不会被删除。`
+        `确定恢复版本 ${this.shortId(version.id)} 吗？当前版本不会被删除。`
       );
       if (!confirmed) return;
       try {
@@ -317,10 +305,12 @@ export default {
       return id?.slice(0, 10) || "";
     },
     getSourceOption(source) {
-      return sourceOptions[source] || {
-        label: source || "版本",
-        color: "grey-7",
-      };
+      return (
+        sourceOptions[source] || {
+          label: source || "版本",
+          color: "grey-7",
+        }
+      );
     },
     getSourceLabel(source) {
       return this.getSourceOption(source).label;
@@ -349,9 +339,6 @@ export default {
 
 <style scoped>
 .version-card {
-  width: min(1080px, 100vw);
-  max-width: 100vw;
-  height: 100vh;
   overflow: hidden;
   background: var(--utools-bg-color);
 }
@@ -398,7 +385,27 @@ export default {
   border-radius: 5px;
   font-family: monospace;
   font-size: 12px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.version-diff :deep(.diff-line) {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.version-diff :deep(.diff-text) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.version-diff :deep(.diff-toolbar) {
+  flex-wrap: wrap;
 }
 
 .preview-placeholder {
@@ -410,8 +417,7 @@ export default {
 }
 
 .version-list-container {
-  width: clamp(240px, 30vw, 320px);
-  flex: 0 0 clamp(240px, 30vw, 320px);
+  flex: 0 0 clamp(224px, 32vw, 310px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -429,40 +435,52 @@ export default {
   overflow: hidden;
 }
 
-.selected-version {
+.version-list :deep(.q-scrollarea__content) {
+  width: 100%;
+}
+
+.version-list .q-item {
+  margin: 4px 8px;
+  padding: 8px 12px 12px;
+  border-radius: 10px;
+  background: var(--transparent-bg-color);
+}
+
+.version-list .selected-version {
   color: inherit;
-  background: rgba(33, 150, 243, 0.1);
+  background: color-mix(in srgb, var(--q-primary) 10%, transparent);
+  box-shadow: inset 3px 0 var(--q-primary);
 }
 
-.version-graph {
-  position: relative;
-  min-width: 28px;
-  padding-right: 8px;
+.version-title,
+.version-meta {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 5px;
 }
 
-.graph-dot {
-  width: 10px;
-  height: 10px;
-  z-index: 1;
-  border: 2px solid var(--q-primary);
-  border-radius: 50%;
-  background: var(--utools-bg-color);
+.version-title {
+  width: 100%;
+  font-weight: 500;
+  font-size: 13px;
 }
 
-.graph-line {
-  position: absolute;
-  top: 33px;
-  bottom: -17px;
-  left: 17px;
-  width: 2px;
-  background: var(--q-primary);
-  opacity: 0.35;
+.version-meta {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+
+.version-program {
+  margin-left: auto;
+  opacity: 0.75;
 }
 
 .version-stats {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
   font-family: monospace;
   font-size: 11px;
 }
@@ -475,10 +493,21 @@ export default {
   color: #d32f2f;
 }
 
+.body--dark .version-stats .added {
+  color: #81c995;
+}
+
+.body--dark .version-stats .removed {
+  color: #ff9292;
+}
+
+.body--dark .version-meta .q-badge {
+  color: #b8cad0 !important;
+}
+
 @media (max-width: 680px) {
   .version-list-container {
-    width: 230px;
-    flex-basis: 230px;
+    flex-basis: 212px;
   }
 
   .preview-container {
