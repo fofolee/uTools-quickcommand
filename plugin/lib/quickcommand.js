@@ -1,4 +1,5 @@
 const child_process = require("child_process");
+const crypto = require("crypto");
 const electron = require("electron");
 const fs = require("fs");
 const kill = require("tree-kill");
@@ -7,10 +8,19 @@ const path = require("path");
 const axios = require("axios");
 const marked = require("marked");
 const { chat, chatAgent, getModels } = require("./ai");
+const { ensureShellPath, runCode } = require("./runCodeFile");
+const { createUserData } = require("./userData");
 
 const { dbStorage } = utools;
+ensureShellPath(utools);
 
 window.getModelsFromAiApi = getModels;
+window.askAIAgent = async function (content, apiConfig, options) {
+  if (window.lodashM.isEmpty(apiConfig)) {
+    apiConfig = dbStorage.getItem("cfg_aiConfigs")?.[0] || {};
+  }
+  return await chatAgent(content, apiConfig, options);
+};
 
 const systemDialog = require("./dialog/service");
 
@@ -156,13 +166,13 @@ const quickcommand = {
   },
 
   // 载入在线资源
-  loadRemoteScript: async function (url, options) {
+  loadRemoteScript: async function (url, options = {}) {
     const urlReg =
       /^((ht|f)tps?):\/\/([\w\-]+(\.[\w\-]+)*\/)*[\w\-]+(\.[\w\-]+)*\/?(\?([\w\-\.,@?^=%&:\/~\+#]*)+)?/;
     if (!urlReg.test(url)) throw "url 不合法";
-    const { useCache = false } = options;
+    const { useCache = false } = options || {};
     if (useCache) {
-      const urlHash = quickcomposer.coding.md5Hash(url);
+      const urlHash = crypto.createHash("md5").update(url, "utf8").digest("hex");
       const fileName = path.basename(url, ".js") + "." + urlHash.slice(8, -8);
       const local = getQuickcommandFolderFile(fileName, "js");
       if (!fs.existsSync(local)) {
@@ -216,12 +226,9 @@ const quickcommand = {
     return await chat(content, apiConfig, options);
   },
 
-  askAIAgent: async function (content, apiConfig, options) {
-    if (window.lodashM.isEmpty(apiConfig)) {
-      apiConfig = dbStorage.getItem("cfg_aiConfigs")?.[0] || {};
-    }
-    return await chatAgent(content, apiConfig, options);
-  },
+  runCode,
+
+  userData: createUserData(utools),
 
   ...systemDialog,
 };

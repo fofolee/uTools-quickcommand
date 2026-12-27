@@ -22,7 +22,7 @@ export async function runManagementAgent({
 }) {
   const mcp = window.qcMcp;
   if (!mcp?.tools?.length) throw Error("未加载命令工具，请重新打开插件");
-  return window.quickcommand.askAIAgent(
+  return window.askAIAgent(
     {
       prompt,
       images,

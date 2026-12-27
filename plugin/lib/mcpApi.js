@@ -1,6 +1,6 @@
 // 只探测类型索引中的已知路径，不调用 API，不向模型返回宿主对象或属性值。
 const guide =
-  "优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。需要这些能力时先用 qc_api 传 query 搜索，再传 name 核对签名和可用性。以上指 program=quickcommand，HTML iframe 只可能注入 quickcommand 和 utools，外部解释器没有这些全局对象。";
+  "优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。需要这些能力时先用 qc_api 传 query 搜索，再传 name 核对签名和可用性。以上指 program=quickcommand；普通 HTML iframe 注入 quickcommand 和精简版 utools；桌面组件 HTML 额外不包含主窗口弹窗（showInputBox/showButtonBox/showConfirmBox/showTextArea/showSelectList/updateSelectList/showWaitButton/closeWaitButton/listenKeydown/removeListener）、sleep 和 enterData/payload，如需弹窗请用 showSystem*Box 或 showProcessBar，执行系统命令可用 quickcommand.runCode，也保留 loadRemoteScript 与 userData；外部解释器没有这些全局对象。";
 
 function runtime() {
   return {

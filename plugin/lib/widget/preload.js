@@ -1,54 +1,24 @@
 const { ipcRenderer } = require("electron");
+const {
+  WIDGET_BLOCKED_APIS,
+  omitQuickcommandApis,
+} = require("../quickcommandProfile");
 
-// 在加载 quickcommand 之前捕获宿主 utools，随后替换为精简版以防泄漏特权 API。
-const hostUtools = window.utools;
-const nativeId = hostUtools.getNativeId();
+// 先加载 quickcommand（内部复用宿主 db / 平台能力），随后将全局 utools 替换为精简版以防泄漏特权 API。
 window.lodashM = require("../lodashMini");
 const safeUtools = require("../utoolsLite")();
 const rawQuickcommand = require("../quickcommand");
 
-const userData = {
-  get(id) {
-    const doc = hostUtools.db.get("usr_" + id);
-    const data = doc?.data || {};
-    return Object.prototype.hasOwnProperty.call(data, nativeId)
-      ? data[nativeId]
-      : data.common;
+const widgetQuickcommand = omitQuickcommandApis(
+  {
+    ...rawQuickcommand,
+    showMessageBox(message) {
+      safeUtools.showNotification?.(String(message));
+    },
   },
-  put(value, id, isNative = true) {
-    const key = "usr_" + id;
-    const doc = hostUtools.db.get(key);
-    const data = doc?.data ? { ...doc.data } : {};
-    if (isNative) data[nativeId] = value;
-    else {
-      data.common = value;
-      delete data[nativeId];
-    }
-    const payload = doc?._rev ? { _id: key, data, _rev: doc._rev } : { _id: key, data };
-    return !!hostUtools.db.put(payload)?.ok;
-  },
-  del(id) {
-    return !!hostUtools.db.remove("usr_" + id)?.ok;
-  },
-  all() {
-    return hostUtools.db.allDocs("usr_").map((item) => {
-      const isNative = Object.prototype.hasOwnProperty.call(item.data || {}, nativeId);
-      return {
-        id: item._id.replace(/^usr_/, ""),
-        value: isNative ? item.data[nativeId] : item.data?.common,
-        isNative,
-      };
-    });
-  },
-};
-
-const widgetQuickcommand = {
-  ...rawQuickcommand,
-  userData,
-  showMessageBox(message) {
-    safeUtools.showNotification?.(String(message));
-  },
-};
+  WIDGET_BLOCKED_APIS,
+  window.lodashM.cloneDeep
+);
 
 window.utools = safeUtools;
 

@@ -402,3 +402,62 @@ assert.deepEqual(events.slice(-3), [
 ]);
 
 console.log("桌面组件 schema、本机状态隔离、布局、规则配置与窗口管理测试通过");
+
+// 7. 公共模块：userData / quickcommandProfile / runCode
+const { createUserData } = require("../plugin/lib/userData");
+const {
+  WIDGET_BLOCKED_APIS,
+  omitQuickcommandApis,
+} = require("../plugin/lib/quickcommandProfile");
+const { runCode } = require("../plugin/lib/runCodeFile");
+
+const udDb = new Map();
+const udA = createUserData(createMockDbHost("dev-a", udDb));
+const udB = createUserData(createMockDbHost("dev-b", udDb));
+assert.equal(udA.put("global-v", "k1", false), true);
+assert.equal(udA.get("k1"), "global-v");
+assert.equal(udB.get("k1"), "global-v");
+assert.equal(udA.put("local-a", "k1", true), true);
+assert.equal(udA.get("k1"), "local-a");
+assert.equal(udB.get("k1"), "global-v");
+assert.equal(udA.all().find((x) => x.id === "k1").isNative, true);
+assert.equal(udB.all().find((x) => x.id === "k1").isNative, false);
+assert.equal(udA.del("k1"), true);
+assert.equal(udA.get("k1"), undefined);
+
+const fullQc = {
+  runCode: () => {},
+  loadRemoteScript: () => {},
+  userData: udA,
+  showSystemInputBox: () => {},
+  showMessageBox: () => {},
+  showInputBox: () => {},
+  showSelectList: () => {},
+  sleep: () => {},
+  enterData: {},
+  payload: "x",
+};
+const widgetQc = omitQuickcommandApis(fullQc, WIDGET_BLOCKED_APIS);
+assert.equal(widgetQc.sleep, undefined);
+assert.equal(widgetQc.showInputBox, undefined);
+assert.equal(widgetQc.showSelectList, undefined);
+assert.equal(widgetQc.enterData, undefined);
+assert.equal(widgetQc.payload, undefined);
+assert.equal(typeof widgetQc.runCode, "function");
+assert.equal(typeof widgetQc.loadRemoteScript, "function");
+assert.equal(typeof widgetQc.showSystemInputBox, "function");
+assert.equal(typeof widgetQc.showMessageBox, "function");
+assert.equal(widgetQc.userData, udA);
+
+(async () => {
+  const opts = { language: "javascript", args: ["ok"] };
+  const out = await runCode("console.log(process.argv[2])", opts);
+  assert.equal(out.trim(), "ok");
+  assert.equal(opts.scriptCode, undefined);
+  await assert.rejects(() => runCode("x", { language: "nope" }), /不支持的语言/);
+  await assert.rejects(() => runCode("x", { language: "javascript", args: "bad" }), /Array/);
+  console.log("userData、quickcommandProfile 与 runCode 公共模块测试通过");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

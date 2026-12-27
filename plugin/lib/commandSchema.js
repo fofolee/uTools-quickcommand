@@ -72,6 +72,8 @@ module.exports = `# 快捷命令数据结构
 - \`height\`：整数 80～1600，默认 220
 - \`alwaysOnTop\`：布尔值，\`true\` 置顶、\`false\` 普通窗口，默认 \`false\`（组件悬浮工具栏也可随时切换）
 - \`transparent\`：布尔值，是否透明背景，默认 \`false\`
+- 可用 API：\`quickcommand.runCode\`、平台脚本（\`runAppleScript\`/\`runPowerShell\`/\`runVbs\`/\`runInTerminal\`/\`kill\`）、\`userData\`、\`loadRemoteScript\`、剪贴板、\`htmlParse\`/\`markdownParse\`、\`downloadFile\`/\`uploadFile\`、\`askAI\`、\`asyncSleep\`、\`showMessageBox\`（系统通知）、\`showSystem*Box\` / \`showProcessBar\` 以及精简版 \`utools\`
+- 不可用 API：主窗口弹窗（\`showInputBox\`/\`showButtonBox\`/\`showConfirmBox\`/\`showTextArea\`/\`showSelectList\`/\`updateSelectList\`/\`showWaitButton\`/\`closeWaitButton\`/\`listenKeydown\`/\`removeListener\`）、\`sleep\`、\`enterData\`/\`payload\`、\`require\`、\`quickcomposer\`
 - 退出桌面组件模式时在更新中传 \`widget: null\`
 
 示例：

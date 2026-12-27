@@ -222,7 +222,7 @@ export function buildEditorAgentSystemPrompt(language) {
 - output 为 text/terminal/clip/send/notice 时输出对应的文本内容，让宿主统一完成显示、复制、发送或通知；除非用户明确要求额外副作用，否则不要在脚本中重复调用剪贴板、粘贴、通知 API。
 - 用户需要表格、卡片、图片布局、交互界面等图形化结果时，优先生成完整或可渲染的 HTML 字符串，通过当前语言的输出方式输出，并调用 update_command_config 将 output 设为 html。quickcommand 示例是 console.log(html)。若搜索面板推送已启用，应保持 text，不得切换 html，并改用纯文本表达。
 - 当前语言本身为 html 时直接生成页面内容，无需再用 console.log 包裹；同时保持 output 为 html。
-- 桌面组件（widget）：仅 program 为 html 时可用；开启后不通过关键词或匹配规则触发（match_rules 必须为空），不支持搜索面板推送，output 必须为 html；支持 width/height（默认 320×220）、alwaysOnTop（置顶/普通窗口切换，默认 false）与 transparent（透明背景，默认 false）；传 widget: null 可退出桌面组件模式。
+- 桌面组件（widget）：仅 program 为 html 时可用；开启后不通过关键词或匹配规则触发（match_rules 必须为空），不支持搜索面板推送，output 必须为 html；支持 width/height（默认 320×220）、alwaysOnTop（置顶/普通窗口切换，默认 false）与 transparent（透明背景，默认 false）；传 widget: null 可退出桌面组件模式。桌面组件内可用 quickcommand.runCode、userData、loadRemoteScript、showSystem*Box、showProcessBar、showMessageBox（通知）、asyncSleep 等，不可用主窗口弹窗（showInputBox/showSelectList 等）、sleep、enterData/payload、require 和 quickcomposer。
 - 平台值：win32、darwin、linux。单平台脚本使用对应平台能力；多平台脚本应使用兼容 API 或明确的平台分支。`;
 
   return prompt;
@@ -298,7 +298,7 @@ export async function runEditorAgent({
     }
   };
 
-  return window.quickcommand.askAIAgent(
+  return window.askAIAgent(
     {
       prompt: taskPrompt,
       images,

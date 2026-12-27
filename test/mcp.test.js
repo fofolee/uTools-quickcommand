@@ -35,6 +35,7 @@ for (const name of [
 ])
   assert(index[name]?.signatures.length, name);
 assert(!index["electron.app.quit"]);
+assert(!index["quickcommand.askAIAgent"]);
 
 // 主界面和编辑器可以同时请求同名工具，结果应留在发起调用的会话。
 async function testAgentScopes() {
@@ -133,6 +134,10 @@ async function test() {
   assert.match((await run(() => true)).error, /权限/);
   assert.equal(getPermissions().run, "deny");
   window.getuToolsLite = () => window.utools;
+  const mcpApi = require("../plugin/lib/mcpApi");
+  window.quickcommand = { runCode: () => {} };
+  window.quickcomposer = {};
+  assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);
   const params = { command };
   const neverAsk = () => { throw Error("不应请求确认"); };
   permissions.run = "deny";

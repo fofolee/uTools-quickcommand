@@ -36,7 +36,6 @@ import ButtonBox from "components/quickcommandUI/ButtonBox";
 import ConfirmBox from "components/quickcommandUI/ConfirmBox";
 import TextArea from "components/quickcommandUI/TextArea";
 import SelectList from "components/quickcommandUI/SelectList";
-import programs from "js/options/programs";
 import { dbManager } from "js/utools.js";
 
 export default {
@@ -266,71 +265,6 @@ export default {
 
     // 获取用户数据
     window.quickcommand.userData = dbManager.userData;
-
-    /**
-     * 执行代码
-     * 添加runCode方法，不在preload中加是因为programs写在了src中-_-
-     * @param code 代码文本
-     * @param options 选项
-     * @param options.language 编程语言
-     * @param options.args 脚本参数
-     * @param options.scriptCode 脚本文件编码
-     * @param options.outputCode 命令行输出编码
-     * @param options.runInTerminal 终端运行参数，不传则不在终端运行
-     * @param options.runInTerminal.dir 运行目录
-     * @param options.runInTerminal.windows windows使用的终端，默认wt
-     * @param options.runInTerminal.macos macos使用的终端，默认warp
-     */
-    quickcommand.runCode = (code, options) => {
-      return new Promise((reslove, reject) => {
-        const isWin = window.utools.isWindows();
-        const {
-          language = isWin ? "cmd" : "shell",
-          args = [],
-          runInTerminal,
-        } = options;
-
-        if (!options.scriptCode) {
-          options.scriptCode = ["cmd", "powershell"].includes(language)
-            ? "gbk"
-            : "utf-8";
-        }
-
-        if (!options.outputCode) {
-          options.outputCode = isWin ? "gbk" : "utf-8";
-        }
-
-        // 兼容编排，传入true时，使用默认终端
-        const runInTerminalOptions =
-          runInTerminal === true ? {} : runInTerminal;
-
-        const unescapeAndQuote = (str) => `"${str.replace(/\\"/g, '"')}"`;
-
-        if (!programs[language]) {
-          return reject(new Error(`不支持的语言: ${language}`));
-        }
-
-        if (!Array.isArray(args)) {
-          return reject(new TypeError(`args 应为 Array, 而非 ${typeof args}`));
-        }
-        const argsStr = args.map(unescapeAndQuote).join(" ");
-
-        window.runCodeFile(
-          code,
-          {
-            ...programs[language],
-            charset: {
-              scriptCode: options.scriptCode,
-              outputCode: options.outputCode,
-            },
-            scptarg: argsStr,
-          },
-          runInTerminalOptions,
-          (result, err) => (err ? reject(err) : reslove(result)),
-          false
-        );
-      });
-    };
 
     // 冻结quickcommand
     Object.freeze(quickcommand);

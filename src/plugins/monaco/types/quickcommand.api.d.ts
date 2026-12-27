@@ -985,45 +985,6 @@ interface quickcommandApi {
     /** 错误信息 */
     error?: string;
   }>;
-
-  /**
-   * 使用工具循环（Function Calling）运行 AI Agent。
-   * 主要供 QuickCommand 内置编辑器使用，普通问答请继续使用 askAI。
-   */
-  askAIAgent(
-    content: {
-      prompt: string;
-      context?: Array<Record<string, any>>;
-      tools: Array<{
-        type: "function";
-        function: {
-          name: string;
-          description: string;
-          parameters: Record<string, any>;
-        };
-      }>;
-    },
-    apiConfig: {
-      apiType: "openai" | "ollama" | "utools";
-      apiUrl?: string;
-      apiToken?: string;
-      model: string;
-    },
-    options: {
-      maxSteps?: number;
-      executeTool: (name: string, args: Record<string, any>) => any;
-      onToolStart?: (event: Record<string, any>) => void;
-      onToolEnd?: (event: Record<string, any>) => void;
-      onFetch?: (controller: { abort: () => void }) => void;
-      onStream?: (chunk: string, isDone: boolean) => void;
-    }
-  ): Promise<{
-    success: boolean;
-    result?: string;
-    error?: string;
-    cancelled?: boolean;
-    steps?: number;
-  }>;
 }
 
 declare var quickcommand: quickcommandApi;
