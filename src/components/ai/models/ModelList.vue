@@ -1,0 +1,88 @@
+<template>
+  <div class="catalog">
+    <div class="row items-center">
+      <q-input
+        class="col"
+        borderless
+        dense
+        clearable
+        v-model="query"
+        placeholder="搜索模型"
+      >
+        <template #prepend><q-icon name="search" size="18px" /></template>
+      </q-input>
+      <q-btn
+        round
+        dense
+        flat
+        icon="refresh"
+        size="sm"
+        :loading="busy"
+        aria-label="刷新模型"
+        @click="load"
+      />
+    </div>
+    <div v-if="!busy && !filtered.length" class="q-py-sm text-caption">
+      {{ error || (models.length ? "没有匹配的模型" : "暂无可用模型") }}
+    </div>
+    <q-list class="models">
+      <q-item
+        v-for="m in filtered"
+        :key="m.id"
+        dense
+        clickable
+        :active="m.id === config.model"
+        @click="$emit('pick', m)"
+      >
+        <q-item-section>{{ m.label }}</q-item-section
+        ><q-icon v-if="m.id === config.model" name="check" />
+      </q-item>
+    </q-list>
+  </div>
+</template>
+<script setup>
+import { ref, computed, onMounted } from "vue";
+import { listModels } from "js/ai/modelConfig";
+const props = defineProps({ config: { type: Object, required: true } });
+defineEmits(["pick"]);
+const query = ref(""),
+  models = ref([]),
+  busy = ref(false),
+  error = ref("");
+const filtered = computed(() =>
+  models.value.filter((m) =>
+    (m.label + " " + m.id)
+      .toLowerCase()
+      .includes((query.value || "").trim().toLowerCase())
+  )
+);
+async function load() {
+  busy.value = true;
+  error.value = "";
+  models.value = [];
+  try {
+    models.value = await listModels({ ...props.config });
+  } catch (e) {
+    error.value = e.message || "获取失败，请刷新重试";
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(load);
+</script>
+<style scoped>
+.catalog {
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.models {
+  max-height: 165px;
+  overflow: auto;
+}
+.q-item {
+  align-items: center;
+  border-radius: 7px;
+  padding: 7px 8px;
+}
+</style>

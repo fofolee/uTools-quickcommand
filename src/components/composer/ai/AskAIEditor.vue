@@ -1,7 +1,8 @@
 <template>
   <div>
     <div class="q-pt-sm">
-      <AISelector
+      <ModelPicker
+        embedded
         :model-value="argvs.apiConfig"
         @update:modelValue="updateArgvs('apiConfig', $event)"
         class="q-mb-sm"
@@ -30,7 +31,7 @@ import ButtonGroup from "components/composer/common/ButtonGroup.vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
 import VariableInput from "components/composer/common/VariableInput.vue";
 import { stringifyArgv } from "js/composer/formatString";
-import AISelector from "components/ai/AISelector.vue";
+import ModelPicker from "components/ai/models/ModelPicker.vue";
 export default defineComponent({
   name: "AskAIEditor",
   props: {
@@ -39,12 +40,11 @@ export default defineComponent({
   components: {
     VariableInput,
     ButtonGroup,
-    AISelector,
+    ModelPicker,
   },
   emits: ["update:modelValue"],
   data() {
     return {
-      showAIConfig: false,
       defaultArgvs: {
         content: {
           prompt: newVarInputVal("str"),
@@ -59,10 +59,6 @@ export default defineComponent({
         { label: "润色", value: "polish" },
         { label: "扩写", value: "expand" },
         { label: "生成shell命令", value: "shell" },
-      ],
-      apiTypeOptions: [
-        { label: "OpenAI", value: "openai" },
-        { label: "Ollama", value: "ollama" },
       ],
     };
   },

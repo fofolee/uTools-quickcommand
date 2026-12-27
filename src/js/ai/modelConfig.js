@@ -44,3 +44,14 @@ export function saveConfigs(configs) {
   dbManager.setStorage("cfg_aiConfigs", window.lodashM.cloneDeep(configs));
   window.dispatchEvent(new Event("qc-models-changed"));
 }
+
+export const providerOf = (type) => providers.find((p) => p.value === type);
+export const supportsUTools = typeof window.utools.allAiModels === "function";
+export const matchModel = (configs, config) =>
+  configs.find(
+    (c) =>
+      c.apiType === config.apiType &&
+      c.model === config.model &&
+      (c.apiType === "utools" ||
+        (c.apiUrl === config.apiUrl && c.apiToken === config.apiToken))
+  );

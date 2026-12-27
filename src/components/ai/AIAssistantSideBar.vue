@@ -36,7 +36,7 @@
         round
         icon="tune"
         aria-label="AI 设置"
-        @click="settings = true"
+        @click="$refs.picker.configure()"
       />
       <q-btn
         flat
@@ -48,7 +48,6 @@
       />
     </header>
 
-    <q-dialog v-model="settings"><AIConfig /></q-dialog>
     <AIChatHistory
       :key="threadId"
       v-if="chatHistory.length"
@@ -141,7 +140,7 @@
           size="sm"
           icon="settings"
           aria-label="AI 设置"
-          @click="settings = true"
+          @click="$refs.picker.configure()"
         />
         <q-btn
           v-if="!management && !commandAdapter"
@@ -186,9 +185,9 @@
 
 <script>
 import { defineComponent } from "vue";
-import ModelPicker from "./ModelPicker.vue";
+import ModelPicker from "./models/ModelPicker.vue";
 import ConversationHistory from "./ConversationHistory.vue";
-import AIConfig from "./AIConfig.vue";
+
 import AIChatHistory from "components/ai/AIChatHistory.vue";
 import { runManagementAgent } from "js/ai/managementAgent.js";
 import { runEditorAgent } from "js/ai/editorAgent.js";
@@ -208,7 +207,7 @@ export default defineComponent({
   components: {
     ModelPicker,
     ConversationHistory,
-    AIConfig,
+
     AIChatHistory,
   },
   props: {
@@ -239,7 +238,7 @@ export default defineComponent({
     return {
       prompt: "",
       selectedApi: {},
-      settings: false,
+
       threads: [],
       threadId: "",
       lastActive: 0,
