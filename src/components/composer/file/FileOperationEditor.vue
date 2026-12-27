@@ -68,13 +68,7 @@
       class="col-grow"
       :options="{
         dialog: {
-          options: {
-            title: '选择文件',
-            properties: [
-              argvs.operation === 'list' ? 'openDirectory' : 'openFile',
-              'showHiddenFiles',
-            ],
-          },
+          options: fileDialogOptions,
         },
       }"
     />
@@ -441,6 +435,24 @@ export default defineComponent({
   computed: {
     argvs() {
       return this.modelValue.argvs || this.defaultArgvs;
+    },
+    fileDialogOptions() {
+      if (this.argvs.operation === "list") {
+        return {
+          title: "选择文件夹",
+          properties: ["openDirectory", "showHiddenFiles"],
+        };
+      }
+      if (this.argvs.operation === "delete") {
+        return {
+          title: "选择文件或文件夹",
+          properties: ["openFile", "openDirectory", "showHiddenFiles"],
+        };
+      }
+      return {
+        title: "选择文件",
+        properties: ["openFile", "showHiddenFiles"],
+      };
     },
   },
   methods: {

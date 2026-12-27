@@ -143,7 +143,9 @@ export const fileCommands = {
           options: {
             dialog: {
               type: "open",
-              options: {},
+              options: {
+                properties: ["openFile", "openDirectory"],
+              },
             },
           },
         },
