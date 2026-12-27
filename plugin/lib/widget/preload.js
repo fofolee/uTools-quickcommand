@@ -17,7 +17,7 @@ const widgetQuickcommand = omitQuickcommandApis(
     },
   },
   WIDGET_BLOCKED_APIS,
-  window.lodashM.cloneDeep
+  (value) => window.lodashM.cloneDeep(value)
 );
 
 window.utools = safeUtools;
@@ -29,25 +29,113 @@ const baseStyle = `<style>
 html, body { margin: 0; padding: 0; background: transparent; }
 </style>`;
 
+const MAX_LOGS = 200;
 let parentId = null;
 let state = null;
 let currentFrame = null;
 let dragOffset = null;
 let resizing = false;
+let logOpen = false;
+let logs = [];
+let errorCount = 0;
 
 const el = (id) => document.getElementById(id);
 const send = (action, value) => {
   if (parentId != null) ipcRenderer.sendTo(parentId, "qc-widget", action, value);
 };
 
+function formatArg(value) {
+  if (value instanceof Error) return value.stack || value.message || String(value);
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function nowTime() {
+  const d = new Date();
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+function renderLogs() {
+  const countEl = el("log-count");
+  const dotEl = el("error-dot");
+  if (countEl) {
+    countEl.hidden = errorCount === 0;
+    countEl.textContent = errorCount > 99 ? "99+" : String(errorCount);
+  }
+  if (dotEl) dotEl.hidden = errorCount === 0;
+  document.body.classList.toggle("has-errors", errorCount > 0);
+
+  const list = el("log-list");
+  if (!list) return;
+  if (!logs.length) {
+    const empty = document.createElement("div");
+    empty.className = "log-empty";
+    empty.textContent = "暂无日志或报错";
+    list.replaceChildren(empty);
+    return;
+  }
+  const nodes = logs.map((entry) => {
+    const row = document.createElement("div");
+    row.className = `log-item ${entry.level}`;
+    const time = document.createElement("span");
+    time.className = "log-time";
+    time.textContent = entry.time;
+    row.append(time, `[${entry.level}] ${entry.text}`);
+    return row;
+  });
+  list.replaceChildren(...nodes);
+  list.scrollTop = list.scrollHeight;
+}
+
+function pushLog(level, args) {
+  const text = args.map(formatArg).join(" ");
+  if (level === "error") errorCount += 1;
+  logs.push({ time: nowTime(), level, text });
+  if (logs.length > MAX_LOGS) logs.shift();
+  renderLogs();
+}
+
+function clearLogs() {
+  logs = [];
+  errorCount = 0;
+  renderLogs();
+}
+
+function setLogOpen(open) {
+  logOpen = !!open;
+  el("log-panel").hidden = !logOpen;
+  document.body.classList.toggle("log-open", logOpen);
+  if (logOpen) renderLogs();
+}
+
 function createContext() {
-  const notify = (...args) => widgetQuickcommand.showMessageBox(args.join(" "));
+  const emit = (level) => (...args) => {
+    try {
+      (console[level] || console.log)("[widget]", ...args);
+    } catch {}
+    pushLog(level, args);
+  };
   return {
     quickcommand: window.lodashM.cloneDeep(widgetQuickcommand),
     utools: window.lodashM.cloneDeep(safeUtools),
     parent: undefined,
-    console: { log: notify, error: notify },
-    onerror: (message) => notify(message),
+    console: {
+      log: emit("log"),
+      info: emit("info"),
+      warn: emit("warn"),
+      error: emit("error"),
+      debug: emit("debug"),
+      clear: clearLogs,
+    },
+    onerror: (message, source, line, col, err) => {
+      emit("error")(err || message);
+    },
   };
 }
 
@@ -60,6 +148,7 @@ function applyThemeToFrame() {
 }
 
 function renderHtml(html) {
+  clearLogs();
   const stage = el("stage");
   const frame = document.createElement("iframe");
   frame.sandbox = "allow-scripts allow-forms";
@@ -67,22 +156,34 @@ function renderHtml(html) {
   stage.replaceChildren(frame);
   currentFrame = frame;
 
-  const win = frame.contentWindow;
-  if (!frame.contentDocument || !win) {
-    frame.srcdoc = baseStyle + html;
-    return;
+  try {
+    const win = frame.contentWindow;
+    if (!frame.contentDocument || !win) {
+      pushLog("warn", ["当前环境限制跨窗口访问，无法注入插件 API 与捕获内部日志"]);
+      frame.srcdoc = baseStyle + html;
+      return;
+    }
+    Object.assign(win, createContext());
+    win.addEventListener("unhandledrejection", (event) => {
+      const reason = event?.reason;
+      try {
+        console.error("[widget unhandledrejection]", reason);
+      } catch {}
+      pushLog("error", [reason || "未捕获的 Promise 异常"]);
+    });
+    frame.addEventListener("load", applyThemeToFrame, { once: true });
+    const script = win.document.createElement("script");
+    script.textContent = `(() => {
+      const onerror = window.onerror;
+      document.open();
+      window.onerror = onerror;
+      document.write(${JSON.stringify(baseStyle + html)});
+      document.close();
+    })();`;
+    win.document.body.appendChild(script);
+  } catch (err) {
+    pushLog("error", [err]);
   }
-  Object.assign(win, createContext());
-  frame.addEventListener("load", applyThemeToFrame, { once: true });
-  const script = win.document.createElement("script");
-  script.textContent = `(() => {
-    const onerror = window.onerror;
-    document.open();
-    window.onerror = onerror;
-    document.write(${JSON.stringify(baseStyle + html)});
-    document.close();
-  })();`;
-  win.document.body.appendChild(script);
 }
 
 function setInteracting(active) {
@@ -125,9 +226,23 @@ function bind() {
 
   el("pin").onclick = () => send("toggle-top");
   el("refresh").onclick = () => send("refresh");
+  el("logs").onclick = () => setLogOpen(!logOpen);
+  el("error-dot").onclick = () => setLogOpen(true);
+  el("log-close").onclick = () => setLogOpen(false);
+  el("log-clear").onclick = clearLogs;
+  el("log-copy").onclick = () => {
+    const content = logs
+      .map((entry) => `${entry.time} [${entry.level}] ${entry.text}`)
+      .join("\n");
+    if (!content) return;
+    if (safeUtools.copyText) safeUtools.copyText(content);
+    else widgetQuickcommand.writeClipboard?.(content);
+    safeUtools.showNotification?.("已复制组件日志");
+  };
   el("locate").onclick = () => send("locate");
   el("edit").onclick = () => send("edit");
   el("close").onclick = () => send("disable");
+  renderLogs();
   window.addEventListener("pagehide", () => send("dispose"));
 }
 

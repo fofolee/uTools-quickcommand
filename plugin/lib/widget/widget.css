@@ -177,3 +177,117 @@ body:hover #resize,
 body.interacting #resize {
   opacity: 1;
 }
+#logs {
+  position: relative;
+}
+#log-count {
+  padding: 0 4px;
+  border-radius: 99px;
+  font-size: 10px;
+  line-height: 14px;
+  background: #e15353;
+  color: #fff;
+}
+body.has-errors #logs {
+  color: #e15353;
+}
+#error-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #e15353;
+  color: #fff;
+  font: 700 11px/1 system-ui, sans-serif;
+  cursor: pointer;
+  z-index: 9;
+  box-shadow: 0 2px 6px #00000030;
+}
+body:hover #error-dot,
+body.log-open #error-dot {
+  display: none !important;
+}
+#log-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: inherit;
+  z-index: 20;
+  user-select: text;
+}
+body.transparent #log-panel {
+  background: #fffffff2;
+  color: #232834;
+}
+body.dark.transparent #log-panel {
+  background: #202227f2;
+  color: #f4f6fb;
+}
+#log-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  flex: none;
+  user-select: none;
+}
+.log-actions {
+  display: flex;
+  gap: 4px;
+}
+.log-actions button {
+  border: 0;
+  border-radius: 5px;
+  padding: 2px 7px;
+  background: var(--wash);
+  color: inherit;
+  font: 11px system-ui, sans-serif;
+  cursor: pointer;
+}
+.log-actions button:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+#log-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px;
+  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.log-empty {
+  opacity: 0.6;
+  text-align: center;
+  padding: 18px 8px;
+  font-family: system-ui, sans-serif;
+}
+.log-item {
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.log-item.error {
+  color: #d93f3f;
+}
+body.dark .log-item.error {
+  color: #ff7b7b;
+}
+.log-item.warn {
+  color: #c26d00;
+}
+body.dark .log-item.warn {
+  color: #f6b25e;
+}
+.log-time {
+  opacity: 0.55;
+  margin-right: 6px;
+}

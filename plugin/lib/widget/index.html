@@ -18,6 +18,10 @@
     <button id="refresh" title="刷新组件">
       <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7"/></svg>
     </button>
+    <button id="logs" title="查看运行日志">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span id="log-count" hidden>0</span>
+    </button>
     <button id="locate" title="定位命令">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
     </button>
@@ -28,6 +32,18 @@
       <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
     </button>
   </div>
+  <button id="error-dot" title="检测到运行错误，点击查看日志" hidden>!</button>
+  <section id="log-panel" aria-label="组件运行日志" hidden>
+    <header>
+      <strong>运行日志</strong>
+      <div class="log-actions">
+        <button id="log-copy" title="复制全部日志">复制</button>
+        <button id="log-clear" title="清空日志">清空</button>
+        <button id="log-close" title="关闭日志">关闭</button>
+      </div>
+    </header>
+    <div id="log-list"></div>
+  </section>
   <div id="resize" title="拖动调整大小"></div>
 </body>
 </html>

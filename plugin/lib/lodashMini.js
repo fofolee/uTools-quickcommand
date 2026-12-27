@@ -20,15 +20,15 @@ const lodashMini = {
    * cloneDeep([{ a: [1] }]) => [{ a: [1] }]
    */
   cloneDeep: function (value) {
-    if (!this.isObject(value)) {
+    if (!lodashMini.isObject(value)) {
       return value;
     }
 
-    if (this.isArray(value)) {
-      return value.map((item) => this.cloneDeep(item));
+    if (lodashMini.isArray(value)) {
+      return value.map((item) => lodashMini.cloneDeep(item));
     }
 
-    if (this.isBuffer(value)) {
+    if (lodashMini.isBuffer(value)) {
       const result = Buffer.allocUnsafe(value.length);
       value.copy(result);
       return result;
@@ -37,11 +37,14 @@ const lodashMini = {
     if (value instanceof Date) return new Date(value);
     if (value instanceof RegExp) return new RegExp(value.source, value.flags);
     if (value instanceof Set) {
-      return new Set([...value].map((item) => this.cloneDeep(item)));
+      return new Set([...value].map((item) => lodashMini.cloneDeep(item)));
     }
     if (value instanceof Map) {
       return new Map(
-        [...value].map(([k, v]) => [this.cloneDeep(k), this.cloneDeep(v)])
+        [...value].map(([k, v]) => [
+          lodashMini.cloneDeep(k),
+          lodashMini.cloneDeep(v),
+        ])
       );
     }
     if (typeof value === "function") {
@@ -51,7 +54,7 @@ const lodashMini = {
     const result = {};
     for (const key in value) {
       if (Object.prototype.hasOwnProperty.call(value, key)) {
-        result[key] = this.cloneDeep(value[key]);
+        result[key] = lodashMini.cloneDeep(value[key]);
       }
     }
     return result;

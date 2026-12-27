@@ -29,6 +29,8 @@ export async function runHtmlHeadless(
   let loadTimer;
   let settleTimer;
   let hasActivity = false;
+  const startedAt = Date.now();
+  const pendingRuns = new Set();
   const wrapLogger = (level, ...args) => {
     hasActivity = true;
     logger?.[level]?.(...args);
@@ -48,9 +50,19 @@ export async function runHtmlHeadless(
       ? omitQuickcommandApis(
           baseQuickcommand,
           WIDGET_BLOCKED_APIS,
-          window.lodashM.cloneDeep
+          (value) => window.lodashM.cloneDeep(value)
         )
       : window.lodashM.cloneDeep(baseQuickcommand);
+
+    if (typeof injectedQuickcommand.runCode === "function") {
+      const originalRunCode = injectedQuickcommand.runCode;
+      injectedQuickcommand.runCode = (...args) => {
+        const promise = Promise.resolve().then(() => originalRunCode(...args));
+        pendingRuns.add(promise);
+        promise.finally(() => pendingRuns.delete(promise));
+        return promise;
+      };
+    }
 
     Object.assign(win, {
       quickcommand: injectedQuickcommand,
@@ -95,6 +107,28 @@ export async function runHtmlHeadless(
       await new Promise((resolve) => {
         settleTimer = setTimeout(resolve, waitMs);
       });
+    }
+
+    // 若页面发起了异步 quickcommand.runCode，在剩余超时预算内等待完成以收集日志与报错。
+    while (pendingRuns.size > 0) {
+      const remaining = timeout - (Date.now() - startedAt);
+      if (remaining <= 0) break;
+      let drainTimer;
+      await Promise.race([
+        Promise.allSettled([...pendingRuns]),
+        new Promise((resolve) => {
+          drainTimer = setTimeout(resolve, remaining);
+        }),
+      ]);
+      clearTimeout(drainTimer);
+      if (pendingRuns.size === 0) {
+        const tailMs = Math.max(0, Math.min(80, timeout - (Date.now() - startedAt)));
+        if (tailMs > 0) {
+          await new Promise((resolve) => {
+            settleTimer = setTimeout(resolve, tailMs);
+          });
+        }
+      }
     }
 
     if (!hasActivity) {

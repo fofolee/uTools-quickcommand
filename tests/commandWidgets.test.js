@@ -437,7 +437,12 @@ const fullQc = {
   enterData: {},
   payload: "x",
 };
-const widgetQc = omitQuickcommandApis(fullQc, WIDGET_BLOCKED_APIS);
+const realLodashMini = require("../plugin/lib/lodashMini");
+const widgetQc = omitQuickcommandApis(
+  fullQc,
+  WIDGET_BLOCKED_APIS,
+  realLodashMini.cloneDeep
+);
 assert.equal(widgetQc.sleep, undefined);
 assert.equal(widgetQc.showInputBox, undefined);
 assert.equal(widgetQc.showSelectList, undefined);
@@ -447,7 +452,7 @@ assert.equal(typeof widgetQc.runCode, "function");
 assert.equal(typeof widgetQc.loadRemoteScript, "function");
 assert.equal(typeof widgetQc.showSystemInputBox, "function");
 assert.equal(typeof widgetQc.showMessageBox, "function");
-assert.equal(widgetQc.userData, udA);
+assert.deepEqual(widgetQc.userData, udA);
 
 (async () => {
   const opts = { language: "javascript", args: ["ok"] };
@@ -457,6 +462,82 @@ assert.equal(widgetQc.userData, udA);
   await assert.rejects(() => runCode("x", { language: "nope" }), /不支持的语言/);
   await assert.rejects(() => runCode("x", { language: "javascript", args: "bad" }), /Array/);
   console.log("userData、quickcommandProfile 与 runCode 公共模块测试通过");
+
+  // 8. 校验桌面组件内置日志面板与离屏沙箱异步等待
+  const widgetHtml = fs.readFileSync(require.resolve("../plugin/lib/widget/index.html"), "utf8");
+  const widgetPreload = fs.readFileSync(require.resolve("../plugin/lib/widget/preload.js"), "utf8");
+  assert.match(widgetHtml, /id="log-panel"/);
+  assert.match(widgetHtml, /id="error-dot"/);
+  assert.match(widgetPreload, /unhandledrejection/);
+  assert.match(widgetPreload, /log-copy/);
+
+  const runnerSrc = fs
+    .readFileSync(require.resolve("../src/js/htmlSandboxRunner.js"), "utf8")
+    .replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["'];?/, "")
+    .replace("export async function runHtmlHeadless", "async function runHtmlHeadless");
+  const listeners = new Map();
+  let removed = false;
+  const fakeWin = {
+    document: {
+      body: {
+        innerText: "内存 65%",
+        appendChild() {
+          fakeWin.quickcommand.runCode("demo").then((v) => fakeWin.console.log(v));
+          listeners.get("load")?.();
+        },
+      },
+      createElement: () => ({ textContent: "" }),
+    },
+    addEventListener(name, fn) {
+      listeners.set(name, fn);
+    },
+  };
+  const fakeDoc = {
+    body: { appendChild() {} },
+    createElement: () => ({
+      style: {},
+      contentWindow: fakeWin,
+      contentDocument: fakeWin.document,
+      setAttribute() {},
+      addEventListener(name, fn) {
+        listeners.set(name, fn);
+      },
+      remove() {
+        removed = true;
+      },
+    }),
+  };
+  const runnerCtx = {
+    document: fakeDoc,
+    window: {
+      lodashM: { cloneDeep: (v) => ({ ...v }) },
+      utools: {},
+      quickcommand: {
+        runCode: () => new Promise((resolve) => setTimeout(() => resolve("async-ok"), 220)),
+      },
+    },
+    WIDGET_BLOCKED_APIS,
+    omitQuickcommandApis,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Date,
+    Math,
+  };
+  vm.runInNewContext(`${runnerSrc}\nthis.run = runHtmlHeadless;`, runnerCtx);
+  const captured = [];
+  await runnerCtx.run("<div>demo</div>", {
+    isWidget: true,
+    settleMs: 50,
+    timeout: 2000,
+    logger: {
+      log: (...a) => captured.push(["log", ...a]),
+      error: (...a) => captured.push(["error", ...a]),
+    },
+  });
+  assert.equal(removed, true);
+  assert.deepEqual(captured, [["log", "async-ok"]]);
+  console.log("桌面组件内置日志面板与离屏沙箱异步等待测试通过");
 })().catch((err) => {
   console.error(err);
   process.exit(1);
