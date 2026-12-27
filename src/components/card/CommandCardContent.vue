@@ -1,79 +1,209 @@
 <template>
   <q-card
+    flat
+    class="command"
+    :class="{ mini, compact: cardStyleCode === 2, muted: !isActivated }"
+    tabindex="0"
+    role="button"
+    :aria-label="(mini ? '运行' : '编辑') + name"
     @click="$emit('click')"
-    v-ripple
-    :class="{ [`text-${disabledColor}`]: !isActivated, command: 1 }"
+    @keydown.enter.prevent="$emit('click')"
+    @keydown.space.prevent="$emit('click')"
   >
-    <component
-      :is="currentLayout"
-      :commandInfo="commandInfo"
-      :isActivated="isActivated"
-      :isPlatformSupported="isPlatformSupported"
-      :isHovered="isHovered"
-      :style="iconHaloStyle"
-      :cardStyleCode="cardStyleCode"
-    />
+    <div class="identity">
+      <img :src="features.icon" alt="" draggable="false" />
+      <div class="title">
+        <strong class="ellipsis block" v-html="highlighted"></strong>
+        <div class="trigger">
+          <q-icon :name="triggerIcon" size="14px" />
+          <span class="ellipsis">{{ trigger }}</span>
+          <b v-if="rules.length > 1">+{{ rules.length - 1 }}</b>
+        </div>
+      </div>
+    </div>
+    <div v-if="!mini" class="details" :class="{ hidden: menuOpen }">
+      <span class="platforms ellipsis">{{ platform }}</span>
+      <span class="ellipsis">{{ program }}</span>
+    </div>
+    <q-tooltip :delay="550" style="max-width: 360px; overflow-wrap: anywhere">
+      {{ name }} · {{ mini ? "点击运行" : "点击编辑" }}
+      <div v-for="(rule, i) in rules" :key="i">{{ describe(rule) }}</div>
+      <div>{{ platform }} · {{ program }}</div>
+    </q-tooltip>
   </q-card>
 </template>
-
-<script>
-import ListLayout from "./layouts/ListLayout.vue";
-import DenseLayout from "./layouts/DenseLayout.vue";
-import MiniLayout from "./layouts/MiniLayout.vue";
-
-export default {
-  components: {
-    ListLayout,
-    DenseLayout,
-    MiniLayout,
-  },
-  props: {
-    commandInfo: Object,
-    isActivated: Boolean,
-    cardStyleCode: Number,
-    isPlatformSupported: Boolean,
-    isHovered: Boolean,
-  },
-  emits: ["click"],
-  computed: {
-    currentLayout() {
-      switch (this.cardStyleCode) {
-        case 3:
-          return "ListLayout";
-        case 2:
-          return "DenseLayout";
-        case 1:
-          return "MiniLayout";
-        default:
-          return "DenseLayout";
-      }
-    },
-    disabledColor() {
-      return this.$q.dark.isActive ? "grey-6" : "grey-5";
-    },
-    iconHaloStyle() {
-      return {
-        "--icon-url": `url(${this.commandInfo.features.icon})`,
-      };
-    },
-  },
-};
+<script setup>
+import { computed } from "vue";
+import programs from "js/options/programs";
+import types from "js/options/commandTypes";
+import platforms from "js/options/platformTypes";
+import { textDisplayRules } from "js/options/textDisplayRules";
+const props = defineProps({
+  commandInfo: Object,
+  menuOpen: Boolean,
+  cardStyleCode: Number,
+  isActivated: Boolean,
+});
+defineEmits(["click"]);
+const features = computed(() => props.commandInfo.features);
+const name = computed(() => features.value.explain.replace(/<[^>]+>/g, ""));
+const highlighted = computed(() =>
+  window.DOMPurify.sanitize(features.value.explain, {
+    ALLOWED_TAGS: ["strong"],
+    ALLOWED_ATTR: [],
+  })
+);
+const rules = computed(() => features.value.cmds);
+const mini = computed(() => props.cardStyleCode === 1);
+const program = computed(() =>
+  props.commandInfo.program === "quickcomposer"
+    ? "可视化编排"
+    : programs[props.commandInfo.program]?.name || props.commandInfo.program
+);
+const platform = computed(() => {
+  const list = features.value.platform || [];
+  return !list.length || list.length === 3
+    ? "全平台"
+    : list.map((k) => platforms[k]?.label || k).join(" / ");
+});
+const triggerIcon = computed(() => {
+  const type = rules.value[0]?.type || "key";
+  return { key: "keyboard", over: "text_fields" }[type] || types[type]?.icon;
+});
+function describe(rule) {
+  if (typeof rule === "string")
+    return rule === name.value ? "输入命令名" : "输入「" + rule + "」";
+  const detail = textDisplayRules[rule.type]?.(rule, true);
+  return (
+    {
+      over: "选中文本",
+      img: "复制图片",
+      regex: "匹配正则 " + detail,
+      window: "在 " + detail + " 中使用",
+      files: "选择 " + detail,
+    }[rule.type] ||
+    detail ||
+    "输入命令名"
+  );
+}
+const trigger = computed(() => {
+  const rule = rules.value[0];
+  if (rule?.type === "window" && rule.match.app.length > 1)
+    return rule.match.app[0] + " 等 " + rule.match.app.length + " 个应用";
+  return describe(rule || name.value);
+});
 </script>
-
 <style scoped>
-.q-card.command {
+.command {
+  contain: inline-size;
+  height: 102px;
+  padding: 12px 14px;
+  border-radius: 12px;
   cursor: pointer;
   user-select: none;
-  transition: all 0.3s ease;
-  background: rgba(255, 255, 255, 0.3) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 16px 0 rgba(31, 38, 135, 0.07);
+  border: 1px solid color-mix(in srgb, currentColor 6%, transparent);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 2px 6px #171d3210;
+  transition: border-color 0.18s, box-shadow 0.18s;
 }
-
-.body--dark .q-card.command {
-  background: rgba(57, 57, 57, 0.09) !important;
-  border: 1px solid rgb(59 58 58 / 5%);
-  box-shadow: 0 1px 5px rgb(0 0 0 / 20%), 0 2px 2px rgb(0 0 0 / 14%),
-    0 3px 1px -2px rgb(69 67 67 / 12%);
+.body--dark .command {
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: 0 2px 6px #0002;
+}
+.card-wrapper:is(:hover, :focus-within) .command {
+  border-color: var(--q-primary-opacity-40);
+  box-shadow: 0 4px 12px #131a2a12;
+}
+.identity,
+.trigger,
+.details {
+  display: flex;
+  align-items: center;
+}
+.identity {
+  gap: 11px;
+  padding-right: 37px;
+}
+.identity img {
+  width: 39px;
+  height: 39px;
+  object-fit: contain;
+  transition: transform 0.18s;
+}
+.card-wrapper:hover .identity img {
+  transform: scale(1.06);
+}
+.title {
+  min-width: 0;
+}
+strong {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+}
+strong :deep(strong) {
+  color: var(--q-primary);
+}
+.trigger {
+  margin-top: 4px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 18px;
+  color: color-mix(in srgb, currentColor 76%, transparent);
+}
+.details {
+  position: absolute;
+  bottom: 10px;
+  right: 14px;
+  max-width: calc(100% - 100px);
+  height: 19px;
+  gap: 7px;
+  font-size: 12px;
+  opacity: 0.68;
+}
+.platforms {
+  padding-right: 7px;
+  border-right: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  line-height: 12px;
+}
+.card-wrapper:is(:hover, :focus-within) .details {
+  visibility: hidden;
+}
+.muted .identity,
+.muted .details {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+.compact {
+  padding: 12px 10px;
+}
+.compact .identity {
+  gap: 7px;
+}
+.compact strong {
+  font-size: 13px;
+}
+.compact .identity img {
+  width: 30px;
+  height: 30px;
+}
+.compact .platforms {
+  display: none;
+}
+.mini {
+  text-align: center;
+  padding: 10px 6px;
+  height: 112px;
+}
+.mini .identity {
+  display: block;
+  padding: 0;
+}
+.mini strong {
+  font-size: 13px;
+}
+.mini .trigger {
+  justify-content: center;
+  margin: 5px auto 0;
 }
 </style>

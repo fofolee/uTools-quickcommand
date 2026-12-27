@@ -1,31 +1,24 @@
 <template>
   <!-- mini 模式下如果命令未启用或者不可直接运行则隐藏卡片面板 -->
   <div
-    :class="{
-      'card-wrapper': 1,
-      'card-wrapper-hover': isWarpperHover,
-    }"
+    class="relative-position card-wrapper"
     v-if="canRunInConfigurationPage || cardStyle.code > 1"
     :id="commandInfo.features.code"
-    @mouseenter="isWarpperHover = true"
-    @mouseleave="if (!$refs.controlButtons?.isMenuOpen) isWarpperHover = false;"
   >
     <!-- mini 模式下不显示各类按钮 -->
     <ControlButtons
+      @menu="menuOpen = $event"
       ref="controlButtons"
-      v-model:isVisible="isWarpperHover"
       v-show="cardStyle.code > 1"
-      :toggleBtnSize="cardStyle.code === 3 ? 'xs' : 'sm'"
       :isActivated="isCommandActivated"
       :isRunButtonVisible="canRunInConfigurationPage"
       :commandInfo="commandInfo"
       @commandChanged="$emit('commandChanged', $event)"
     />
     <CommandCardContent
+      :menu-open="menuOpen"
       :commandInfo="commandInfo"
       :isActivated="isCommandActivated"
-      :isPlatformSupported="isPlatformSupported"
-      :isHovered="isWarpperHover"
       :cardStyleCode="cardStyle.code"
       @click="handleCardClick"
     />
@@ -41,11 +34,7 @@ export default {
     ControlButtons,
     CommandCardContent,
   },
-  data() {
-    return {
-      isWarpperHover: false,
-    };
-  },
+  data: () => ({ menuOpen: false }),
   computed: {
     isPlatformSupported() {
       let { platform } = this.commandInfo.features;
@@ -90,15 +79,3 @@ export default {
   },
 };
 </script>
-
-<style scoped>
-.card-wrapper {
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: transform, width;
-  transform-origin: center center;
-}
-
-.card-wrapper-hover {
-  transform: translateY(-1px);
-}
-</style>
