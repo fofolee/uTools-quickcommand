@@ -104,6 +104,9 @@ module.exports = configure(function (ctx) {
               {
                 from: "./plugin/",
                 to: ".",
+                globOptions: {
+                  ignore: ["**/*.map", "**/*.gz", "**/*.br", "**/*.d.ts"],
+                },
                 info: {
                   minimized: true,
                 },
