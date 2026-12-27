@@ -70,6 +70,7 @@
           </q-menu>
         </q-btn>
         <q-btn flat icon="groups" label="分享中心" @click="goShareCenter" />
+        <q-btn flat icon="settings" label="设置" @click="settings = true" />
         <q-btn-group unelevated class="create" color="primary">
           <q-btn
             color="primary"
@@ -89,11 +90,9 @@
             <q-tooltip>新建可视化编排</q-tooltip>
           </q-btn>
         </q-btn-group>
-        <q-btn flat id="menuBtn" icon="settings" label="设置">
-          <ConfigurationMenu />
-        </q-btn>
       </div>
     </div>
+    <ConfigurationMenu v-model="settings" />
   </div>
 </template>
 
@@ -135,6 +134,7 @@ export default {
   },
   data() {
     return {
+      settings: false,
       commandManager: useCommandManager(),
       views: [
         { value: "normal", icon: "dashboard", label: "双列视图" },
@@ -182,13 +182,14 @@ export default {
   min-width: 0;
   margin-right: 8px;
   padding: 0 5px 0 10px;
-  background: var(--transparent-bg-color);
+  background: color-mix(in srgb, currentColor 4%, transparent);
   border-radius: 10px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
 }
 .search-input:focus-within {
   box-shadow: inset 0 0 0 1px var(--q-primary);
 }
+.search-input :deep(.q-field__control) { background: transparent; }
 .search-input :deep(.q-field__control),
 .search-input :deep(.q-field__marginal) {
   height: 34px;

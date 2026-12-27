@@ -1,5 +1,4 @@
 <template>
-  <q-menu anchor="top end" self="top start">
     <q-list>
       <!-- 导入 -->
       <q-item
@@ -54,7 +53,6 @@
         <q-item-section>清空数据</q-item-section>
       </q-item>
     </q-list>
-  </q-menu>
 </template>
 
 <script>
@@ -108,12 +106,12 @@ export default {
     },
     enableAllCommands() {
       document
-        .querySelectorAll('.q-toggle[aria-checked="false"]')
+        .querySelectorAll('.command-items .q-toggle[aria-checked="false"]')
         .forEach((x) => x.click());
     },
     disableAllCommands() {
       document
-        .querySelectorAll('.q-toggle[aria-checked="true"]')
+        .querySelectorAll('.command-items .q-toggle[aria-checked="true"]')
         .forEach((x) => x.click());
     },
   },

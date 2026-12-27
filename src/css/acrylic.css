@@ -3,20 +3,10 @@
   body.host-acrylic:has(.config-page-container, .command-editor, .command-composer, .command-run-result) {
     background: transparent;
     --editor-surface: rgba(255, 255, 255, 0.36);
-    --search-tint: rgba(255, 255, 255, 0.48);
   }
 
   body.host-acrylic.body--dark {
     --editor-surface: rgba(20, 20, 20, 0.24);
-    --search-tint: rgba(255, 255, 255, 0.1);
-  }
-
-  .host-acrylic .footer-bar .search-input .q-field__control {
-    background: var(--search-tint) !important;
-  }
-
-  .host-acrylic .footer-bar .q-field--focused .q-field__control {
-    box-shadow: inset 0 -2px var(--q-primary);
   }
 
   /* 子元素的 transition: all 会延迟隐藏，直接隐藏整层并保留滚动位置。 */

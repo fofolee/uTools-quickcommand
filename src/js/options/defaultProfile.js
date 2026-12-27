@@ -1,6 +1,6 @@
 export default {
   common: {
-    commandCardStyle: "dense",
+    commandCardStyle: "normal",
     primaryColor: "#009688",
     defaultPrimaryColor: "#009688",
     backgroundImgLight: "",

@@ -1,71 +1,23 @@
 <template>
-  <div class="row no-wrap q-pa-md">
-    <div class="column items-center">
+  <div class="account">
+    <div class="identity row items-center no-wrap">
       <q-avatar size="48px">
-        <q-img :src="userInfo.avatar" />
-        <q-badge
-          v-if="$root.isVIP"
-          floating
-          color="deep-orange"
-          :label="isDoubleVIP ? 'V²' : 'V'"
-          rounded
-        ></q-badge>
+        <q-img v-if="userInfo.avatar" :src="userInfo.avatar" />
+        <q-icon v-else name="person" color="primary" />
       </q-avatar>
-      <div
-        class="text-subtitle1"
-        :class="{
-          'text-deep-orange': isPluginVIP,
-          'q-mt-md': isPluginVIP,
-          'q-md-xs': isPluginVIP,
-        }"
-        style="width: 64px; text-align: center; cursor: pointer"
-        @click="showPayPage = true"
-        v-html="userInfo.nickname"
-      ></div>
-      <q-btn
-        v-if="!isPluginVIP"
-        outline
-        size="xs"
-        label="插件会员"
-        @click="showPayPage = true"
-        ><q-tooltip>{{ memberPrice }}元解锁本插件所有会员特权</q-tooltip></q-btn
-      >
+      <div class="col q-mx-md">
+        <strong class="block ellipsis">{{ userInfo.nickname || "未登录" }}</strong>
+        <small>{{isDoubleVIP ? "双会员" : isPluginVIP ? "插件会员" : isUtoolsVIP ? "uTools 会员" : "普通用户"}}</small>
+      </div>
+      <q-btn flat dense no-caps color="primary" icon="workspace_premium" :label="$root.isVIP?'会员权益':'了解会员'" @click="showPayPage=true"/>
     </div>
-    <q-separator vertical inset class="q-mx-lg" />
-    <div class="column items-start q-gutter-xs">
-      <q-chip dense square>
-        <q-avatar color="indigo" text-color="white">{{
-          allQuickCommandsLength
-        }}</q-avatar>
-        Quickcommands
-        <q-tooltip>当前拥有的「快捷命令」数</q-tooltip>
-      </q-chip>
-      <q-chip dense square>
-        <q-avatar color="green-8" text-color="white">{{
-          allFeaturesLength
-        }}</q-avatar>
-        Features
-        <q-tooltip>当前启用的「快捷命令」数</q-tooltip>
-      </q-chip>
-      <q-chip dense square>
-        <q-avatar color="primary" text-color="white">
-          {{ userInfo.level }}</q-avatar
-        >Level
-        <q-tooltip>等级越高意味着你对本插件的依赖程度越高</q-tooltip>
-      </q-chip>
-      <q-linear-progress
-        color="cyan-6"
-        stripe
-        rounded
-        style="width: 130px"
-        size="10px"
-        :value="userInfo.process"
-        ><q-tooltip
-          >当前经验 {{ userInfo.exp }} <br />距离下一级还剩
-          {{ 100 - userInfo.process * 100 }}%</q-tooltip
-        ></q-linear-progress
-      >
+    <div class="metrics">
+      <div><strong>{{allQuickCommandsLength}}</strong>全部命令</div>
+      <div><strong>{{allFeaturesLength}}</strong>已启用</div>
+      <div><strong>Lv. {{userInfo.level}}</strong>使用等级</div>
     </div>
+    <div class="row items-center justify-between q-mb-xs"><span>使用经验</span><span>{{userInfo.exp}} EXP</span></div>
+    <q-linear-progress rounded :value="userInfo.process" size="6px" color="primary"/>
     <q-dialog
       v-model="showPayPage"
       transition-show="flip-up"
@@ -163,10 +115,10 @@ export default {
   methods: {
     async getUserInfo() {
       Object.assign(this.userInfo, this.utools.getUser());
-      this.userInfo.exp = dbManager.getDB("cfg_exp");
+      this.userInfo.exp = Number(dbManager.getDB("cfg_exp")) || 0;
       this.userInfo.level = this.levelDetail
         .filter((x) => this.userInfo.exp > x.minExp)
-        .pop().lv;
+        .pop()?.lv || 1;
       let currentLevelDetail = this.levelDetail[this.userInfo.level - 1];
       this.userInfo.process = currentLevelDetail.upExp
         ? parseFloat(
@@ -176,7 +128,8 @@ export default {
             ).toFixed(2)
           )
         : 1;
-      let ret = await this.utools.fetchUserPayments();
+      const ret = await Promise.resolve(this.utools.fetchUserPayments?.()).catch(() => null);
+      if (!ret) return;
 
       this.isPluginVIP = ret.find((x) => x.goods_id === this.goodsId);
       this.isUtoolsVIP = this.userInfo.type === "member";
@@ -201,3 +154,12 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.account{font-size:13px}
+.identity,.metrics>div{border-radius:14px;background:color-mix(in srgb,currentColor 4%,transparent);padding:16px}
+.identity strong{font-size:16px}
+.identity small{opacity:.7}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 22px}
+.metrics strong{display:block;font-size:21px;margin-bottom:4px}
+</style>

@@ -1,5 +1,4 @@
 <template>
-  <q-menu anchor="top end" self="top start">
     <q-list>
       <q-item>
         <q-item-section side>
@@ -11,8 +10,7 @@
           suffix="标签"
           outlined
           input-class="text-center"
-          style="width: 280px"
-          autofocus
+          class="col"
           v-model="$root.profile.quickFileTag"
           @blur="
             $root.profile.quickFileTag || ($root.profile.quickFileTag = '文件')
@@ -44,7 +42,7 @@
           suffix="标签"
           outlined
           input-class="text-center"
-          style="width: 280px"
+          class="col"
           v-model="$root.profile.quickUrlTag"
           @blur="
             $root.profile.quickUrlTag || ($root.profile.quickUrlTag = '网址')
@@ -76,8 +74,7 @@
           suffix="标签"
           outlined
           input-class="text-center"
-          style="width: 280px"
-          autofocus
+          class="col"
           v-model="$root.profile.pluNickNameTag"
           type="text"
         >
@@ -99,7 +96,7 @@
         <q-item-section side>
           <q-icon name="api" />
         </q-item-section>
-        <q-field dense outlined style="width: 280px">
+        <q-field dense outlined class="col">
           <template v-slot:control>
             <div class="self-center full-width no-outline" tabindex="0">
               快捷命令服务
@@ -120,7 +117,7 @@
         <q-item-section side>
           <q-icon name="code" />
         </q-item-section>
-        <q-field dense outlined style="width: 280px">
+        <q-field dense outlined class="col">
           <template v-slot:control>
             <div class="self-center full-width no-outline" tabindex="0">
               运行代码
@@ -138,7 +135,7 @@
         <q-item-section side>
           <q-icon name="view_timeline" />
         </q-item-section>
-        <q-field dense outlined style="width: 280px">
+        <q-field dense outlined class="col">
           <template v-slot:control>
             <div class="self-center full-width no-outline" tabindex="0">
               可视化编排
@@ -154,7 +151,6 @@
         </q-field>
       </q-item>
     </q-list>
-  </q-menu>
 </template>
 
 <script>

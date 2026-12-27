@@ -1,5 +1,4 @@
 <template>
-  <q-menu anchor="top end" self="top start">
     <q-list>
       <q-item clickable :disable="!$root.isVIP">
         <q-item-section side>
@@ -142,7 +141,6 @@
         </q-item-section>
       </q-item>
     </q-list>
-  </q-menu>
 </template>
 
 <script>

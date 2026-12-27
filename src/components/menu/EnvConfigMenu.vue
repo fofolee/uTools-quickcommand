@@ -1,7 +1,6 @@
 <template>
-  <q-menu anchor="bottom end" self="bottom start">
     <q-list>
-      <q-item clickable v-close-popup @click="$emit('open-user-data')">
+      <q-item clickable @click="$emit('open-user-data')">
         <q-item-section side>
           <q-icon name="manage_accounts" />
         </q-item-section>
@@ -20,8 +19,7 @@
           dense
           outlined
           autogrow
-          style="width: 280px"
-          autofocus
+          class="col"
           v-model="$root.nativeProfile.envPath"
           @blur="saveProfile"
           type="text"
@@ -41,7 +39,7 @@
           dense
           outlined
           autogrow
-          style="width: 280px"
+          class="col"
           v-model="$root.nativeProfile.alias"
           @blur="saveProfile"
           type="text"
@@ -55,7 +53,6 @@
         </q-input>
       </q-item>
     </q-list>
-  </q-menu>
 
 </template>
 
