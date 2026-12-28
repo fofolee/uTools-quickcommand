@@ -244,8 +244,8 @@ header {
   flex: none;
   padding: 9px 12px 7px 16px;
   gap: 6px;
-  font-size: 16px;
-  border-bottom: 1px solid var(--wash);
+  font-size: 15px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 9%, transparent);
 }
 header .q-btn {
   font-size: 12px;
@@ -303,7 +303,11 @@ nav button,
   border-radius: 10px;
   padding: 10px 7px;
 }
+nav button > .q-icon:first-child {
+  color: var(--q-primary);
+}
 nav button {
+  transition: background-color 150ms;
   white-space: nowrap;
 }
 .favorite {
@@ -329,7 +333,7 @@ nav button .q-icon + .q-icon {
 }
 nav button:hover,
 .favorite:hover {
-  background: var(--q-primary-opacity-20);
+  background: color-mix(in srgb, var(--q-primary) 12%, transparent);
 }
 .sheet :deep(.q-item) {
   border-radius: 9px;

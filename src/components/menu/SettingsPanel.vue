@@ -1,22 +1,25 @@
 <template>
-  <q-card class="settings-panel">
+  <q-card class="settings-panel" :class="{ compact }">
     <div class="panel-head row items-center no-wrap">
-      <q-icon :name="icon" color="primary" size="21px" />
-      <strong class="col">{{ title }}</strong>
+      <q-icon :name="icon" color="primary" :size="compact ? '20px' : '21px'" />
+      <strong>{{ title }}</strong>
+      <q-space />
       <q-btn
         round
         flat
         dense
+        :size="compact ? 'sm' : undefined"
         icon="close"
         :aria-label="'关闭' + title"
         v-close-popup
       />
     </div>
     <div class="panel-body"><slot /></div>
+    <slot name="footer" />
   </q-card>
 </template>
 <script setup>
-defineProps({ title: String, icon: String });
+defineProps({ title: String, icon: String, compact: Boolean });
 </script>
 <style scoped>
 .settings-panel {
@@ -51,10 +54,36 @@ defineProps({ title: String, icon: String });
   opacity: 0.72;
   margin: 4px 0 12px;
 }
-.panel-body :deep(.q-field__control) {
+.settings-panel:not(.compact) .panel-body :deep(.q-field__control) {
   border-radius: 10px;
 }
 .panel-body :deep(.q-field) {
+  font-size: 13px;
+}
+.settings-panel.compact {
+  --line: color-mix(in srgb, currentColor 9%, transparent);
+  max-width: 94vw !important;
+  max-height: min(86vh, calc(100vh - 48px));
+  overflow: hidden;
+}
+.compact .panel-head {
+  flex: none;
+  padding: 10px 14px;
+  font-size: 15px;
+  border-color: var(--line);
+}
+.compact .panel-body {
+  padding: var(--panel-padding, 12px 14px);
+}
+.compact .panel-body :deep(h3) {
+  font-size: 13px;
+  line-height: 20px;
+}
+.compact .panel-body :deep(p) {
+  margin: 3px 0 8px;
+  line-height: 1.5;
+}
+.compact .panel-body :deep(.q-field__label) {
   font-size: 13px;
 }
 </style>

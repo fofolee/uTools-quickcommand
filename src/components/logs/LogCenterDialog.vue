@@ -78,9 +78,11 @@
         <q-btn flat round dense size="sm" icon="folder_open" @click="openLogDir">
           <q-tooltip>打开日志目录</q-tooltip>
         </q-btn>
-        <q-btn flat round dense size="sm" icon="delete_sweep" @click="confirmClear">
-          <q-tooltip>清空历史日志</q-tooltip>
-        </q-btn>
+        <DeleteButton
+          bulk
+          title="清空历史日志"
+          @click="confirmClear"
+        />
         <q-btn flat round dense size="sm" icon="close" v-close-popup aria-label="关闭" />
       </div>
     </header>
@@ -223,18 +225,11 @@
                       : "禁用此命令后续运行日志"
                   }}</q-tooltip>
                 </q-btn>
-                <q-btn
+                <DeleteButton
                   v-if="detail.status !== 'running'"
-                  flat
-                  round
-                  dense
-                  size="sm"
-                  icon="delete_outline"
-                  aria-label="删除记录"
+                  title="删除记录"
                   @click="deleteRun(detail.runId)"
-                >
-                  <q-tooltip>删除记录</q-tooltip>
-                </q-btn>
+                />
               </div>
             </div>
             <div class="detail-meta row items-center no-wrap">
@@ -272,6 +267,7 @@
 </template>
 
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import { useCommandManager } from "js/commandManager.js";
 import { useRunLogStore, buildDiagnosePrompt } from "js/runLogStore.js";
 import LogRunList from "./LogRunList.vue";
@@ -281,6 +277,7 @@ import LogStatusBadge from "./LogStatusBadge.vue";
 export default {
   name: "LogCenterDialog",
   components: {
+    DeleteButton,
     LogRunList,
     LogStreamView,
     LogStatusBadge,

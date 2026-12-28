@@ -5,6 +5,7 @@
       class="run-mode"
       :model-value="modelValue.run"
       :options="modes"
+      toggle-color="transparent"
       spread
       unelevated
       no-caps
@@ -28,6 +29,8 @@
       >
       <q-item-section side
         ><q-toggle
+          dense
+          :aria-label="label"
           :model-value="modelValue[key]"
           @update:model-value="
             $emit('update:modelValue', { ...modelValue, [key]: $event })
@@ -64,18 +67,29 @@ const options = [
 </script>
 <style scoped>
 .run-mode {
-  margin: 10px 0 6px;
+  margin: 6px 0 2px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
 .run-mode :deep(.q-btn) {
-  font-size: 13px;
-  border-radius: 7px;
+  font-size: 12px;
+  min-height: 28px;
+  border-radius: 6px;
+}
+.run-mode :deep(.q-btn[aria-pressed="true"]) {
+  color: inherit !important;
+  background: color-mix(in srgb, var(--q-primary) 10%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--q-primary);
+  font-weight: 600;
 }
 .permission-row {
-  padding: 8px 12px;
-  margin-inline: -12px;
+  padding: 5px 12px;
+  margin-inline: -10px;
   border-radius: 9px;
+}
+.permission-row:hover,
+.permission-row:focus-within {
+  background: var(--wash);
 }
 </style>

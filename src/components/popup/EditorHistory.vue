@@ -81,16 +81,12 @@
                 </q-tooltip>
               </q-icon>
               <q-space />
-              <q-btn
-                flat
-                round
-                dense
-                icon="delete_sweep"
+              <DeleteButton
+                bulk
                 :disable="!versions.length"
+                title="清空全部版本"
                 @click="confirmClear"
-              >
-                <q-tooltip>清空全部版本</q-tooltip>
-              </q-btn>
+              />
               <q-btn icon="close" flat round dense v-close-popup />
             </q-card-section>
 
@@ -154,6 +150,7 @@
 </template>
 
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import { editorVersionStore } from "js/editorVersionStore.js";
 
@@ -173,6 +170,7 @@ const sourceOptions = {
 export default {
   name: "EditorHistory",
   components: {
+    DeleteButton,
     CodeDiffViewer,
   },
   props: {

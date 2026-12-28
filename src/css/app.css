@@ -1,5 +1,6 @@
 @import "./acrylic.css";
 @import "./panelGlass.css";
+@import "./controls.css";
 
 /* app global css */
 :root {
@@ -133,13 +134,13 @@ body {
 }
 
 /* 输入框样式 */
-.q-menu .q-field__control {
-  background: rgba(255, 255, 255, 0.15) !important;
+.q-menu:where(:not(.settings-drawer)) .q-field__control {
+  background: var(--menu-field-bg, rgba(255, 255, 255, 0.15)) !important;
   border-radius: 4px;
 }
 
-.body--dark .q-menu .q-field__control {
-  background: rgba(0, 0, 0, 0.3) !important;
+.body--dark .q-menu:where(:not(.settings-drawer)) .q-field__control {
+  background: var(--menu-field-bg, rgba(0, 0, 0, 0.3)) !important;
 }
 
 /* 添加图标光晕效果 */

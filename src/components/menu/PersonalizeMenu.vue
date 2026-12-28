@@ -70,8 +70,7 @@
         </q-item>
         <q-item>
           <q-item-section>
-            <q-btn
-              color="negative"
+            <DeleteButton
               label="删除背景图片"
               class="full-width"
               @click="removeBackgroundImg"
@@ -130,9 +129,11 @@
 </template>
 
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import pictureCompress from "picture-compressor";
 
 export default {
+  components: { DeleteButton },
   name: "PersonalizeMenu",
   data() {
     return {

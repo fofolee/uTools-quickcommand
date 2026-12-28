@@ -1,0 +1,81 @@
+/* 对齐悬浮栏开关。默认 40px 字号下轨道 32×19，圆点 15，内缩 2。
+   只改变绘制区域，保留 Quasar 普通和 dense 模式的点击范围。 */
+.q-toggle .q-toggle__inner {
+  --track-width: 0.8em;
+  --track-height: 0.475em;
+  --inset: 0.05em;
+  --thumb: calc(var(--track-height) - 2 * var(--inset));
+  --travel: calc(var(--track-width) - var(--track-height));
+}
+.q-toggle .q-toggle__inner .q-toggle__track {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--track-width);
+  height: var(--track-height);
+  border-radius: 999px;
+  background: #898e9866;
+  opacity: 1;
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.q-toggle .q-toggle__inner--truthy .q-toggle__track {
+  background: currentColor;
+}
+.q-toggle .q-toggle__inner .q-toggle__thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  top: calc(50% - var(--thumb) / 2);
+  left: calc(50% - var(--track-width) / 2 + var(--inset));
+  transition: transform 150ms ease;
+}
+.q-toggle .q-toggle__inner--truthy .q-toggle__thumb {
+  transform: translateX(var(--travel));
+}
+.q-toggle .q-toggle__inner--indet .q-toggle__thumb {
+  transform: translateX(calc(var(--travel) / 2));
+}
+.q-toggle .q-toggle__inner .q-toggle__thumb::after {
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.q-toggle .q-toggle__inner .q-toggle__thumb .q-icon {
+  color: currentColor;
+}
+body.desktop .q-toggle:not(.disabled) .q-toggle__thumb::before {
+  display: none;
+}
+.q-toggle:not(.disabled):hover .q-toggle__track {
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 9%, transparent);
+}
+.q-toggle:focus-visible .q-toggle__track {
+  outline: 2px solid var(--q-primary);
+  outline-offset: 2px;
+}
+
+/* 设置抽屉和弹窗使用同一套输入与操作反馈。 */
+:is(.settings-drawer, .settings-panel.compact) .q-field--outlined .q-field__control {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--utools-bg-color) 48%, white);
+  transition: box-shadow 150ms;
+}
+.body--dark :is(.settings-drawer, .settings-panel.compact) .q-field--outlined .q-field__control {
+  background: color-mix(in srgb, var(--utools-bg-color) 83%, black);
+}
+:is(.settings-drawer, .settings-panel.compact) .q-field--outlined .q-field__control::before {
+  border-color: color-mix(in srgb, var(--utools-font-color) 14%, transparent);
+}
+:is(.settings-drawer, .settings-panel.compact) .q-field--outlined:not(.q-field--disabled):hover .q-field__control::before {
+  border-color: color-mix(in srgb, var(--utools-font-color) 30%, transparent);
+}
+:is(.settings-drawer, .settings-panel.compact) .q-field--outlined.q-field--focused .q-field__control {
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 11%, transparent);
+}
+:is(.settings-drawer, .settings-panel.compact) .q-field--outlined .q-field__control::after {
+  border-width: 1px;
+}
+:is(.settings-drawer, .settings-panel.compact) .q-btn--rectangle:not(.q-btn--rounded) {
+  border-radius: 7px;
+}
+:is(.settings-drawer, .settings-panel.compact) .q-btn--dense .q-icon.on-left {
+  margin-right: 5px;
+}

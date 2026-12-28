@@ -1,30 +1,23 @@
 <template>
-  <q-card class="config">
-    <div class="row items-center q-px-md q-py-sm">
-      <q-icon name="tune" size="20px" class="q-mr-sm" /><strong>AI 设置</strong>
-      <q-space /><q-btn
-        dense
-        round
-        flat
-        icon="close"
-        aria-label="关闭"
-        v-close-popup
-      />
-    </div>
-    <q-separator />
+  <SettingsPanel compact class="config" title="AI 设置" icon="auto_awesome">
     <div class="layout">
       <aside>
-        <q-btn
-          flat
-          no-caps
-          align="left"
-          icon="add"
-          label="添加模型"
-          class="nav"
-          :class="{ selected: page === 'add' }"
-          @click="page = 'add'"
-        />
-        <div class="caption">我的模型 · {{ configs.length }}</div>
+        <div class="caption row items-center">
+          我的模型 <span class="count">{{ configs.length }}</span>
+          <q-space />
+          <q-btn
+            dense
+            flat
+            round
+            size="sm"
+            icon="add"
+            color="primary"
+            aria-label="添加模型"
+            :class="{ selected: page === 'add' }"
+            @click="page = 'add'"
+            ><q-tooltip>添加模型</q-tooltip></q-btn
+          >
+        </div>
         <draggable
           v-model="configs"
           item-key="id"
@@ -33,6 +26,7 @@
         >
           <template #item="{ element: c }">
             <button
+              :title="c.name || c.model || providerOf(c.apiType)?.label"
               class="entry"
               :class="{ selected: page === c.id }"
               @click="page = c.id"
@@ -42,12 +36,25 @@
               <span class="ellipsis">{{
                 c.name || c.model || providerOf(c.apiType)?.label
               }}</span>
-              <q-icon v-if="!valid(c)" name="edit" size="13px" />
+              <q-icon
+                v-if="!valid(c)"
+                name="edit"
+                size="13px"
+                class="q-ml-auto"
+              />
             </button>
           </template>
         </draggable>
-        <q-btn flat align="left" icon="palette" label="图标生成" class="nav"
-          :class="{ selected: page === 'image' }" @click="page = 'image'" />
+        <div class="divider" />
+        <q-btn
+          flat
+          align="left"
+          icon="palette"
+          label="图标生成"
+          class="nav"
+          :class="{ selected: page === 'image' }"
+          @click="page = 'image'"
+        />
         <q-btn
           flat
           no-caps
@@ -60,29 +67,37 @@
         />
       </aside>
       <main :key="page">
-        <ImageModelForm v-if="page === 'image'" v-model="image" :configs="configs" />
-        <AgentPermissions v-else-if="page === 'permissions'" v-model="permissions" />
+        <ImageModelForm
+          v-if="page === 'image'"
+          v-model="image"
+          :configs="configs"
+        />
+        <AgentPermissions
+          v-else-if="page === 'permissions'"
+          v-model="permissions"
+        />
         <template v-else-if="page === 'add'">
           <strong>添加模型</strong>
-          <p class="text-caption q-mt-xs">
+          <p class="text-caption">
             选择接入方式，保存后可在工作台和编辑器间共用。
           </p>
           <q-item
             v-for="p in providers"
             :key="p.value"
             clickable
+            dense
             class="service"
             :disable="p.value === 'utools' && !supportsUTools"
             @click="add(p.value)"
           >
             <q-item-section avatar
-              ><q-icon :name="p.icon" color="primary"
+              ><q-icon size="20px" :name="p.icon" color="primary"
             /></q-item-section>
             <q-item-section
               ><q-item-label>{{ p.label }}</q-item-label
               ><q-item-label caption>{{ p.note }}</q-item-label></q-item-section
             >
-            <q-icon name="chevron_right" class="self-center" />
+            <q-icon name="chevron_right" size="16px" class="self-center" />
           </q-item>
         </template>
         <ModelForm
@@ -96,23 +111,29 @@
         />
       </main>
     </div>
-    <q-separator />
-    <div class="row items-center q-pa-sm q-gutter-x-sm">
-      <span
-        class="col text-caption q-pl-sm"
-        :class="{ 'text-negative': error }"
-        >{{ error || "拖动左侧模型可调整顺序" }}</span
-      >
-      <q-btn flat label="取消" v-close-popup /><q-btn
-        unelevated
-        color="primary"
-        label="保存"
-        @click="save"
-      />
-    </div>
-  </q-card>
+    <template #footer>
+      <footer class="row items-center no-wrap">
+        <span
+          class="col"
+          :class="error ? 'text-negative' : 'hint'"
+          role="status"
+        >
+          {{ error || (configs.length > 1 ? "拖动左侧模型可调整顺序" : "") }}
+        </span>
+        <q-btn flat size="12px" label="取消" v-close-popup />
+        <q-btn
+          unelevated
+          size="12px"
+          color="primary"
+          label="保存"
+          @click="save"
+        />
+      </footer>
+    </template>
+  </SettingsPanel>
 </template>
 <script>
+import SettingsPanel from "components/menu/SettingsPanel.vue";
 import draggable from "vuedraggable";
 import {
   createConfig,
@@ -124,7 +145,9 @@ import {
   supportsUTools,
 } from "js/ai/modelConfig";
 import { getUniqueId } from "js/common/uuid";
-const { normalizePermissions } = require("../../../../plugin/lib/agentPermissions");
+const {
+  normalizePermissions,
+} = require("../../../../plugin/lib/agentPermissions");
 import ModelIcon from "./ModelIcon.vue";
 import ModelForm from "./ModelForm.vue";
 import AgentPermissions from "./AgentPermissions.vue";
@@ -132,8 +155,19 @@ import ImageModelForm from "./ImageModelForm.vue";
 import { readIconConfig, saveIconConfig } from "js/commandIcon";
 import { resolveImageConfig } from "js/commandIcon/providers";
 export default {
-  components: { draggable, ModelIcon, ModelForm, ImageModelForm, AgentPermissions },
-  props: { initialPage: String, initialProvider: String, selectedId: [String, Number] },
+  components: {
+    SettingsPanel,
+    draggable,
+    ModelIcon,
+    ModelForm,
+    ImageModelForm,
+    AgentPermissions,
+  },
+  props: {
+    initialPage: String,
+    initialProvider: String,
+    selectedId: [String, Number],
+  },
   emits: ["save"],
   data() {
     const configs = readConfigs().map((c) => ({
@@ -145,11 +179,14 @@ export default {
       providers,
       supportsUTools,
       image: readIconConfig(),
-      page: this.initialPage ||
+      page:
+        this.initialPage ||
         configs.find((c) => c.id === this.selectedId)?.id ||
         configs[0]?.id ||
         "add",
-      permissions: normalizePermissions(this.$root.nativeProfile.mcpPermissions),
+      permissions: normalizePermissions(
+        this.$root.nativeProfile.mcpPermissions
+      ),
       error: "",
     };
   },
@@ -208,17 +245,15 @@ export default {
 };
 </script>
 <style scoped>
-.config {
-  width: 680px;
-  max-width: 94vw !important;
-  border-radius: 16px;
-  font-size: 14px;
-  background: var(--utools-bg-color);
+.settings-panel.config {
+  --panel-padding: 0;
+  width: 660px;
 }
 .layout {
   display: grid;
-  grid-template-columns: 30% minmax(0, 1fr);
-  height: min(365px, calc(100vh - 160px));
+  grid-template-columns: clamp(138px, 28%, 180px) minmax(0, 1fr);
+  height: 306px;
+  max-height: min(calc(86vh - 100px), calc(100vh - 148px));
 }
 aside,
 main {
@@ -228,62 +263,93 @@ main {
 aside {
   display: flex;
   flex-direction: column;
-  padding: 10px;
-  background: color-mix(in srgb, currentColor 4%, transparent);
-  border-right: 1px solid var(--border-color);
+  padding: 6px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  border-right: 1px solid var(--line);
 }
 main {
-  padding: 20px;
+  padding: 12px 14px;
+}
+.caption {
+  flex: none;
+  padding: 0 3px 5px 8px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.count {
+  padding: 1px 7px;
+  background: var(--wash);
+  border-radius: 999px;
+  font-size: 11px;
 }
 .nav,
 .entry {
-  font-size: 13px;
-  border-radius: 8px;
-  min-height: 36px;
+  flex: none;
+  font-size: 12px;
+  border-radius: 7px;
+  min-height: 32px;
+}
+.nav {
+  padding: 0 10px;
 }
 .nav :deep(i) {
-  font-size: 18px;
-  margin-right: 7px;
+  font-size: 17px;
+  margin-right: 8px;
 }
 .entries {
-  flex: 1;
+  flex: 1 0 34px;
   overflow: auto;
 }
 .entry {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   background: none;
   color: inherit;
   border: 0;
-  padding: 6px;
+  padding: 4px 6px;
 }
 .drag {
   cursor: grab;
   opacity: 0.5;
 }
-.entry:hover,
-.service:hover {
-  background: var(--transparent-bg-color);
+.entry:hover {
+  background: var(--wash);
 }
-.selected {
-  background: color-mix(in srgb, var(--q-primary) 16%, transparent);
+.selected,
+.entry.selected {
+  background: color-mix(in srgb, var(--q-primary) 13%, transparent);
+  color: var(--q-primary);
   font-weight: 600;
 }
-.caption {
-  padding: 14px 10px 6px;
-  font-size: 12px;
-  opacity: 0.64;
+.divider {
+  border-top: 1px solid var(--line);
+  margin: 6px 4px;
 }
 .service {
-  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-  border-radius: 11px;
-  margin-top: 10px;
-  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
 }
 .service :deep(.q-item__section--avatar) {
-  min-width: 40px;
+  min-width: 32px;
+  padding-right: 10px;
+}
+footer {
+  flex: none;
+  padding: 7px 12px 7px 14px;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+footer .q-btn {
+  border-radius: 7px;
+}
+.hint {
+  opacity: 0.65;
 }
 </style>

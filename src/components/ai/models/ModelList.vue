@@ -1,6 +1,6 @@
 <template>
   <div class="catalog">
-    <div class="row items-center">
+    <div class="search row items-center no-wrap">
       <q-input
         class="col"
         borderless
@@ -80,9 +80,30 @@ onMounted(load);
 </script>
 <style scoped>
 .catalog {
-  padding: 0 6px;
+  padding: 5px;
   overflow-wrap: anywhere;
   font-size: 13px;
+}
+.search {
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.search .q-field {
+  font-size: 12px;
+}
+.search :deep(.q-field__control),
+.search :deep(.q-field__marginal) {
+  height: 30px;
+  min-height: 30px;
+}
+.search :deep(.q-field__control) {
+  padding: 0 8px;
+  border-radius: 8px;
+  --menu-field-bg: color-mix(in srgb, var(--utools-font-color) 5%, transparent);
+  background: var(--menu-field-bg);
+}
+.search :deep(.q-field__control:focus-within) {
+  box-shadow: inset 0 0 0 1px var(--q-primary);
 }
 .models {
   max-height: 165px;
@@ -92,5 +113,9 @@ onMounted(load);
   align-items: center;
   border-radius: 7px;
   padding: 7px 8px;
+}
+.q-item--active {
+  background: color-mix(in srgb, var(--q-primary) 10%, transparent);
+  font-weight: 600;
 }
 </style>

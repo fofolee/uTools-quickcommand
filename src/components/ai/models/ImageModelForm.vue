@@ -71,6 +71,7 @@
         flat
         dense
         color="primary"
+        size="12px"
         icon="auto_awesome"
         label="测试生成"
         :loading="busy"
@@ -126,21 +127,21 @@ async function test() {
 <style scoped>
 .image-form {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   grid-template-columns: minmax(0, 1fr);
 }
 strong {
-  font-size: 16px;
+  font-size: 14px;
 }
 small,
 .note {
   opacity: 0.72;
-  line-height: 1.6;
+  line-height: 1.5;
   font-size: 12px;
 }
 .note {
   background: color-mix(in srgb, var(--q-primary) 10%, transparent);
-  padding: 14px;
-  border-radius: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
 }
 </style>

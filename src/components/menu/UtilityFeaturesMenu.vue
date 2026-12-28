@@ -21,7 +21,7 @@
             <q-toggle
               @update:model-value="(val) => toggleFeature('favFile', val)"
               v-model="$root.profile.quickFileEnable"
-              checked-icon="check"
+              dense
               color="primary"
             />
           </template>
@@ -53,7 +53,7 @@
             <q-toggle
               @update:model-value="(val) => toggleFeature('favUrl', val)"
               v-model="$root.profile.quickUrlEnable"
-              checked-icon="check"
+              dense
               color="primary"
             />
           </template>
@@ -82,7 +82,7 @@
             <q-toggle
               @update:model-value="(val) => toggleFeature('pluNickName', val)"
               v-model="$root.profile.pluNickNameEnable"
-              checked-icon="check"
+              dense
               color="primary"
             />
           </template>
@@ -103,7 +103,15 @@
             </div>
           </template>
           <template v-slot:append>
-            <q-btn flat @click="$router.push('server')" icon="open_in_new" />
+            <q-btn
+              flat
+              dense
+              round
+              size="sm"
+              aria-label="打开快捷命令服务"
+              @click="$router.push('server')"
+              icon="open_in_new"
+            />
           </template>
           <q-tooltip>
             通过本地监听
@@ -124,7 +132,15 @@
             </div>
           </template>
           <template v-slot:append>
-            <q-btn flat @click="$router.push('code')" icon="open_in_new" />
+            <q-btn
+              flat
+              dense
+              round
+              size="sm"
+              aria-label="打开运行代码"
+              @click="$router.push('code')"
+              icon="open_in_new"
+            />
           </template>
           <q-tooltip>
             一个可以直接运行代码的代码编辑器<br />可在主输入框输入关键字「RunCode」进入
@@ -142,7 +158,15 @@
             </div>
           </template>
           <template v-slot:append>
-            <q-btn flat @click="$router.push('composer')" icon="open_in_new" />
+            <q-btn
+              flat
+              dense
+              round
+              size="sm"
+              aria-label="打开可视化编排"
+              @click="$router.push('composer')"
+              icon="open_in_new"
+            />
           </template>
           <q-tooltip>
             一个可视化编排工具，包含可以直接运行的超过一百种实用工具，也可以组合功能创建自动化流程

@@ -58,13 +58,8 @@
               aria-label="重命名"
               @click.stop="edit(item)"
             />
-            <q-btn
-              dense
-              round
-              flat
-              size="xs"
-              icon="delete_outline"
-              aria-label="删除"
+            <DeleteButton
+              title="删除对话"
               @click.stop="edit(item, true)"
             />
           </q-item>
@@ -74,7 +69,9 @@
   </q-btn>
 </template>
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 export default {
+  components: { DeleteButton },
   props: { items: Array, active: String, compact: Boolean },
   emits: ["select", "rename", "remove"],
   data: () => ({ query: "" }),

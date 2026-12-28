@@ -42,13 +42,13 @@
       </q-item>
       <!-- 清空 -->
       <q-item
-        style="color: red"
+        class="text-negative"
         clickable
         v-close-popup
         @click="clearAllCommands"
       >
         <q-item-section side>
-          <q-icon name="delete" />
+          <TrashIcon bulk class="text-negative" />
         </q-item-section>
         <q-item-section>清空数据</q-item-section>
       </q-item>
@@ -56,9 +56,11 @@
 </template>
 
 <script>
+import TrashIcon from "components/common/TrashIcon.vue";
 import { useCommandManager } from "src/js/commandManager";
 
 export default {
+  components: { TrashIcon },
   name: "CommandManageMenu",
   data() {
     return {

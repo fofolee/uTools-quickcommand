@@ -2,24 +2,40 @@
   <q-card
     :flat="embedded"
     class="variables"
-    :class="{ standalone: !embedded, 'bg-transparent': embedded }"
+    :class="{ standalone: !embedded, embedded, 'bg-transparent': embedded }"
   >
-    <div class="row items-center justify-between">
+    <div class="row items-center variable-head">
       <h3 class="text-subtitle2 q-ma-none">用户变量</h3>
+      <span v-if="embedded" class="count">{{ allUserData.length }}</span>
+      <q-space />
       <q-btn
+        :size="embedded ? '12px' : undefined"
         flat
         dense
         icon="add"
         label="添加变量"
         color="primary"
-        @click="adding = true"
+        @click="startAdding"
+      />
+      <q-btn
+        v-if="embedded && allUserData.length"
+        unelevated
+        size="12px"
+        color="primary"
+        label="保存变量"
+        @click="saveUserData"
       />
     </div>
     <p v-pre>
       在脚本中使用
       {{usr:变量名}} 引用。开启「仅本机」后，变量值只保存在当前设备。
     </p>
-    <form v-if="adding" @submit.prevent="addUserData" class="draft">
+    <form
+      v-if="adding"
+      @submit.prevent="addUserData"
+      class="draft"
+      ref="draftForm"
+    >
       <div class="row no-wrap q-gutter-x-sm">
         <q-input
           outlined
@@ -69,17 +85,13 @@
         aria-label="插入变量"
         @click="insertText(`{{usr:${item.id}}}`)"
       />
-      <q-btn
-        flat
-        round
-        dense
-        icon="delete_outline"
-        aria-label="删除变量"
+      <DeleteButton
+        title="删除变量"
         @click="delUserData(item.id)"
       />
     </div>
-    <div v-if="!embedded || allUserData.length" class="row justify-end q-mt-md">
-      <q-btn v-if="!embedded" flat label="关闭" v-close-popup />
+    <div v-if="!embedded" class="row justify-end q-mt-md">
+      <q-btn flat label="关闭" v-close-popup />
       <q-btn
         v-if="allUserData.length"
         unelevated
@@ -91,8 +103,10 @@
   </q-card>
 </template>
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import { dbManager } from "js/utools.js";
 export default {
+  components: { DeleteButton },
   emits: ["insertText"],
   data() {
     return {
@@ -109,6 +123,12 @@ export default {
     this.allUserData = dbManager.userData.all();
   },
   methods: {
+    startAdding() {
+      this.adding = true;
+      this.$nextTick(() => {
+        this.$refs.draftForm?.scrollIntoView({ block: "nearest" });
+      });
+    },
     saveUserData() {
       const saved = this.allUserData.every((item) =>
         dbManager.userData.put(item.value, item.id, item.isNative)
@@ -165,5 +185,36 @@ export default {
 .standalone p {
   font-size: 12px;
   opacity: 0.7;
+}
+.embedded .variable-head {
+  position: sticky;
+  top: -12px;
+  z-index: 2;
+  background: var(--utools-bg-color);
+  gap: 6px;
+  padding-block: 3px;
+}
+.count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--wash);
+}
+.embedded .draft,
+.embedded :deep(input) {
+  scroll-margin-top: 42px;
+}
+.embedded .empty,
+.embedded .draft {
+  padding: 9px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.embedded :deep(.q-btn) {
+  font-size: 12px;
+  border-radius: 7px;
+}
+.embedded :deep(.q-toggle) {
+  font-size: 12px;
 }
 </style>

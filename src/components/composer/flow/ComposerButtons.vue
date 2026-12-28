@@ -83,7 +83,7 @@
               @click="handleClear"
             >
               <q-item-section avatar
-                ><q-icon name="delete_sweep" /></q-item-section
+                ><TrashIcon bulk class="text-negative" /></q-item-section
               ><q-item-section>清空所有流程</q-item-section>
             </q-item>
           </q-list>
@@ -124,10 +124,12 @@
 </template>
 
 <script>
+import TrashIcon from "components/common/TrashIcon.vue";
 import { defineComponent } from "vue";
 import { generateFlowsCode } from "js/composer/generateCode";
 
 export default defineComponent({
+  components: { TrashIcon },
   name: "ComposerButtons",
 
   props: {

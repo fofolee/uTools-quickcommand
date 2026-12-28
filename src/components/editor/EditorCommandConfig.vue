@@ -148,13 +148,8 @@
               <strong>{{ getRuleType(rule).label }}</strong>
               <span>#{{ index + 1 }}</span>
               <q-space />
-              <q-btn
-                flat
-                round
-                dense
-                size="sm"
-                icon="delete_outline"
-                color="negative"
+              <DeleteButton
+                title="删除触发规则"
                 @click="removeRule(index)"
               />
             </header>
@@ -312,6 +307,7 @@
 </template>
 
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import IconPicker from "components/popup/IconPicker.vue";
 import outputTypes from "js/options/outputTypes.js";
 import platformTypes from "js/options/platformTypes.js";
@@ -320,7 +316,7 @@ import { useCommandManager } from "js/commandManager.js";
 
 export default {
   name: "EditorCommandConfig",
-  components: { IconPicker },
+  components: { DeleteButton, IconPicker },
   props: {
     modelValue: { type: Object, required: true },
     closable: { type: Boolean, default: true },

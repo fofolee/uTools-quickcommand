@@ -4,13 +4,9 @@
       <q-icon size="21px" color="primary" :name="provider.icon" />
       <strong class="q-ml-sm">{{ provider.label }}</strong>
       <q-space />
-      <q-btn
-        flat
-        dense
-        size="sm"
-        color="negative"
-        icon="delete_outline"
+      <DeleteButton
         label="移除"
+        title="移除模型"
         @click="$emit('remove')"
       />
     </div>
@@ -88,6 +84,7 @@
   </div>
 </template>
 <script setup>
+import DeleteButton from "components/common/DeleteButton.vue";
 import ModelIcon from "./ModelIcon.vue";
 import { computed, ref } from "vue";
 import { providerOf, supportsUTools } from "js/ai/modelConfig";
@@ -113,14 +110,15 @@ function pick({ id, label }) {
 <style scoped>
 .form {
   display: grid;
-  gap: 14px;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 strong {
-  font-size: 16px;
+  font-size: 14px;
 }
 small {
   opacity: 0.7;
-  margin-top: -10px;
+  margin-top: -6px;
   font-size: 12px;
 }
 </style>

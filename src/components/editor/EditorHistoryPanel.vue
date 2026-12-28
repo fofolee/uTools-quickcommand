@@ -7,17 +7,12 @@
         <span class="history-count">{{ versions.length }}/100</span>
       </div>
       <q-space />
-      <q-btn
-        flat
-        round
-        dense
-        size="sm"
-        icon="delete_sweep"
+      <DeleteButton
+        bulk
         :disable="!versions.length"
+        title="清空全部版本"
         @click="confirmClear"
-      >
-        <q-tooltip>清空全部版本</q-tooltip>
-      </q-btn>
+      />
       <q-btn
         v-if="closable"
         flat
@@ -171,6 +166,7 @@
 </template>
 
 <script>
+import DeleteButton from "components/common/DeleteButton.vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import { editorVersionStore } from "js/editorVersionStore.js";
 
@@ -188,7 +184,7 @@ const sourceOptions = {
 
 export default {
   name: "EditorHistoryPanel",
-  components: { CodeDiffViewer },
+  components: { DeleteButton, CodeDiffViewer },
   props: {
     commandCode: { type: String, required: true },
     currentContent: { type: String, default: "" },

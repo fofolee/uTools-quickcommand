@@ -125,7 +125,7 @@
                 class="text-negative"
                 @click="removeCommand"
                 ><q-item-section side
-                  ><q-icon name="delete_outline" /></q-item-section
+                  ><TrashIcon class="text-negative" /></q-item-section
                 ><q-item-section>删除命令</q-item-section></q-item
               >
             </template>
@@ -154,12 +154,14 @@
 </template>
 
 <script>
+import TrashIcon from "components/common/TrashIcon.vue";
 import { supportsPlatform, togglePin } from "js/commandDock";
 import { isWidgetCommand } from "js/commandRules";
 import CrontabSetting from "components/popup/CrontabSetting";
 
 export default {
   components: {
+    TrashIcon,
     CrontabSetting,
   },
   props: {
