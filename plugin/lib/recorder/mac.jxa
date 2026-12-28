@@ -1,6 +1,7 @@
 ObjC.import('AppKit')
 ObjC.import('CoreGraphics')
 ObjC.import('ApplicationServices')
+ObjC.bindFunction('getppid',['int',[]])
 function attribute(el,name){
  const out=Ref()
  if($.AXUIElementCopyAttributeValue(el,$(name),out)===0)return out[0]
@@ -76,48 +77,48 @@ function run(args){
  const shortcuts={0:'a',6:'z',7:'x',8:'c',9:'v',1:'s',3:'f'}
  const down=k=>Boolean($.CGEventSourceKeyState(1,Number(k)))
  let previous={},lastApp='',windowId=0,nextCheck=0
+ const parent=$.getppid()
  const end=Date.now()+300000
- while(Date.now()<end){
-   const pool=$.NSAutoreleasePool.alloc.init
-   try{
-     const front=$.NSWorkspace.sharedWorkspace.frontmostApplication
-     const app=ObjC.unwrap(front.bundleIdentifier)
-     const skip=!app||/utools/i.test(app)
-     if(!skip && (app!==lastApp||Date.now()>=nextCheck)){
-       const win=visibleWindows(front.processIdentifier)[0]
-       const id=win?win.kCGWindowNumber:0
-       if(app!==lastApp || (id&&windowId!==id))send({kind:'focus',app,windowId:id})
-       windowId=id
-       nextCheck=Date.now()+250
+ while(parent>1 && $.getppid()===parent && Date.now()<end){
+   // JXA retains bridged objects. NSAutoreleasePool cannot be retained.
+   const front=$.NSWorkspace.sharedWorkspace.frontmostApplication
+   const app=ObjC.unwrap(front.bundleIdentifier)
+   const skip=!app||/utools/i.test(app)
+   if(!skip && (app!==lastApp||Date.now()>=nextCheck)){
+     const win=visibleWindows(front.processIdentifier)[0]
+     const id=win?win.kCGWindowNumber:0
+     if(app!==lastApp || (id&&windowId!==id))send({kind:'focus',app,windowId:id})
+     windowId=id
+     nextCheck=Date.now()+250
+   }
+   lastApp=app
+   const current={}
+   for(let b=0;b<2;b++){
+     const key='mouse'+b
+     current[key]=Boolean($.CGEventSourceButtonState(1,b))
+     if(!skip && current[key] && !previous[key]){
+       const p=$.NSEvent.mouseLocation
+       const x=Math.round(p.x),y=Math.round($.NSScreen.screens.firstObject.frame.size.height-p.y)
+       const selector=!b&&button(x,y)
+       if(selector)send({kind:'control',app,selector})
+       else send({kind:'mouse',button:b?'RightClick':'Click',x,y})
      }
-     lastApp=app
-     const current={}
-     for(let b=0;b<2;b++){
-       const key='mouse'+b
-       current[key]=Boolean($.CGEventSourceButtonState(1,b))
-       if(!skip && current[key] && !previous[key]){
-         const p=$.NSEvent.mouseLocation
-         const x=Math.round(p.x),y=Math.round($.NSScreen.screens.firstObject.frame.size.height-p.y)
-         const selector=!b&&button(x,y)
-         if(selector)send({kind:'control',app,selector})
-         else send({kind:'mouse',button:b?'RightClick':'Click',x,y})
-       }
+   }
+   const command=down(55)||down(54), shift=down(56)||down(60)
+   const allowed=command?Object.assign({},keys,shortcuts):keys
+   for(const k of Object.keys(allowed)){
+     current[k]=down(k)
+     if(!skip && current[k] && !previous[k]){
+       const mods=[]
+       if(command)mods.push('command')
+       if(shift)mods.push('shift')
+       if(down(58)||down(61))mods.push('alt')
+       if(down(59)||down(62))mods.push('control')
+       send({kind:'key',key:allowed[k],mods})
      }
-     const command=down(55)||down(54), shift=down(56)||down(60)
-     const allowed=command?Object.assign({},keys,shortcuts):keys
-     for(const k of Object.keys(allowed)){
-       current[k]=down(k)
-       if(!skip && current[k] && !previous[k]){
-         const mods=[]
-         if(command)mods.push('command')
-         if(shift)mods.push('shift')
-         if(down(58)||down(61))mods.push('alt')
-         if(down(59)||down(62))mods.push('control')
-         send({kind:'key',key:allowed[k],mods})
-       }
-     }
-     previous=current
-   } finally {pool.drain}
-   delay(.018)
+   }
+   previous=current
+   // Process workspace notifications between samples so the foreground app stays current.
+   $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(.018))
  }
 }

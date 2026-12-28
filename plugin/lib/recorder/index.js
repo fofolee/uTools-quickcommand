@@ -69,9 +69,10 @@ function start(onAction, onEnd) {
     error = (error + chunk).slice(-600);
   });
   child.on("error", (e) => finish(e.message));
-  child.on("exit", (code) =>
-    finish(code ? error || "系统录制进程退出，请检查权限" : "")
-  );
+  child.on("close", (code, signal) => {
+    if (signal) return finish("系统录制进程异常终止（" + signal + "）");
+    finish(code ? error || "系统录制进程退出，请检查权限" : "");
+  });
   readline.createInterface({ input: child.stdout }).on("line", (line) => {
     if (finished) return;
     try {
