@@ -33,6 +33,7 @@
         <q-btn-toggle
           v-if="!busy && !events.length"
           v-model="mode"
+          @update:model-value="error = ''"
           no-caps
           flat
           toggle-color="primary"
@@ -62,7 +63,11 @@
         </template>
         <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
         <div v-if="busy" class="text-primary">
-          已捕获 {{ events.length }} 个动作，请回到此窗口停止。最长 5 分钟。
+          已捕获 {{ events.length }} 个动作。{{
+            mode === "web"
+              ? "可点击网页右下角的停止录制。"
+              : "请回到此窗口停止。"
+          }}最长 5 分钟。
         </div>
         <template v-if="events.length">
           <div class="row items-center q-my-sm">

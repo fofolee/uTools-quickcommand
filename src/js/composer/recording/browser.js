@@ -5,7 +5,24 @@ export function capturePage(session, origin, stop) {
   if (!state && !stop) {
     const queue = [];
     const controller = new AbortController();
-    state = window[session] = { queue, controller };
+    const badge = document.createElement("div");
+    badge.style.cssText =
+      "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "● 停止录制";
+    button.style.cssText =
+      "border:0;border-radius:22px;padding:10px 18px;background:#b52437;color:white;font:600 14px system-ui;cursor:pointer;box-shadow:0 3px 12px #0003";
+    badge.attachShadow({ mode: "closed" }).append(button);
+    document.documentElement.append(badge);
+    state = window[session] = { queue, controller, badge, stopped: false };
+    button.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      event.stopPropagation();
+      state.stopped = true;
+      controller.abort();
+      button.textContent = "正在结束…";
+    });
     function selector(el) {
       for (const attr of [
         "data-testid",
@@ -40,7 +57,8 @@ export function capturePage(session, origin, stop) {
       return "";
     }
     function read(event) {
-      if (!event.isTrusted || queue.length >= 500) return;
+      if (event.target === badge || !event.isTrusted || queue.length >= 500)
+        return;
       const el =
         event.target.closest(
           "input,textarea,select,button,a,label,[role=button]"
@@ -93,11 +111,12 @@ export function capturePage(session, origin, stop) {
   const events = state.queue.splice(0);
   function dispose() {
     state.controller.abort();
+    state.badge.remove();
     delete window[session];
   }
-  if (stop) dispose();
+  if (stop || state.stopped) dispose();
   else state.timer = setTimeout(dispose, 3000);
-  return { events };
+  return { events, stopped: state.stopped };
 }
 
 export function startBrowser(api, url, append, end) {
@@ -137,7 +156,13 @@ export function startBrowser(api, url, append, end) {
         failures = 0;
       } catch (e) {
         if (last) return;
-        if (++failures > 5) throw e;
+        if (++failures > 5) {
+          if (!api.getIdleUBrowsers().some((w) => w.id === id))
+            throw Error(
+              "录制窗口已关闭或不可用。已保留收到的操作，下次请先点击网页内的停止录制。"
+            );
+          throw e;
+        }
       }
       if (result?.outside) throw Error("已跨域，录制停止");
       for (const e of result?.events || []) {
@@ -156,7 +181,7 @@ export function startBrowser(api, url, append, end) {
           time: Number(e.time) || Date.now(),
         });
       }
-      if (last) return;
+      if (last || result?.stopped) return;
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
   }
