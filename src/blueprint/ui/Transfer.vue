@@ -1,5 +1,5 @@
 <template>
-  <q-dialog :model-value="true" @hide="$emit('close')">
+  <q-dialog :model-value="true" @show="start" @hide="$emit('close')">
     <q-card class="bp transfer stack">
       <div class="line">
         <strong>脚本与编排</strong><q-space /><button
@@ -12,12 +12,15 @@
       <div class="switcher">
         <button :class="{ on: !json }" @click="json = false">
           <q-icon name="code" /> JavaScript</button
-        ><button :class="{ on: json }" @click="json = true">
+        ><button :class="{ on: json }" @click="openJSON">
           <q-icon name="data_object" /> 流程 JSON
         </button>
       </div>
+      <div v-if="!json && !ready" class="loading line">
+        <q-spinner size="20px" />正在生成脚本…
+      </div>
       <ScriptPad
-        v-if="!json"
+        v-else-if="!json"
         v-model="texts[0]"
         @update:model-value="error = ''"
       />
@@ -35,16 +38,18 @@
       }}</small>
       <div class="danger" v-if="error">{{ error }}</div>
       <div class="line">
-        <button @click="copy">复制</button><q-space /><button v-close-popup>
-          取消</button
-        ><button class="primary" @click="apply">应用到画布</button>
+        <button :disabled="!json && !ready" @click="copy">复制</button
+        ><q-space /><button v-close-popup>取消</button
+        ><button class="primary" :disabled="!json && !ready" @click="apply">
+          应用到画布
+        </button>
       </div>
     </q-card>
   </q-dialog>
 </template>
 <script setup>
 import ScriptPad from "./ScriptPad.vue";
-import { ref } from "vue";
+import { useScriptPreview } from "./useScriptPreview";
 import { copyToClipboard } from "quasar";
 import { importScript } from "../core/importScript";
 import { compile } from "../core/compile";
@@ -52,14 +57,9 @@ import { upgrade } from "../core/legacy";
 import { lookup } from "../catalog";
 const props = defineProps({ flows: Array });
 const emit = defineEmits(["apply", "close"]);
-const json = ref(false),
-  error = ref(""),
-  texts = ref(["", JSON.stringify(props.flows, null, 2)]);
-try {
-  texts.value[0] = compile(props.flows);
-} catch (e) {
-  error.value = e.message;
-}
+const { json, texts, error, start, openJSON, ready } = useScriptPreview(
+  props.flows
+);
 function apply() {
   try {
     let result;
@@ -96,7 +96,12 @@ async function copy() {
   max-width: 92vw;
   padding: 20px;
 }
-.transfer textarea {
+.loading {
+  height: 45vh;
+  justify-content: center;
+  color: var(--sub);
+}
+.transfer > textarea {
   height: 50vh;
   font: 13px/1.6 monospace;
   white-space: pre;
