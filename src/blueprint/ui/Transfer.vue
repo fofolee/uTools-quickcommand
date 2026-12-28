@@ -20,16 +20,11 @@
         <q-spinner size="20px" />正在生成脚本…
       </div>
       <ScriptPad
-        v-else-if="!json"
-        v-model="texts[0]"
-        @update:model-value="error = ''"
-      />
-      <textarea
         v-else
-        spellcheck="false"
-        :aria-label="json ? '流程 JSON' : 'JavaScript'"
+        :key="Number(json)"
+        :language="json ? 'json' : 'javascript'"
         v-model="texts[Number(json)]"
-        @input="error = ''"
+        @update:model-value="error = ''"
       />
       <small>{{
         json
@@ -100,10 +95,5 @@ async function copy() {
   height: 45vh;
   justify-content: center;
   color: var(--sub);
-}
-.transfer > textarea {
-  height: 50vh;
-  font: 13px/1.6 monospace;
-  white-space: pre;
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <textarea
     v-if="fallback"
-    aria-label="JavaScript"
+    :aria-label="editorLabel"
     :value="modelValue"
     @input="emit('update:modelValue', $event.target.value)"
     @keydown.stop
@@ -20,6 +20,7 @@ const emit = defineEmits(["update:modelValue"]);
 const fallback = ref(false),
   host = ref(),
   q = useQuasar();
+const editorLabel = props.language === "json" ? "流程 JSON" : "JavaScript";
 let editor, api;
 const theme = () => (q.dark.isActive ? "vs-dark" : "vs");
 onMounted(async () => {
@@ -53,7 +54,7 @@ onMounted(async () => {
       fontSize: 13,
       lineNumbersMinChars: 3,
       padding: { top: 10 },
-      ariaLabel: props.language === "json" ? "流程 JSON" : "JavaScript",
+      ariaLabel: editorLabel,
     });
     editor.onDidChangeModelContent(() =>
       emit("update:modelValue", editor.getValue())
