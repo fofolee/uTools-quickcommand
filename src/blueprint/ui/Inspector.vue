@@ -81,7 +81,11 @@
             />
           </label>
           <label
-            >输出名称<input v-model="n.output.label" placeholder="用于下游选择"
+            ><span class="line"
+              ><q-icon :name="outputIcon(n)" />输出名称<code>{{
+                n.output.symbol
+              }}</code></span
+            ><input v-model="n.output.label" placeholder="用于下游选择"
           /></label>
           <small
             >下游节点将输入类型设为「引用」即可使用。修改显示名称会同步更新引用。</small
@@ -95,22 +99,22 @@
           >
           <template v-else>
             <div v-for="(f, i) in n.fields" :key="f.id" class="line">
-              <input
+              <q-icon name="account_tree" /><input
                 placeholder="字段路径，例如 data.id"
                 v-model="f.path"
               /><input placeholder="名称" v-model="f.label" /><button
                 @click="n.fields.splice(i, 1)"
               >
-                移除
+                <q-icon name="delete_outline" /> 移除
               </button>
             </div>
-            <button class="jump" @click="addField">＋ 提取字段</button>
+            <button class="jump" @click="addField">
+              <q-icon name="add" /> 提取字段
+            </button>
           </template>
-          <small
-            >在手写表达式中使用 <code>{{ n.output.symbol }}</code></small
-          >
         </template>
         <button v-else class="jump" @click="enable">
+          <q-icon :name="outputIcon(n)" />
           {{ n.kind === "repeat" ? "汇总每轮结果" : "添加输出" }}
         </button>
         <template v-if="n.wait">
@@ -144,6 +148,7 @@
   </aside>
 </template>
 <script setup>
+import { outputIcon } from "./nodePreview";
 import Picker from "./Picker.vue";
 import ScriptPad from "./ScriptPad.vue";
 import NodeName from "./NodeName.vue";

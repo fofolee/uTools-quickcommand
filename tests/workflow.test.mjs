@@ -1,3 +1,4 @@
+import { overview } from "../src/blueprint/core/overview.js";
 import { describeNode, outputNames } from "../src/blueprint/core/summary.js";
 import { layout } from "../src/blueprint/core/layout.js";
 import { connectInput } from "../src/blueprint/core/connect.js";
@@ -379,4 +380,32 @@ for (const [argvs, code, expected] of [
     },
   });
   assert.equal(describeNode(file, names), "读取 · 设置变量 · 结果");
+}
+
+{
+  const main = flow(),
+    child = flow("handle", "处理"),
+    branch = control("branch"),
+    repeat = control("repeat");
+  const call = node("call", "处理", {
+    target: child.id,
+    output: port(),
+    fields: [port("字段")],
+  });
+  repeat.folded = true;
+  repeat.sections[0].nodes.push(call);
+  branch.sections[0].nodes.push(repeat);
+  branch.sections[1].nodes.push({ ...control("set"), disabled: true });
+  main.nodes.push(branch);
+  let index = overview([main, child]);
+  assert.equal(index.get("main").count, 4);
+  assert.equal(index.get("main").outputs, 2);
+  assert.equal(index.get("main").rows.find((r) => r.n === call).depth, 2);
+  assert.ok(index.get(child.id).callers.has(main));
+  repeat.disabled = true;
+  assert.equal(overview([main, child]).get("main").outputs, 0);
+  main.nodes = [{ ...control("set"), wait: "callback", callback: "handle" }];
+  index = overview([main, { ...child, name: "renamed" }], [main, child]);
+  assert.equal(index.get("main").outputs, 0);
+  assert.ok(index.get(child.id).callers.has(main));
 }

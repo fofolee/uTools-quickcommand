@@ -32,7 +32,7 @@
           />
           <div class="line">
             <i :style="{ background: color(item(id)) }"
-              ><q-icon :name="icons[item(id).kind] || 'bolt'" size="18px" /></i
+              ><q-icon :name="nodeIcon(item(id))" size="18px" /></i
             ><NodeName
               :n="item(id)"
               @select="choose(id)"
@@ -60,7 +60,13 @@
             }}循环体 · {{ item(id).sections[0].nodes.length }} 步
           </button>
           <div class="out ellipsis" v-if="item(id).output">
-            <q-icon name="output" /> {{ item(id).output.label }}
+            <q-icon :name="outputIcon(item(id))" />
+            {{
+              item(id).wait === "callback" ? "后台回调" : item(id).output.label
+            }}
+            <span v-if="item(id).fields?.length">
+              · {{ item(id).fields.length }} 个字段</span
+            >
           </div>
           <Actions class="tools" :n="item(id)" @action="action(id, $event)" />
           <Handle
@@ -201,9 +207,7 @@ import Actions from "./Actions.vue";
 import NodeName from "./NodeName.vue";
 import { layout } from "../core/layout";
 
-import { useCommandManager } from "js/commandManager";
-import { outputNames, describeNode } from "../core/summary";
-import { lookup } from "../catalog";
+import { useNodePreview, nodeIcon, color, outputIcon } from "./nodePreview";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
@@ -228,26 +232,6 @@ const emit = defineEmits([
 ]);
 const area = ref(),
   { viewport, setCenter, zoomIn, zoomOut, zoomTo, project } = useVueFlow();
-const icons = {
-  repeat: "repeat",
-  branch: "call_split",
-  switch: "alt_route",
-  guard: "shield",
-  return: "keyboard_return",
-  log: "chat_bubble_outline",
-  set: "data_object",
-  code: "code",
-  call: "functions",
-  extension: "extension",
-  break: "stop",
-  continue: "skip_next",
-};
-const color = (n) =>
-  n.sections
-    ? "#8158df"
-    : { log: "#d98621", set: "#059e98", code: "#4d5c74", call: "#c55292" }[
-        n.kind
-      ] || "var(--accent)";
 const graph = computed(() => layout(props.list, props.vertical)),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
@@ -263,14 +247,7 @@ function action(id, key) {
   choose(id);
   emit("action", key);
 }
-const { state } = useCommandManager();
-const owners = computed(() => outputNames(props.list));
-function subtitle(n) {
-  const op = lookup(n.definition || n.op)?.subCommands?.find(
-    (s) => s.value === n.op
-  );
-  return describeNode(n, owners.value, op?.label, state.allQuickCommands);
-}
+const { subtitle } = useNodePreview(() => props.list);
 function wire({ source, target }) {
   const to = entries.value.get(target),
     from = entries.value.get(source);

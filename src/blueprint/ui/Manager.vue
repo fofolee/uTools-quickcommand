@@ -1,103 +1,76 @@
 <template>
   <q-dialog :model-value="true" @hide="$emit('close')">
-    <q-card class="bp manager">
+    <q-card
+      class="bp manager"
+      :style="{ '--accent': $root.activeTheme?.accent || $root.accentColor }"
+    >
       <header class="line">
-        <b>流程与数据</b><q-space /><button
-          aria-label="关闭"
-          @click="$emit('close')"
-        >
+        <span class="mark"><q-icon name="account_tree" /></span>
+        <div>
+          <b>流程管理</b
+          ><small>{{ draft.length }} 个流程 · {{ total }} 个节点</small>
+        </div>
+        <q-space /><button aria-label="关闭" @click="$emit('close')">
           <q-icon name="close" />
         </button>
       </header>
-      <div class="row no-wrap col" style="min-height: 0">
-        <nav class="stack">
-          <button
-            v-for="f in draft"
-            :key="f.id"
-            :class="{ on: f === current }"
-            @click="selected = f.id"
-          >
-            {{ f.label || "未命名" }} · {{ f.nodes.length }}
-          </button>
-          <button class="jump" @click="add">＋ 新建子流程</button>
-        </nav>
-        <main class="stack" :key="current.id">
-          <div class="line">
-            <strong>{{ current.label }}</strong
-            ><q-space /><button
-              v-if="selected !== 'main'"
-              class="danger"
-              :disabled="linked"
-              @click="remove"
-            >
-              移除子流程
-            </button>
-          </div>
-          <small v-if="linked">有其他流程调用此流程，解除调用后可移除。</small>
-          <template v-if="selected !== 'main'">
-            <div class="line">
-              <label>名称<input v-model="current.label" /></label
-              ><label>函数标识<input v-model.trim="current.name" /></label>
-            </div>
-            <div class="line">
-              <b>传入参数</b><q-space /><button
-                class="jump"
-                @click="create('params')"
-              >
-                ＋ 添加参数
-              </button>
-            </div>
-            <small
-              >参数顺序就是调用顺序。子流程可在左侧节点库中直接添加。</small
-            >
-            <div v-for="(p, i) in current.params" :key="p.id" class="line">
-              <input v-model="p.label" aria-label="参数名称" /><code>{{
-                p.symbol
-              }}</code
-              ><button @click="current.params.splice(i, 1)">移除</button>
-            </div>
-          </template>
-          <div class="line">
-            <b>流程变量</b><q-space /><button
+      <div class="workspace">
+        <nav>
+          <div class="line caption">
+            全部流程<q-space /><button
               class="jump"
-              @click="create('locals')"
+              aria-label="新建子流程"
+              title="新建子流程"
+              @click="add"
             >
-              ＋ 添加变量
+              <q-icon name="add" />
             </button>
           </div>
-          <small
-            >文本直接填写，数字可切换类型。节点按固定标识引用，修改显示名称不会断开引用。</small
+          <button
+            v-for="info in index.values()"
+            :key="info.flow.id"
+            class="flow line"
+            :class="{ on: info === activeInfo }"
+            @click="selected = info.flow.id"
           >
-          <section v-for="(p, i) in current.locals" :key="p.id" class="stack">
-            <div class="line">
-              <input aria-label="变量名称" v-model="p.label" /><code>{{
-                p.symbol
-              }}</code
-              ><button @click="current.locals.splice(i, 1)">移除</button>
-            </div>
-            <Binding
-              label="初始值"
-              v-model="p.initial"
-              :available="[
-                ...globals,
-                ...current.params,
-                ...current.locals.slice(0, i),
-              ]"
-            />
-          </section>
-          <b>节点输出</b>
-          <div v-for="o in outputs" :key="o.id" class="line">
-            <span>{{ o.owner }}</span
-            ><q-space /><b>{{ o.label }}</b>
-          </div>
-          <small v-if="!outputs.length">此流程暂无输出。</small>
-          <template v-if="globals.length"
-            ><b>uTools 触发数据</b>
-            <div v-for="g in globals" :key="g.id" class="line">
-              {{ g.label }}<q-space /><code>{{ g.symbol }}</code>
-            </div></template
+            <q-icon :name="info.flow.id === 'main' ? 'home' : 'functions'" /><b
+              class="ellipsis"
+              >{{ info.flow.label || "未命名" }}</b
+            ><q-space /><small>{{ info.count }}</small>
+          </button>
+          <template
+            v-for="(group, i) in [activeInfo.callers, activeInfo.targets]"
+            :key="i"
           >
-        </main>
+            <template v-if="group.size"
+              ><div class="caption">{{ i ? "调用了" : "被以下流程调用" }}</div>
+              <button
+                v-for="f in group"
+                :key="f.id"
+                class="flow line"
+                @click="selected = f.id"
+              >
+                <q-icon :name="i ? 'call_made' : 'call_received'" /><span
+                  class="ellipsis"
+                  >{{ f.label }}</span
+                >
+              </button></template
+            >
+          </template>
+        </nav>
+        <FlowOutline
+          :info="activeInfo"
+          :key="current.id"
+          @select="selected = $event"
+        />
+        <FlowSettings
+          :key="'settings' + current.id"
+          :draft="current"
+          :globals="globals"
+          :linked="!!activeInfo.callers.size"
+          @remove="remove"
+          @create="create"
+        />
       </div>
       <footer class="line">
         <span class="danger">{{ error }}</span
@@ -107,7 +80,7 @@
           :disabled="!!error"
           @click="$emit('apply', draft, selected)"
         >
-          应用更改
+          <q-icon name="check" /> 应用更改
         </button>
       </footer>
     </q-card>
@@ -115,9 +88,11 @@
 </template>
 <script setup>
 import { computed, ref } from "vue";
-import { flow, port, copy, walk, results, literal } from "../core/document";
+import { flow, port, copy, literal } from "../core/document";
 import { identifier } from "../core/ast";
-import Binding from "./Binding.vue";
+import FlowSettings from "./FlowSettings.vue";
+import FlowOutline from "./FlowOutline.vue";
+import { overview } from "../core/overview";
 const props = defineProps({
   flows: Array,
   active: String,
@@ -130,19 +105,10 @@ const draft = ref(copy(props.flows)),
 const current = computed(() =>
   draft.value.find((f) => f.id === selected.value)
 );
-const linked = computed(() =>
-  draft.value.some(
-    (f) =>
-      f.id !== selected.value &&
-      [...walk(f.nodes)].some(
-        (n) => n.target === selected.value || n.callback === current.value.name
-      )
-  )
-);
-const outputs = computed(() =>
-  [...walk(current.value.nodes)]
-    .filter((n) => !n.disabled && n.wait !== "callback")
-    .flatMap((n) => results(n).map((p) => ({ ...p, owner: n.label })))
+const index = computed(() => overview(draft.value, props.flows));
+const activeInfo = computed(() => index.value.get(selected.value));
+const total = computed(() =>
+  [...index.value.values()].reduce((sum, info) => sum + info.count, 0)
 );
 function add() {
   let i = 1;
@@ -184,43 +150,82 @@ const error = computed(() => {
 });
 </script>
 <style scoped>
-.manager {
+.bp.manager {
   display: flex;
   flex-direction: column;
-  width: 820px;
-  height: 610px;
-  max-width: 94vw;
-  max-height: 90vh;
-  border-radius: 18px;
+  width: 1190px;
+  height: 780px;
+  max-width: 95vw;
+  max-height: 91vh;
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+  overflow: hidden;
 }
 header,
 footer {
-  padding: 15px 22px;
-  border-bottom: 1px solid var(--edge);
+  padding: 13px 21px;
 }
 header {
-  font-size: 16px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--edge);
+}
+header small {
+  display: block;
+  font-weight: 400;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--blue);
+  font-size: 23px;
+  margin-right: 5px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(170px, 18%) minmax(350px, 1fr) clamp(
+      300px,
+      29%,
+      352px
+    );
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  grid-template-rows: minmax(0, 1fr);
 }
 nav {
-  width: 196px;
-  padding: 16px;
-  background: var(--soft);
+  padding: 14px 12px;
   overflow: auto;
+  border-right: 1px solid var(--edge);
 }
-nav button {
+.caption {
+  margin: 22px 8px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.caption:first-child {
+  margin-top: 0;
+}
+.caption button {
+  padding: 5px;
+}
+.flow {
+  width: 100%;
+  padding: 11px 9px;
   text-align: left;
+  margin-bottom: 4px;
 }
-main {
-  padding: 22px;
-  flex: 1;
-  overflow: auto;
+.flow i {
+  color: var(--blue);
 }
-section {
-  border-radius: 12px;
-  border: 1px solid var(--edge);
-  padding: 12px;
+.flow small {
+  font-variant-numeric: tabular-nums;
 }
 footer {
-  border-block: 1px solid var(--edge) 0;
+  border-top: 1px solid var(--edge);
 }
 </style>
