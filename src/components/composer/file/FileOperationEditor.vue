@@ -1,64 +1,16 @@
 <template>
   <div class="file-operation-editor">
-    <!-- 操作类型选择 -->
-    <div class="tabs-container">
-      <q-tabs
-        :model-value="argvs.operation"
-        @update:model-value="updateArgvs('operation', $event)"
-        dense
-        class="text-grey"
-        active-color="primary"
-        indicator-color="primary"
-        align="justify"
-        narrow-indicator
-        inline-label
+    <div class="file-actions">
+      <button
+        v-for="[key, icon, name] in actions"
+        :key="key"
+        :class="{ on: argvs.operation === key, danger: key === 'delete' }"
+        :aria-pressed="argvs.operation === key"
+        @click="updateArgvs('operation', key)"
       >
-        <q-tab name="read" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="file_open" size="16px" />
-            <div class="q-ml-xs">读取</div>
-          </div>
-        </q-tab>
-        <q-tab name="write" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="save" size="16px" />
-            <div class="q-ml-xs">写入</div>
-          </div>
-        </q-tab>
-        <q-tab name="list" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="folder_open" size="16px" />
-            <div class="q-ml-xs">列目录</div>
-          </div>
-        </q-tab>
-        <q-tab name="stat" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="info" size="16px" />
-            <div class="q-ml-xs">状态</div>
-          </div>
-        </q-tab>
-        <q-tab name="delete" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="delete" size="16px" />
-            <div class="q-ml-xs">删除</div>
-          </div>
-        </q-tab>
-        <q-tab name="transfer" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="drive_file_move" size="16px" />
-            <div class="q-ml-xs">复制移动</div>
-          </div>
-        </q-tab>
-        <q-tab name="permission" no-caps>
-          <div class="row items-center no-wrap">
-            <q-icon name="security" size="16px" />
-            <div class="q-ml-xs">权限</div>
-          </div>
-        </q-tab>
-      </q-tabs>
-      <q-separator />
+        <q-icon :name="icon" /> {{ name }}
+      </button>
     </div>
-
     <!-- 文件路径输入 -->
     <VariableInput
       :model-value="argvs.filePath"
@@ -405,6 +357,15 @@ export default defineComponent({
   emits: ["update:modelValue"],
   data() {
     return {
+      actions: [
+        ["read", "file_open", "读取"],
+        ["write", "note_add", "写入 / 创建"],
+        ["list", "folder_open", "列目录"],
+        ["stat", "info_outline", "状态"],
+        ["transfer", "drive_file_move", "复制移动"],
+        ["permission", "shield", "权限"],
+        ["delete", "delete_outline", "删除"],
+      ],
       encodingOptions: ENCODING_OPTIONS,
       readModeOptions: READ_MODE_OPTIONS,
       writeModeOptions: WRITE_MODE_OPTIONS,
@@ -414,7 +375,7 @@ export default defineComponent({
       transferOperationOptions: TRANSFER_OPERATION_OPTIONS,
       defaultArgvs: {
         operation: "read",
-        filePath: newVarInputVal("str"),
+        filePath: this.modelValue.initialInput || newVarInputVal("str"),
         encoding: "utf8",
         readMode: "all",
         start: 0,
@@ -595,19 +556,28 @@ export default defineComponent({
   gap: 8px;
 }
 
-.tabs-container {
-  position: relative;
+.file-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 6px;
 }
-
-.tabs-container .q-tabs {
-  min-height: 32px;
+.file-actions button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  min-height: 40px;
 }
-
-.tabs-container .q-tab {
-  min-height: 32px;
-  padding: 0 12px;
+.file-actions button.on {
+  border-color: var(--blue);
 }
-
+.file-actions button.danger.on {
+  border-color: currentColor;
+  color: #dc4960;
+  background: #f0445512;
+}
 .col-grow {
   flex: 1 1 0;
   min-width: 150px;

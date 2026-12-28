@@ -1,20 +1,26 @@
 <template>
   <aside class="config">
     <header class="line">
-      <b class="ellipsis">{{ n.label }}</b
-      ><q-space /><button class="danger" @click="$emit('remove')">删除</button
-      ><button aria-label="关闭设置" @click="$emit('close')">
+      <NodeName :n="n" @rename="n.label = $event" />
+      <Actions :n="n" @action="$emit('action', $event)" />
+      <button aria-label="关闭设置" @click="$emit('close')">
         <q-icon name="close" />
       </button>
     </header>
-    <div class="switcher">
+    <input
+      class="note"
+      aria-label="节点说明"
+      placeholder="添加说明…"
+      v-model="n.note"
+    />
+    <div v-if="tabs.length > 1" class="switcher">
       <button
         v-for="name in tabs"
         :key="name"
         :class="{ on: name === tab }"
         @click="tab = name"
       >
-        {{ name }}
+        <q-icon :name="name === '输入' ? 'input' : 'output'" /> {{ name }}
       </button>
     </div>
     <main>
@@ -39,9 +45,7 @@
           />
           <small>子流程通过「返回结果」交回数据。</small>
         </template>
-        <label v-else-if="n.kind === 'code'"
-          >脚本<textarea rows="12" spellcheck="false" v-model="n.script" />
-        </label>
+        <ScriptPad v-else-if="n.kind === 'code'" v-model="n.script" />
         <small v-else-if="n.kind === 'break' || n.kind === 'continue'"
           >执行到此节点后结束当前轮次。</small
         >
@@ -66,12 +70,15 @@
         <template v-if="n.output">
           <label v-if="locals.length && n.wait !== 'callback'"
             >同步写入流程变量
-            <select v-model="n.writeTo">
-              <option :value="undefined">仅作为节点输出</option>
-              <option v-for="p in locals" :key="p.id" :value="p.id">
-                {{ p.label }}
-              </option>
-            </select>
+            <Picker
+              label="同步写入流程变量"
+              v-model="n.writeTo"
+              :options="[
+                { value: undefined, label: '仅作为节点输出' },
+                ...locals.map((p) => ({ label: p.label, value: p.id })),
+              ]"
+              icon="data_object"
+            />
           </label>
           <label
             >输出名称<input v-model="n.output.label" placeholder="用于下游选择"
@@ -108,44 +115,39 @@
         </button>
         <template v-if="n.wait">
           <label
-            >运行方式<select v-model="n.wait">
-              <option value="await">等待结果</option>
-              <option value="callback">后台执行</option>
-            </select></label
-          >
+            >运行方式<Picker
+              label="运行方式"
+              icon="schedule"
+              v-model="n.wait"
+              :options="[
+                { value: 'await', label: '等待结果' },
+                { value: 'callback', label: '后台执行' },
+              ]"
+          /></label>
           <label v-if="n.wait === 'callback'"
-            >完成时调用<select v-model="n.callback">
-              <option v-for="f in flows.slice(1)" :key="f.id" :value="f.name">
-                {{ f.label }}
-              </option>
-            </select></label
-          >
+            >完成时调用<Picker
+              label="完成时调用"
+              icon="functions"
+              v-model="n.callback"
+              :options="
+                flows.slice(1).map((f) => ({ label: f.label, value: f.name }))
+              "
+          /></label>
         </template>
-      </div>
-      <div v-if="tab === '更多'" class="stack">
-        <label>节点名称<input v-model="n.label" /></label
-        ><label>说明<textarea rows="3" v-model="n.note" /></label>
-        <button class="jump" @click="n.disabled = !n.disabled">
-          {{ n.disabled ? "启用" : "停用" }}节点
-        </button>
-        <button class="jump" @click="$emit('copy')">复制节点</button>
-        <button class="jump" @click="$emit('first')">移至开头</button>
-        <button v-if="n.output" class="jump" @click="$emit('print')">
-          在下一步显示输出
-        </button>
-        <button v-if="!n.sections" class="jump" @click="$emit('test')">
-          单独测试节点
-        </button>
       </div>
     </main>
     <footer>
       <button class="primary" @click="$emit('append')">
-        ＋ 在下方添加下一步
+        <q-icon name="add" /> 添加下一步
       </button>
     </footer>
   </aside>
 </template>
 <script setup>
+import Picker from "./Picker.vue";
+import ScriptPad from "./ScriptPad.vue";
+import NodeName from "./NodeName.vue";
+import Actions from "./Actions.vue";
 import { ref, computed } from "vue";
 import { port, literal } from "../core/document";
 import { lookup } from "../catalog";
@@ -155,16 +157,7 @@ import Binding from "./Binding.vue";
 const props = defineProps({ draft: Object, flows: Array, locals: Array });
 const n = computed(() => props.draft);
 
-defineEmits([
-  "remove",
-  "append",
-  "enter",
-  "copy",
-  "close",
-  "first",
-  "print",
-  "test",
-]);
+defineEmits(["action", "close", "append", "enter"]);
 const tab = ref("输入");
 const target = computed(() =>
   props.flows.find((f) => f.id === props.draft.target)
@@ -172,8 +165,8 @@ const target = computed(() =>
 const tabs = computed(() =>
   ["log", "code", "break", "continue", "return"].includes(props.draft.kind) ||
   lookup(props.draft.definition || props.draft.op)?.neverHasOutput
-    ? ["输入", "更多"]
-    : ["输入", "输出", "更多"]
+    ? ["输入"]
+    : ["输入", "输出"]
 );
 function bind(id, v) {
   const n = props.draft;
@@ -193,15 +186,22 @@ function addField() {
 </script>
 <style scoped>
 .config {
-  width: clamp(350px, 30vw, 458px);
+  width: clamp(386px, 31vw, 526px);
   display: flex;
   flex-direction: column;
   padding: 0 16px;
   background: var(--paper);
   border-left: 1px solid var(--edge);
 }
+input.note {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  margin-bottom: 12px;
+  color: var(--sub);
+}
 header {
-  height: 60px;
+  min-height: 48px;
   font-size: 16px;
 }
 main {

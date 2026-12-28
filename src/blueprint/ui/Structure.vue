@@ -64,8 +64,8 @@
         />继续执行下一分支</label
       >
       <button class="jump" @click="$emit('enter', s)">
-        编辑{{ s.label }} · {{ s.nodes.length }} 个节点
-        <q-icon name="arrow_forward" />
+        在{{ s.label }}开头添加步骤
+        <q-icon name="add" />
       </button>
       <Binding
         v-if="n.output"

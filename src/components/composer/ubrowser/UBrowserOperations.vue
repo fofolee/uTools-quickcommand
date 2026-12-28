@@ -1,37 +1,22 @@
 <template>
   <div class="ubrowser-operations">
-    <div class="row q-col-gutter-sm">
-      <div class="col-12">
-        <!-- 操作选择网格 -->
-        <div class="row q-col-gutter-xs">
-          <div
-            v-for="[actionKey, action] in Object.entries(operationsMap)"
-            :key="actionKey"
-            class="col-2"
-          >
-            <q-card
-              flat
-              bordered
-              class="action-card cursor-pointer"
-              :class="{
-                'action-selected': actionCount[actionKey] > 0,
-              }"
-              @click="addAction(actionKey)"
-            >
-              <div class="q-pa-xs text-caption text-wrap text-center">
-                {{ action.label }}
-                <q-badge v-if="actionCount[actionKey]" color="primary" floating>
-                  {{ actionCount[actionKey] }}
-                </q-badge>
-              </div>
-            </q-card>
-          </div>
-        </div>
-      </div>
+    <div class="operation-grid">
+      <button
+        v-for="[key, a] of Object.entries(operationsMap)"
+        :key="key"
+        class="action-card"
+        :class="{ on: actionCount[key] }"
+        @click="addAction(key)"
+      >
+        <q-icon :name="a.icon || 'touch_app'" />{{ a.label
+        }}<q-badge v-if="actionCount[key]" color="primary" floating>{{
+          actionCount[key]
+        }}</q-badge>
+      </button>
     </div>
-
     <div class="text-caption text-grey q-mt-sm">
-      可用 &gt;&gt; 进入 iframe，例如 iframe &gt;&gt; input。物理操作需元素可见。
+      可用 &gt;&gt; 进入 iframe，例如 iframe &gt;&gt;
+      input。物理操作需元素可见。
     </div>
     <!-- 已选操作列表 -->
     <q-list separator class="operation-list q-mt-md">
@@ -217,56 +202,29 @@ export default {
   opacity: 1;
 }
 
-.action-card {
-  transition: all 0.3s ease;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+.operation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 7px;
 }
-
-.action-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-  background: var(--q-primary-opacity-5);
+.operation-grid button.action-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px;
+  white-space: nowrap;
+  border: 1px solid var(--edge);
+  font-size: 12px;
 }
-
-.action-selected {
-  border-color: var(--q-primary);
-  background: var(--q-primary-opacity-10);
+.action-card i {
+  color: var(--blue);
 }
-
-.body--dark .action-selected {
-  background: var(--q-primary-opacity-40);
-}
-
-.body--dark .action-card {
-  border-color: rgba(255, 255, 255, 0.1);
-}
-
-.body--dark .action-card:hover {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  background: var(--q-primary-opacity-20);
-}
-
-.text-caption {
-  font-size: 11px;
-  line-height: 1.1;
-}
-
-.q-card__section {
-  padding: 4px !important;
-}
-
-.row.q-col-gutter-xs {
-  margin: -2px;
-}
-
-.row.q-col-gutter-xs > * {
-  padding: 2px;
-}
-
-.q-badge {
-  font-size: 10px;
-  padding: 2px 4px;
-  right: -4px;
-  top: -4px;
+.action-card:hover,
+.action-card.on {
+  background: var(--wash);
+  border-color: var(--blue);
 }
 </style>

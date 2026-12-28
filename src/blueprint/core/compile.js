@@ -13,6 +13,15 @@ import {
 import { structure } from "./blocks.js";
 import { hostPorts, walk, results } from "./document.js";
 
+function validateBindings(data, read) {
+  if (!data || typeof data !== "object") return;
+  if (data.__varInputVal__) {
+    if (data.binding?.type === "reference") read(data.binding);
+    return;
+  }
+  for (const child of Object.values(data)) validateBindings(child, read);
+}
+
 export function compile(flows) {
   const byId = new Map(flows.map((f) => [f.id, f]));
   function build(flow) {
@@ -106,6 +115,7 @@ export function compile(flows) {
                   : t.callExpression(expr(n.op), args());
                 break;
               case "extension":
+                validateBindings(n.settings?.argvs, read);
                 if (!n.expression?.trim()) throw Error("请先配置此操作");
                 call = expr(n.expression.trim().replace(/;$/, ""));
                 break;

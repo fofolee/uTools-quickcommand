@@ -28,8 +28,11 @@
           <div class="line">
             <i :style="{ background: color(item(id)) }"
               ><q-icon :name="icons[item(id).kind] || 'bolt'" size="18px" /></i
-            ><strong class="ellipsis">{{ item(id).label }}</strong
-            ><q-space /><small>{{
+            ><NodeName
+              :n="item(id)"
+              @select="choose(id)"
+              @rename="rename(id, $event)"
+            /><small>{{
               item(id).disabled
                 ? "停用"
                 : String(entries.get(id).i + 1).padStart(2, "0")
@@ -39,40 +42,66 @@
             {{ subtitle(item(id)) }}
           </p>
           <button
-            v-for="s in item(id).sections"
+            v-if="item(id).kind === 'repeat'"
             class="lane nodrag line"
-            :key="s.id"
-            @click.stop="$emit('enter', item(id), s)"
+            @click.stop="action(id, 'fold')"
           >
-            <q-icon
-              :name="
-                item(id).kind === 'repeat'
-                  ? 'repeat'
-                  : 'subdirectory_arrow_right'
-              "
-            />{{ s.label }}<q-space /><small>{{ s.nodes.length }} 步</small
-            ><q-icon name="chevron_right" />
+            <q-icon :name="item(id).folded ? 'unfold_more' : 'unfold_less'" />{{
+              item(id).folded ? "展开" : "折叠"
+            }}循环体 · {{ item(id).sections[0].nodes.length }} 步
           </button>
           <div class="out ellipsis" v-if="item(id).output">
             <q-icon name="output" /> {{ item(id).output.label }}
           </div>
-          <button
-            class="nodrag remove"
-            aria-label="删除节点"
-            @click.stop="$emit('delete', id)"
-          >
-            <q-icon name="delete_outline" size="16px" />
-          </button>
+          <Actions class="tools" :n="item(id)" @action="action(id, $event)" />
           <Handle type="source" :position="Position.Right" />
           <button
             class="nodrag insert"
             aria-label="在此插入"
-            @click.stop="$emit('add', id)"
+            @click.stop="add(id)"
           >
             <q-icon name="add" />
           </button>
         </article>
       </template>
+      <template #node-lane="{ id, data }">
+        <Handle type="target" :connectable="false" :position="Position.Left" />
+        <button
+          :class="[
+            'lane-pill',
+            'nodrag',
+            data.role,
+            { chosen: activeGroup === id },
+          ]"
+          :title="'在' + data.label + '中添加步骤'"
+          @click.stop="emit('add', 'start', data.path)"
+        >
+          <q-icon
+            :name="
+              data.role === 'catch'
+                ? 'warning_amber'
+                : 'subdirectory_arrow_right'
+            "
+          />{{ data.label }}<q-icon name="add" />
+        </button>
+        <Handle type="source" :connectable="false" :position="Position.Right" />
+      </template>
+      <template #node-join="{ data }">
+        <Handle type="target" :connectable="false" :position="Position.Left" />
+        <button
+          class="join nodrag"
+          title="汇合后添加步骤"
+          @click.stop="emit('add', data.owner, data.path)"
+        >
+          <q-icon name="add" />
+        </button>
+        <Handle type="source" :connectable="false" :position="Position.Right" />
+      </template>
+      <template #node-frame="{ data }"
+        ><div
+          class="loop-frame"
+          :style="{ width: data.width + 'px', height: data.height + 'px' }"
+      /></template>
       <template #node-start>
         <article class="start">
           <div class="line">
@@ -87,7 +116,7 @@
           <button
             class="nodrag insert"
             aria-label="从这里添加"
-            @click.stop="$emit('add', 'start')"
+            @click.stop="add('start')"
           >
             <q-icon name="add" />
           </button>
@@ -95,9 +124,8 @@
       </template>
     </VueFlow>
     <div v-if="!list.length" class="welcome">
-      <b>{{ nested ? "添加内部步骤" : "搭建你的第一个流程" }}</b
-      ><small>点击左侧节点，或拖入画布</small>
-      <button v-if="!nested" class="jump" @click="$emit('demo')">
+      <b>搭建你的第一个流程</b><small>点击左侧节点，或拖入画布</small>
+      <button class="jump" @click="$emit('demo')">
         <q-icon name="route" /> 试用循环与条件分支
       </button>
     </div>
@@ -109,41 +137,39 @@
         @click="zoomIn()"
       >
         <q-icon name="add" /></button
-      ><button @click="center(true)">全览</button
+      ><button @click="center(true)"><q-icon name="fit_screen" /> 全览</button
       ><button
         @click="
           $emit('arrange');
           center(true);
         "
       >
-        整理画布
+        <q-icon name="account_tree" /> 整理画布
       </button>
     </div>
   </section>
 </template>
 <script setup>
+import Actions from "./Actions.vue";
+import NodeName from "./NodeName.vue";
+import { layout } from "../core/layout";
+
 import { lookup } from "../catalog";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
-import {
-  VueFlow,
-  Handle,
-  Position,
-  MarkerType,
-  useVueFlow,
-} from "@vue-flow/core";
+import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 const props = defineProps({
   title: String,
   list: Array,
   selected: String,
-  nested: Boolean,
+  activeGroup: String,
 });
 const emit = defineEmits([
   "choose",
   "delete",
   "add",
   "demo",
-  "enter",
+  "action",
   "position",
   "wire",
   "arrange",
@@ -170,28 +196,22 @@ const color = (n) =>
     ? "#8158df"
     : { log: "#d98621", set: "#059e98", code: "#4d5c74", call: "#c55292" }[
         n.kind
-      ] || "#3975ee";
-const entries = computed(
-  () => new Map(props.list.map((n, i) => [n.id, { n, i }]))
-);
-const item = (k) => entries.value.get(k).n;
-const nodes = computed(() => [
-  { id: "start", type: "start", position: { x: 0, y: 0 }, draggable: false },
-  ...props.list.map((n, i) => ({
-    id: n.id,
-    type: "block",
-    position: { ...(n.position || { x: 252 + 324 * i, y: 0 }) },
-  })),
-]);
-const edges = computed(() =>
-  props.list.map((n, i) => ({
-    id: "e" + n.id,
-    source: i ? props.list[i - 1].id : "start",
-    target: n.id,
-    markerEnd: { type: MarkerType.ArrowClosed, color: "#90a4c4" },
-    style: { stroke: "#90a4c4", strokeWidth: 2 },
-  }))
-);
+      ] || "var(--accent)";
+const graph = computed(() => layout(props.list)),
+  entries = computed(() => graph.value.entries),
+  nodes = computed(() => graph.value.nodes),
+  edges = computed(() => graph.value.edges);
+const item = (id) => entries.value.get(id).n;
+function rename(id, name) {
+  item(id).label = name;
+}
+function add(id) {
+  emit("add", id, entries.value.get(id)?.path || []);
+}
+function action(id, key) {
+  choose(id);
+  emit("action", key);
+}
 function subtitle(n) {
   if (n.note) return n.note;
   if (n.kind === "repeat")
@@ -203,7 +223,21 @@ function subtitle(n) {
       while: "按条件执行",
       range: "按区间执行",
     }[n.mode];
-  if (n.sections) return "";
+  if (n.kind === "branch") {
+    const t = n.sections[0].test;
+    const describe = (v) =>
+      v?.type === "reference" ? "上游值" : String(v?.value ?? "");
+    return t
+      ? [
+          describe(t.left),
+          { truthy: "为真", falsy: "为假" }[t.operator] || t.operator,
+          ...(["truthy", "falsy"].includes(t.operator)
+            ? []
+            : [describe(t.right)]),
+        ].join(" ")
+      : "";
+  }
+  if (n.sections) return n.sections.map((s) => s.label).join(" / ");
   if (n.kind === "task") {
     const op = lookup(n.definition || n.op)?.subCommands?.find(
       (s) => s.value === n.op
@@ -220,17 +254,33 @@ function subtitle(n) {
   return String(n.input?.value ?? n.script ?? n.op ?? "点击设置");
 }
 function wire({ source, target }) {
-  if (source && target && source !== target) emit("wire", source, target);
+  const to = entries.value.get(target),
+    from = entries.value.get(source);
+  if (!to || source === target) return;
+  if (
+    source === "start"
+      ? to.path.length
+      : !from || from.path.at(-1)?.section !== to.path.at(-1)?.section
+  )
+    return;
+  choose(target);
+  emit("wire", source, target);
 }
-function move({ nodes }) {
-  emit(
-    "position",
-    nodes.map((n) => [n.id, { ...n.position }])
-  );
+function move({ nodes: changed }) {
+  const pairs = [];
+  for (const n of changed) {
+    const base = nodes.value.find((x) => x.id === n.id);
+    if (!base?.draggable) continue;
+    const prev = item(n.id).offset || { x: 0, y: 0 };
+    const dx = n.position.x - base.position.x,
+      dy = n.position.y - base.position.y;
+    if (dx || dy) pairs.push([n.id, { x: prev.x + dx, y: prev.y + dy }]);
+  }
+  if (pairs.length) emit("position", pairs);
 }
 function choose(id) {
   area.value.focus({ preventScroll: true });
-  emit("choose", id === "start" ? null : id);
+  emit("choose", id === "start" ? null : id, entries.value.get(id)?.path || []);
 }
 function keypress(e) {
   if (e.target.closest("input,button,textarea,select,[contenteditable=true]"))
@@ -250,11 +300,20 @@ function drop(e) {
   }
 }
 let observer, frame;
-function center(overview = false) {
+let overview = false;
+function center(showAll = overview) {
+  overview = showAll;
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
-    const positions = nodes.value.map((n) => n.position);
+    const positions = nodes.value.flatMap((n) =>
+      n.type === "frame"
+        ? [
+            n.position,
+            { x: n.position.x + n.data.width, y: n.position.y + n.data.height },
+          ]
+        : [n.position]
+    );
     const x = Math.min(...positions.map((p) => p.x)),
       y = Math.min(...positions.map((p) => p.y));
     const w = Math.max(...positions.map((p) => p.x)) - x + 242,
@@ -270,16 +329,26 @@ function center(overview = false) {
       (area.value.clientWidth - 112) / w,
       (area.value.clientHeight - 120) / h
     );
-    const focus = nodes.value.find((n) => n.id === props.selected);
-    if (!props.list.length) setCenter(86, 125, { zoom: 1 });
+    const focus =
+      nodes.value.find((n) => n.id === props.selected) ||
+      nodes.value.find((n) => n.id === props.activeGroup);
+    if (!props.list.length) setCenter(86, 80, { zoom: 1 });
     else if (!overview && focus && zoom < 0.82)
       setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
+    else if (!overview && zoom < 0.6)
+      setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
     else setCenter(x + w / 2, y + h / 2, { zoom: Math.max(0.08, zoom) });
   });
 }
 watch(
-  () => [props.list, props.list.length, props.selected],
-  () => center()
+  [
+    () => props.list,
+    () => nodes.value.length,
+    () => props.selected,
+    () => props.activeGroup,
+  ],
+  ([list, , selected], [previous]) =>
+    center(list === previous && (!selected || overview))
 );
 onMounted(() => {
   observer = new ResizeObserver(() => center());
@@ -358,7 +427,7 @@ article .lane:hover {
 .muted {
   opacity: 0.5;
 }
-article .remove,
+article .tools,
 article .insert {
   position: absolute;
   background: var(--paper);
@@ -367,15 +436,48 @@ article .insert {
   border-radius: 7px;
   box-shadow: 0 1px 4px #17355512;
 }
-article .remove {
-  right: 10px;
-  top: -15px;
-  color: #d64256;
-  visibility: hidden;
+article .tools {
+  right: 2px;
+  top: -33px;
+  display: none;
+  padding: 2px;
 }
-article:hover .remove,
-.active .remove {
-  visibility: visible;
+article:hover .tools,
+.active .tools {
+  display: flex;
+}
+.loop-frame {
+  border: 1.5px dashed var(--wire);
+  background: color-mix(in srgb, var(--blue) 5%, transparent);
+  border-radius: 26px;
+  pointer-events: none;
+}
+.lane-pill,
+.join {
+  border: 1px solid var(--wire);
+  background: var(--paper);
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
+  height: 38px;
+  min-width: 124px;
+  border-radius: 20px;
+}
+.lane-pill.catch {
+  color: #c66329;
+}
+.lane-pill.chosen {
+  background: var(--wash);
+  border-color: var(--blue);
+}
+.join {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  min-width: 0;
 }
 article .insert {
   right: -53px;

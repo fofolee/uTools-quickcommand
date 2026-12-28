@@ -17,7 +17,8 @@
     <div class="entries">
       <section v-for="g in groups" :key="g.label">
         <button class="category line" @click="open[g.label] = !open[g.label]">
-          {{ g.label }}<q-space /><q-icon
+          <q-icon :name="g.icon || 'category'" size="16px" /> {{ g.label
+          }}<q-space /><q-icon
             :name="open[g.label] || query ? 'expand_less' : 'expand_more'"
           />
         </button>
@@ -30,9 +31,10 @@
             @dragstart="$event.dataTransfer.setData('blueprint', a.value)"
             @click="$emit('insert', a.value)"
           >
-            <q-icon :name="icons[a.value] || g.icon" size="15px" /><span
-              class="ellipsis"
-              >{{ a.label }}</span
+            <q-icon
+              :name="icons[a.value] || a.icon || g.icon"
+              size="15px"
+            /><span class="ellipsis">{{ a.label }}</span
             ><q-space /><q-icon name="add" class="plus" />
           </button>
         </template>

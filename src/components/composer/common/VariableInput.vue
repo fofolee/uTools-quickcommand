@@ -1,5 +1,15 @@
 <template>
+  <AdapterInput
+    v-if="blueprintInput"
+    :model-value="modelValue"
+    :label="label"
+    :placeholder="placeholder"
+    @update:model-value="$emit('update:modelValue', $event)"
+  >
+    <InputTools :options="options" @emit-value="updateValBySelect" />
+  </AdapterInput>
   <q-input
+    v-else
     v-model="inputValue"
     dense
     filled
@@ -18,34 +28,7 @@
       >
         <q-tooltip>{{ typeToggleTooltip }}</q-tooltip>
       </q-btn>
-      <!-- 选项下拉按钮 -->
-      <ItemList
-        v-if="options.items"
-        :items="options.items"
-        :multiSelect="options.multiSelect"
-        @emit-value="updateValBySelect"
-        class="prepend-btn"
-      />
-      <!-- 文件选择按钮 -->
-      <FileSelector
-        v-if="options.dialog"
-        :dialog="options.dialog"
-        @emit-value="updateValBySelect"
-        class="prepend-btn"
-      />
-      <!-- css选择按钮 -->
-      <CssSelector
-        v-if="options.cssSelector"
-        @emit-value="updateValBySelect"
-        class="prepend-btn"
-      />
-      <!-- 窗口选择按钮 -->
-      <WindowSelector
-        v-if="options.window"
-        :window="options.window"
-        @emit-value="updateValBySelect"
-        class="prepend-btn"
-      />
+      <InputTools :options="options" @emit-value="updateValBySelect" />
       <!-- 变量选择下拉 -->
       <VariableList
         @emit-value="updateValBySelect"
@@ -62,13 +45,11 @@
 </template>
 
 <script>
+import InputTools from "./varinput/InputTools.vue";
+import AdapterInput from "src/blueprint/ui/AdapterInput.vue";
 import { defineComponent } from "vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
-import ItemList from "./varinput/ItemList.vue";
-import FileSelector from "./varinput/FileSelector.vue";
 import VariableList from "./varinput/VariableList.vue";
-import WindowSelector from "./varinput/WindowSelector.vue";
-import CssSelector from "./varinput/CssSelector.vue";
 /**
  * 变量输入框组件
  * @description 支持变量选择和字符串输入的输入框组件
@@ -166,12 +147,11 @@ import CssSelector from "./varinput/CssSelector.vue";
 export default defineComponent({
   name: "VariableInput",
 
+  inject: { blueprintInput: { default: false } },
   components: {
-    ItemList,
-    FileSelector,
+    InputTools,
+    AdapterInput,
     VariableList,
-    WindowSelector,
-    CssSelector,
   },
 
   props: {

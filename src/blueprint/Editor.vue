@@ -1,5 +1,16 @@
 <template>
-  <div class="bp editor">
+  <div
+    class="bp editor"
+    :class="{ themed: !!$root.activeTheme }"
+    :style="{
+      '--accent': $root.activeTheme?.accent || $root.accentColor,
+      backgroundImage: themeBackground(
+        $root.activeTheme,
+        $q.dark.isActive,
+        $root.useHostAcrylic
+      ),
+    }"
+  >
     <slot name="header" />
     <div
       v-if="!dismissed && ($q.screen.width < 1060 || $q.screen.height < 630)"
@@ -86,20 +97,20 @@
           >
         </div>
         <Board
-          :key="group.id"
-          :title="group === current ? '开始' : group.label"
-          :nested="trail.length > 1"
-          :list="list"
+          :key="current.id"
+          title="开始"
+          :active-group="group.id"
+          :list="current.nodes"
           :selected="chosen"
           @choose="choose"
-          @enter="enter"
+          @action="action"
           @position="move"
           @wire="wire"
           @drop="insert"
           @demo="demo"
           @add="add"
           @delete="erase"
-          @arrange="move(list.map((n) => [n.id, null]))"
+          @arrange="arrange"
         />
       </div>
       <Inspector
@@ -110,12 +121,8 @@
         :locals="current.locals"
         @enter="enter(selected, $event)"
         @append="add(chosen)"
-        @remove="erase(chosen)"
+        @action="action"
         @close="choose(null)"
-        @first="wire('start', chosen)"
-        @copy="duplicate()"
-        @print="duplicate(true)"
-        @test="send('test')"
       />
     </div>
     <Manager
@@ -148,7 +155,7 @@
           从左侧添加节点。移动卡片只改变位置，拖动端口连线可以调整执行顺序。
         </div>
         <div>
-          点击分支或循环体进入内部画布。点击上方路径返回。在「输出」设置汇总结果。
+          点击路径上的加号添加分支步骤。循环体可折叠，在「输出」设置汇总结果。
         </div>
         <div>
           输入类型选择「引用」即可选用上游结果。按 Delete 或退格删除选中节点。
@@ -173,6 +180,7 @@
   </div>
 </template>
 <script setup>
+import { themeBackground } from "js/options/themes";
 import { ref } from "vue";
 import Palette from "./ui/Palette.vue";
 import Manager from "./ui/Manager.vue";
@@ -195,7 +203,7 @@ const {
   trail,
   selected,
   chosen,
-  list,
+
   group,
   manager,
   globals,
@@ -217,7 +225,9 @@ const {
   wire,
   move,
   erase,
-  duplicate,
+  action,
+  arrange,
+
   replace,
   append,
   demo,

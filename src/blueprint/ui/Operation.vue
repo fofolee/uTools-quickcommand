@@ -8,23 +8,17 @@
       @update:model-value="updateExtension"
     />
     <template v-else-if="n.kind === 'extension'"
-      ><label>表达式<textarea v-model="n.expression" rows="4" /></label
-    ></template>
+      ><ScriptPad v-model="n.expression"
+    /></template>
     <template v-else>
-      <select
+      <Picker
         v-if="definition?.subCommands"
-        aria-label="操作方式"
-        :value="n.op"
-        @change="select($event.target.value)"
-      >
-        <option
-          v-for="s in definition.subCommands"
-          :key="s.value"
-          :value="s.value"
-        >
-          {{ s.label }}
-        </option>
-      </select>
+        label="操作方式"
+        icon="bolt"
+        :options="definition.subCommands"
+        :model-value="n.op"
+        @update:model-value="select"
+      />
       <Field
         v-for="(f, i) of schema"
         :key="n.op + i"
@@ -38,6 +32,8 @@
   </div>
 </template>
 <script setup>
+import Picker from "./Picker.vue";
+import ScriptPad from "./ScriptPad.vue";
 import { computed } from "vue";
 import * as editors from "js/composer/cardComponents";
 import Field from "./Field.vue";

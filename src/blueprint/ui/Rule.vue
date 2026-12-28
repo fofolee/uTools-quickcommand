@@ -1,11 +1,14 @@
 <template>
   <div class="stack">
     <Binding label="判断值" v-model="rule.left" />
-    <select aria-label="比较方式" v-model="rule.operator">
-      <option v-for="(text, k) in options" :key="k" :value="k">
-        {{ text }}
-      </option>
-    </select>
+    <Picker
+      label="比较方式"
+      icon="compare_arrows"
+      v-model="rule.operator"
+      :options="
+        Object.entries(options).map(([value, label]) => ({ label, value }))
+      "
+    />
     <Binding
       v-if="!['truthy', 'falsy'].includes(rule.operator)"
       label="比较值"
@@ -14,6 +17,7 @@
   </div>
 </template>
 <script setup>
+import Picker from "./Picker.vue";
 import Binding from "./Binding.vue";
 import { computed } from "vue";
 const props = defineProps({ modelValue: Object });

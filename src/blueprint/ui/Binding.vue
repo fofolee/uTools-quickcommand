@@ -2,25 +2,24 @@
   <div class="binding">
     <div class="line">
       <b>{{ label }}</b
-      ><q-space /><select
-        :value="mode"
-        :aria-label="label + '类型'"
-        @change="change($event.target.value)"
-      >
-        <option v-for="m in modes" :key="m">{{ m }}</option>
-      </select>
+      ><q-space /><slot />
+      <Picker
+        class="kind"
+        :label="label + '类型'"
+        :model-value="mode"
+        :options="modes"
+        @update:model-value="change"
+      />
     </div>
     <div v-if="mode === '引用'" class="refline">
-      <select
-        :aria-label="label + '来源'"
-        :value="modelValue.source"
-        @change="emit('update:modelValue', reference($event.target.value))"
-      >
-        <option disabled value="">选择来源</option>
-        <option v-for="p in ports" :key="p.id" :value="p.id">
-          {{ p.owner ? p.owner + " · " : "" }}{{ p.label }}
-        </option>
-      </select>
+      <Picker
+        :label="label + '来源'"
+        icon="link"
+        :model-value="modelValue.source"
+        placeholder="选择来源"
+        :options="options"
+        @update:model-value="emit('update:modelValue', reference($event))"
+      />
       <input
         :aria-label="label + '字段'"
         placeholder="字段（可选）"
@@ -33,17 +32,16 @@
         "
       />
     </div>
-    <select
-      v-else-if="mode === '布尔'"
-      :aria-label="label"
-      :value="String(modelValue.value)"
-      @change="
-        emit('update:modelValue', literal($event.target.value === 'true'))
-      "
-    >
-      <option value="true">是</option>
-      <option value="false">否</option>
-    </select>
+    <div v-else-if="mode === '布尔'" class="switcher">
+      <button
+        v-for="b in [true, false]"
+        :key="String(b)"
+        :class="{ on: modelValue.value === b }"
+        @click="emit('update:modelValue', literal(b))"
+      >
+        <q-icon :name="b ? 'check' : 'close'" /> {{ b ? "是" : "否" }}
+      </button>
+    </div>
     <textarea
       v-else-if="mode === 'JSON'"
       :aria-label="label"
@@ -72,6 +70,7 @@
   </div>
 </template>
 <script setup>
+import Picker from "./Picker.vue";
 import { computed, inject, ref } from "vue";
 import { literal, reference, expression } from "../core/document";
 import { value, print } from "../core/ast";
@@ -84,7 +83,24 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue"]);
 const upstream = inject("upstream", ref([])),
   ports = computed(() => props.available || upstream.value);
-const modes = ["文本", "数字", "布尔", "引用", "JSON", "表达式"];
+const modes = Object.entries({
+  引用: "link",
+  文本: "text_fields",
+  数字: "numbers",
+  布尔: "toggle_on",
+  JSON: "data_object",
+  表达式: "functions",
+}).map(([value, icon]) => ({ label: value, value, icon }));
+const options = computed(() =>
+  ports.value
+    .slice()
+    .reverse()
+    .map((p) => ({
+      value: p.id,
+      label: [p.owner, p.label].filter(Boolean).join(" · "),
+      detail: p.symbol,
+    }))
+);
 const invalid = ref(false);
 const mode = computed(() => {
   const v = props.modelValue;
@@ -151,13 +167,12 @@ function json(s) {
   display: grid;
   gap: 6px;
 }
-.line select {
+.line .kind {
   width: auto;
+  border: none;
+  padding: 4px 6px;
   background: var(--wash);
   color: var(--blue);
-  border: 0;
-  min-height: 25px;
-  padding: 3px 6px;
   font-size: 12px;
 }
 .refline {
@@ -165,7 +180,7 @@ function json(s) {
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   gap: 6px;
 }
-.refline select {
+.refline .pick {
   color: var(--blue);
 }
 </style>

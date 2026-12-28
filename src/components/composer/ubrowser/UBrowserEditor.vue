@@ -93,8 +93,8 @@ export default {
   },
   methods: {
     initializeConfigs() {
-      if (!this.modelValue.argvs) {
-        this.updateModelValue(this.defaultArgvs);
+      if (!this.modelValue.code) {
+        this.updateModelValue(this.argvs);
       }
     },
     generateCode() {

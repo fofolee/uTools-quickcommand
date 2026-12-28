@@ -10,10 +10,19 @@
         </button>
       </div>
       <div class="switcher">
-        <button :class="{ on: !json }" @click="json = false">JavaScript</button
-        ><button :class="{ on: json }" @click="json = true">流程 JSON</button>
+        <button :class="{ on: !json }" @click="json = false">
+          <q-icon name="code" /> JavaScript</button
+        ><button :class="{ on: json }" @click="json = true">
+          <q-icon name="data_object" /> 流程 JSON
+        </button>
       </div>
+      <ScriptPad
+        v-if="!json"
+        v-model="texts[0]"
+        @update:model-value="error = ''"
+      />
       <textarea
+        v-else
         spellcheck="false"
         :aria-label="json ? '流程 JSON' : 'JavaScript'"
         v-model="texts[Number(json)]"
@@ -34,6 +43,7 @@
   </q-dialog>
 </template>
 <script setup>
+import ScriptPad from "./ScriptPad.vue";
 import { ref } from "vue";
 import { copyToClipboard } from "quasar";
 import { importScript } from "../core/importScript";

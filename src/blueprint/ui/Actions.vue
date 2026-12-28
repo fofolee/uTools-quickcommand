@@ -1,0 +1,65 @@
+<template>
+  <div class="line actions nodrag" @click.stop>
+    <button
+      aria-label="运行节点"
+      title="单独运行"
+      :disabled="n.disabled || ['break', 'continue'].includes(n.kind)"
+      @click="act('test')"
+    >
+      <q-icon name="play_arrow" />
+    </button>
+    <button
+      :aria-label="n.disabled ? '恢复节点' : '停用节点'"
+      :title="n.disabled ? '恢复' : '停用'"
+      @click="act('toggle')"
+    >
+      <q-icon :name="n.disabled ? 'restart_alt' : 'power_settings_new'" />
+    </button>
+    <button
+      class="danger"
+      aria-label="删除节点"
+      title="删除"
+      @click="act('remove')"
+    >
+      <q-icon name="delete_outline" />
+    </button>
+    <button aria-label="更多操作" title="更多">
+      <q-icon name="more_horiz" />
+      <q-menu class="bp action-menu" auto-close :offset="[0, 6]"
+        ><q-list dense>
+          <q-item
+            clickable
+            v-for="[key, icon, title] in options"
+            :key="key"
+            @click="act(key)"
+            ><q-item-section avatar><q-icon :name="icon" /></q-item-section
+            ><q-item-section>{{ title }}</q-item-section></q-item
+          >
+        </q-list></q-menu
+      >
+    </button>
+  </div>
+</template>
+<script setup>
+import { computed } from "vue";
+const props = defineProps({ n: Object });
+const emit = defineEmits(["action"]);
+const act = (k) => emit("action", k);
+const options = computed(() => [
+  ["copy", "content_copy", "复制节点"],
+  ["first", "vertical_align_top", "移至开头"],
+  ...(props.n.output && props.n.wait !== "callback"
+    ? [["print", "output", "在下一步显示输出"]]
+    : []),
+]);
+</script>
+<style scoped>
+.actions {
+  gap: 2px;
+}
+.actions button {
+  padding: 5px;
+  display: flex;
+  align-items: center;
+}
+</style>

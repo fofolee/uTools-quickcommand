@@ -27,7 +27,16 @@
     />
   </div>
   <div v-else-if="choices" class="stack">
-    <b v-if="f.label">{{ f.label }}</b>
+    <div class="line">
+      <b>{{ label }}</b
+      ><q-space /><button
+        @click="link"
+        class="jump"
+        :aria-label="label + '使用引用'"
+      >
+        <q-icon name="link" /> 引用
+      </button>
+    </div>
     <div class="switcher" :aria-label="label">
       <button
         v-for="c in choices"
@@ -38,8 +47,15 @@
         @click="toggle(c.value)"
       >
         <q-icon
-          v-if="multi"
-          :name="active(c.value) ? 'check_box' : 'check_box_outline_blank'"
+          :name="
+            multi
+              ? active(c.value)
+                ? 'check_box'
+                : 'check_box_outline_blank'
+              : active(c.value)
+              ? 'radio_button_checked'
+              : 'radio_button_unchecked'
+          "
         />{{ c.label }}
       </button>
     </div>
@@ -54,24 +70,40 @@
     :model-value="input"
     :placeholder="f.placeholder"
     @update:model-value="update"
-  />
-  <ParamImporter
-    v-else
-    :config="f"
-    :model-value="input?.value != null ? toOption(input) : undefined"
-    @update:model-value="update(fromOption($event))"
-  />
+    ><InputTools
+      v-if="f.component === 'VariableInput' && f.options"
+      :options="f.options"
+      @emit-value="
+        (kind, value) => update(fromOption(newVarInputVal(kind, value)))
+      "
+  /></Binding>
+  <div v-else class="stack">
+    <button class="jump" @click="link">
+      <q-icon name="link" />引用上游结果
+    </button>
+    <ParamImporter
+      :config="f"
+      :model-value="input?.value != null ? toOption(input) : undefined"
+      @update:model-value="update(fromOption($event))"
+    />
+  </div>
 </template>
 <script setup>
-import { computed } from "vue";
+import { computed, inject } from "vue";
+import InputTools from "components/composer/common/varinput/InputTools.vue";
+import { newVarInputVal } from "js/composer/varInputValManager";
 import CommandPicker from "./CommandPicker.vue";
 import Binding from "./Binding.vue";
 import ParamImporter from "components/composer/param/ParamImporter.vue";
 import { fromOption, toOption } from "../core/legacy";
-import { literal, expression } from "../core/document";
+import { literal, expression, reference } from "../core/document";
 const props = defineProps({ f: Object, fallback: String, modelValue: Object });
 const emit = defineEmits(["update:modelValue"]);
 const update = (v) => emit("update:modelValue", v);
+const upstream = inject("upstream");
+function link() {
+  update(reference(upstream.value.at(-1)?.id || ""));
+}
 const label = computed(() => props.f.label || props.fallback);
 const input = computed(() => {
   const f = props.f;

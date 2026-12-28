@@ -213,7 +213,7 @@ export default defineComponent({
         .map((h) => h.value),
       activeTab: "headers",
       defaultArgvs: {
-        url: newVarInputVal("str"),
+        url: this.modelValue.initialInput || newVarInputVal("str"),
         method: "GET",
         headers: {
           "User-Agent": newVarInputVal("str", userAgent[0].value),

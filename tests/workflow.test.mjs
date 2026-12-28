@@ -1,3 +1,5 @@
+import { layout } from "../src/blueprint/core/layout.js";
+import { connectInput } from "../src/blueprint/core/connect.js";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { importScript as parse } from "../src/blueprint/core/importScript.js";
@@ -288,4 +290,56 @@ for (const [argvs, code, expected] of [
 ]) {
   const data = upgrade([{ commands: [{ value: "return", argvs, code }] }]);
   assert.equal(vm.runInNewContext(generateFlowsCode(data)), expected);
+}
+
+{
+  const set = control("set"),
+    log = control("log"),
+    repeat = control("repeat"),
+    guard = control("guard"),
+    branch = control("branch");
+  set.input = literal(2);
+  connectInput(log, set);
+  connectInput(repeat, set);
+  assert.deepEqual(log.input, reference(set.output.id));
+  assert.deepEqual(repeat.count, log.input);
+  repeat.sections[0].nodes.push(branch);
+  branch.sections[0].nodes.push(log);
+  const nodes = [set, repeat, guard];
+  const graph = layout(nodes);
+  assert.deepEqual(
+    graph.entries.get(log.id).path.map((p) => p.node),
+    [repeat.id, branch.id]
+  );
+  assert.ok(
+    graph.edges.some(
+      (e) =>
+        e.source === "join:" + guard.id && e.target === guard.sections[2].id
+    )
+  );
+  assert.ok(
+    graph.edges.some(
+      (e) => e.source === guard.id && e.target === guard.sections[1].id
+    )
+  );
+  const flows = [{ ...flow(), nodes }];
+  const code = generateFlowsCode(flows);
+  repeat.folded = true;
+  assert.equal(layout(nodes).entries.has(log.id), false);
+  assert.equal(generateFlowsCode(flows), code);
+  assert.deepEqual(await execute(flows), [2, 2]);
+  const message = control("log");
+  connectInput(message, { ...set, disabled: true });
+  assert.deepEqual(message.input, literal(""));
+  const file = node("extension", "文件", {
+    op: "quickcomposer.file.operation",
+    settings: {},
+    expression: "readFile()",
+  });
+  connectInput(file, set);
+  file.settings.argvs = [file.settings.initialInput];
+  assert.throws(
+    () => generateFlowsCode([{ ...flow(), nodes: [file] }]),
+    /文件/
+  );
 }

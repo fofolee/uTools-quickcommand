@@ -100,7 +100,7 @@ module.exports = configure(function (ctx) {
         ]);
         chain.plugin("monaco-editor-webpack-plugin").use(MonacoEditorPlugin, [
           {
-            languages: ["typescript", "html"], // 只导入js和html
+            languages: ["typescript", "javascript", "html"], // 只导入js和html
           },
         ]);
         chain.plugin("copy-webpack-plugin").use(CopyPlugin, [

@@ -13,7 +13,9 @@ import {
   results,
 } from "./core/document";
 import { upgrade } from "./core/legacy";
-import { create, sample, lookup } from "./catalog";
+import { connectInput } from "./core/connect";
+import { layout } from "./core/layout";
+import { create, sample, lookup, fields } from "./catalog";
 import { compile } from "./core/compile";
 export function useDocument(props, emit) {
   const flows = ref([]);
@@ -57,6 +59,7 @@ export function useDocument(props, emit) {
     scope(current.value, path.value, chosen.value, globals.value)
   );
   provide("upstream", sources);
+  provide("blueprintInput", true);
   provide("getCurrentVariables", () =>
     sources.value.map((p) => ({
       name: p.symbol,
@@ -114,17 +117,20 @@ export function useDocument(props, emit) {
     warning.value = "";
   }
   function enter(n, s) {
+    if (n.kind === "repeat") n.folded = false;
     path.value.push({ node: n.id, section: s.id });
-    chosen.value = null;
+    add("start");
   }
   function up(i) {
     chosen.value = path.value[i]?.node;
     path.value = path.value.slice(0, i);
   }
-  function choose(id) {
+  function choose(id, route = path.value) {
+    path.value = route;
     chosen.value = id;
   }
-  function add(id) {
+  function add(id, route = path.value) {
+    path.value = route;
     chosen.value = id;
     opened.value = true;
     nextTick(() => palette.value?.focus());
@@ -132,14 +138,25 @@ export function useDocument(props, emit) {
   function insert(key, position) {
     const item = create(key, flows.value);
     remember();
-    if (position) item.position = position;
+
     const index =
       chosen.value === "start"
         ? 0
         : selected.value
         ? list.value.indexOf(selected.value) + 1
         : list.value.length;
+    connectInput(
+      item,
+      list.value[index - 1],
+      fields(lookup(item.definition), item.op)
+    );
     list.value.splice(index, 0, item);
+    if (position) {
+      const base = layout(current.value.nodes).nodes.find(
+        (n) => n.id === item.id
+      ).position;
+      item.offset = { x: position.x - base.x, y: position.y - base.y };
+    }
     chosen.value = item.id;
   }
   function wire(from, to) {
@@ -151,15 +168,39 @@ export function useDocument(props, emit) {
       1
     );
     nodes.splice(nodes.findIndex((n) => n.id === from) + 1, 0, item);
-    nodes.forEach((n) => delete n.position);
+    nodes.forEach((n) => {
+      delete n.position;
+      delete n.offset;
+    });
     chosen.value = to;
   }
   function move(pairs) {
     remember();
     for (const [key, p] of pairs) {
-      const n = list.value.find((n) => n.id === key);
-      if (n) n.position = p;
+      const n = [...walk(current.value.nodes)].find((n) => n.id === key);
+      if (n) {
+        if (!p) {
+          delete n.position;
+          delete n.offset;
+        } else if (n.position) {
+          n.position = { x: n.position.x + p.x, y: n.position.y + p.y };
+        } else n.offset = p;
+      }
     }
+  }
+  function action(key) {
+    const n = selected.value;
+    if (!n) return;
+    if (key === "test") return send("test");
+    if (key === "first") return wire("start", n.id);
+    if (key === "remove") return erase(n.id);
+    if (key === "copy" || key === "print") return duplicate(key === "print");
+    remember();
+    if (key === "fold") n.folded = !n.folded;
+    if (key === "toggle") n.disabled = !n.disabled;
+  }
+  function arrange() {
+    move([...walk(current.value.nodes)].map((n) => [n.id, null]));
   }
   function erase(id, force = false) {
     const i = list.value.findIndex((n) => n.id === id);
@@ -180,6 +221,7 @@ export function useDocument(props, emit) {
       ? { ...control("log"), input: reference(n.output.id) }
       : cloneNode(n);
     delete next.position;
+    delete next.offset;
     list.value.splice(list.value.indexOf(n) + 1, 0, next);
     chosen.value = next.id;
   }
@@ -221,12 +263,27 @@ export function useDocument(props, emit) {
       warning.value = migrationError;
       return;
     }
+    const testing = action === "test";
     try {
       let data = flows.value;
-      if (action === "test") {
+      if (testing) {
         const n = selected.value;
-        const main = { ...flow(), locals: current.value.locals, nodes: [n] };
-        if (n.output)
+        const main = {
+          ...flow(),
+          locals: [...current.value.locals],
+          nodes: [n],
+        };
+        // Make literal variables available without running upstream side effects.
+        const visible = new Set(sources.value.map((p) => p.id));
+        for (const source of walk(current.value.nodes)) {
+          if (
+            source.kind === "set" &&
+            source.input?.type === "literal" &&
+            visible.has(source.output?.id)
+          )
+            main.locals.push({ ...source.output, initial: source.input });
+        }
+        if (n.output && n.wait !== "callback")
           main.nodes.push({ ...control("log"), input: reference(n.output.id) });
         data = [main, ...flows.value.slice(1)];
         action = "run";
@@ -238,7 +295,10 @@ export function useDocument(props, emit) {
         action === "apply" ? code : { ...props.modelValue, flows: copy(data) }
       );
     } catch (e) {
-      warning.value = e.message;
+      warning.value =
+        testing && e.message.includes("找不到上游输出")
+          ? "单独运行缺少上游结果，请运行完整流程或临时改用固定值。"
+          : e.message;
     }
   }
   watch(
@@ -280,6 +340,8 @@ export function useDocument(props, emit) {
     wire,
     move,
     erase,
+    action,
+    arrange,
     duplicate,
     replace,
     append,

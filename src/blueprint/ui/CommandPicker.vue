@@ -1,19 +1,21 @@
 <template>
   <label
     >已有命令
-    <select
-      :value="modelValue?.value || ''"
-      @change="$emit('update:modelValue', literal($event.target.value))"
-    >
-      <option value="" disabled>选择要运行的命令</option>
-      <option v-for="c in commands" :key="c.code" :value="c.code">
-        {{ c.explain || c.code }}
-      </option>
-    </select>
+    <Picker
+      label="已有命令"
+      icon="extension"
+      placeholder="选择要运行的命令"
+      :options="
+        commands.map((c) => ({ value: c.code, label: c.explain || c.code }))
+      "
+      :model-value="modelValue?.value"
+      @update:model-value="$emit('update:modelValue', literal($event))"
+    />
   </label>
   <small>运行时调用最新版本，返回命令日志列表。最长等待 60 秒。</small>
 </template>
 <script setup>
+import Picker from "./Picker.vue";
 import { computed } from "vue";
 import { useCommandManager } from "js/commandManager";
 import { literal } from "../core/document";
