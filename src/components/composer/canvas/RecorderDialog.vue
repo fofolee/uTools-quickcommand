@@ -44,7 +44,8 @@
         <div v-if="mode === 'desktop'" class="text-caption q-my-sm">
           请先分离插件窗口。记录系统点击、应用切换、方向键、回车、Tab、Esc
           和常用快捷键（全选、复制、剪切、粘贴、撤销、查找、保存）。不采集普通字符或剪贴板内容。macOS
-          需要输入监控权限，定位控件还需辅助功能权限。Linux 需要 Python 3 和 X11。录制时请勿处理敏感信息。
+          需要输入监控权限，定位控件还需辅助功能权限。Linux 需要 Python 3 和
+          X11。录制时请勿处理敏感信息。
         </div>
         <template v-else>
           <q-input
@@ -99,6 +100,17 @@
                 {{ i + 1 }} · {{ describe(e)
                 }}<q-tooltip>{{ describe(e) }}</q-tooltip>
               </div>
+              <q-checkbox
+                v-if="
+                  mode === 'desktop' &&
+                  !busy &&
+                  i > 0 &&
+                  e.time - events[i - 1].time >= 250
+                "
+                v-model="e.skipWait"
+                label="跳过等待"
+                :disable="thinking"
+              />
               <template v-if="e.kind === 'value' && !busy">
                 <q-input
                   v-model="e.value"
@@ -202,6 +214,7 @@ function start() {
     appendAction(events.value, {
       ...event,
       skip: false,
+      skipWait: false,
       parameter: event.kind === "value" ? "inputText" : "",
     });
     if (events.value.length >= 500) stop();

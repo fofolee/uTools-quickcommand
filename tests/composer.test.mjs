@@ -107,3 +107,33 @@ const changed = parseCode(
 assert.equal(changed[0].commands[0], positioned[0].commands[0]);
 assert.deepEqual(changed[0].commands[1].position, { x: 212, y: 60 });
 assert.equal(changed[0].commands[1].argvs[0], 750);
+for (const [value, source] of Object.entries({
+  loop: "for(let i=0;i<=9;i+=1){console.log(i)}",
+  forEach: "for(let [i,v] of list.entries()){console.log(v)}",
+  forIn: "for(const k in obj){const v=obj[k];console.log(v)}",
+  tryCatch:
+    "try{console.log(1)}catch(err){console.log(err)}finally{console.log(2)}",
+  switch: "switch(x){case 1:console.log(x);break;default:console.log(2)}",
+})) {
+  const parsed = parse(source);
+  assert.equal(parsed[0].commands[0].value, value);
+  assert.equal(
+    parse(generateFlowsCode(parsed))[0].commands.length,
+    parsed[0].commands.length
+  );
+}
+assert.equal(parse("for(;;)break;")[0].commands[0].value, "injectJs");
+const short = await suggest(actions, async () => ({
+  success: true,
+  result: '{"remove":[],"skipWait":[1]}',
+}));
+assert.equal(buildSteps(short, "", browserFlow, find).commands.length, 2);
+const guarded = parse(
+  "try{console.log(1)}catch(e){console.log(e)}finally{console.log(2)}"
+)[0];
+assert.deepEqual(
+  graph(guarded.commands)
+    .edges.filter(([, to]) => to.c.commandType === "finally")
+    .map(([from]) => from.i),
+  [1, 3]
+);

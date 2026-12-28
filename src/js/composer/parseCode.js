@@ -1,3 +1,4 @@
+import { parseControl } from "./controlSyntax.js";
 import { previousSteps, restoreLayout } from "./reconcile.js";
 import { parseAction } from "./recording/parseActions.js";
 import { parse } from "@babel/parser";
@@ -14,7 +15,10 @@ export function parseCode(source, find, previous = []) {
     allowAwaitOutsideFunction: true,
     allowReturnOutsideFunction: true,
   });
-  const text = (n) => source.slice(n.start, n.end);
+  const text = (n) => {
+    const code = source.slice(n.start, n.end);
+    return n.extra?.parenthesized ? "(" + code + ")" : code;
+  };
   const node = (value, props) => ({
     ...find(value),
     value,
@@ -77,45 +81,13 @@ export function parseCode(source, find, previous = []) {
         result.push(original);
         continue;
       }
-      const conditional = statement.type === "IfStatement";
-      if (conditional || statement.type === "WhileStatement") {
-        const value = conditional ? "condition" : "while",
-          chainId = getUniqueId();
-        function branch(commandType, test) {
-          const argvs = test ? { condition: text(test) } : {};
-          const template = find(value).subCommands.find(
-            (c) => c.value === commandType
-          ).codeTemplate;
-          result.push(
-            node(value, {
-              chainId,
-              commandType,
-              argvs,
-              code: template.replace("${condition}", () => argvs.condition),
-            })
-          );
-        }
-        function contents(block) {
-          result.push(
-            ...statements(
-              block.type === "BlockStatement" ? block.body : [block],
-              reuse
-            )
-          );
-        }
-        branch(conditional ? "if" : "while", statement.test);
-        contents(statement.consequent || statement.body);
-        let alt = statement.alternate;
-        while (alt?.type === "IfStatement") {
-          branch("else if", alt.test);
-          contents(alt.consequent);
-          alt = alt.alternate;
-        }
-        if (alt) {
-          branch("else");
-          contents(alt);
-        }
-        branch("end");
+      const block = parseControl(statement, {
+        text,
+        node,
+        parseBody: (items) => statements(items, reuse),
+      });
+      if (block) {
+        result.push(...block);
         continue;
       }
       const code = text(statement);

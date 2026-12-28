@@ -80,7 +80,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       });
       continue;
     }
-    if (gap >= 250)
+    if (gap >= 250 && !e.skipWait)
       add(
         "quickcommand.asyncSleep",
         [gap],
@@ -170,7 +170,7 @@ export async function suggest(events, ask) {
     };
   });
   const prompt =
-    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。为 value 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"names":{"1":"inputText"}}。' +
+    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。将建议去除前置停顿的桌面动作索引写入 skipWait。为 value 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"skipWait":[],"names":{"1":"inputText"}}。' +
     JSON.stringify(data);
   const result = await ask({ prompt }, undefined, { showProcessBar: false });
   if (!result.success) throw Error(result.error || "检查 AI 配置");
@@ -184,6 +184,11 @@ export async function suggest(events, ask) {
   if (!Array.isArray(plan.remove)) throw Error("AI 返回格式无效");
   return events.map((e, i) => {
     const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
+    if (
+      !["value", "click", "check"].includes(e.kind) &&
+      Array.isArray(plan.skipWait)
+    )
+      next.skipWait = plan.skipWait.includes(i);
     const name = plan.names?.[i];
     if (
       e.kind === "value" &&

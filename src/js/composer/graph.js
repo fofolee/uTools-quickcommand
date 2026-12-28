@@ -41,7 +41,15 @@ export function graph(commands) {
         for (const tail of top.tails) edges.push([tail, i]);
         if (top.condition && !top.otherwise && prev !== top.start)
           edges.push([top.start, i, true]);
-      } else if (!["break", "continue", "finally"].includes(c.commandType)) {
+      } else if (c.commandType === "finally") {
+        x = top.right;
+        y = top.y;
+        for (const tail of top.tails) edges.push([tail, i]);
+        top.tails = [];
+      } else if (
+        !["break", "continue"].includes(c.commandType) &&
+        !(c.value === "switch" && prev === top.start)
+      ) {
         top.tails.push(prev);
         y = top.bottom + 132;
         x = top.x + 266;

@@ -44,6 +44,7 @@
 </template>
 
 <script>
+import { controlCode } from "js/composer/controlSyntax";
 import { defineComponent } from "vue";
 import ParamInput from "components/composer/param/ParamInput.vue";
 
@@ -114,14 +115,7 @@ export default defineComponent({
     generateCode(argvs) {
       if (!this.currentFunction?.codeTemplate) return "";
 
-      let code = this.currentFunction.codeTemplate;
-
-      const variablePattern = /\${(\w+)}/g;
-      code = code.replace(variablePattern, (_, key) => {
-        return argvs[key] || "";
-      });
-
-      return code;
+      return controlCode(this.currentFunction.codeTemplate, argvs);
     },
 
     updateModelValue(argvs) {
