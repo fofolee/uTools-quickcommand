@@ -19,13 +19,40 @@ function press(pid,selector){
  const root=attribute($.AXUIElementCreateApplication(pid),'AXFocusedWindow')
  if(!root)throw Error('无法访问目标窗口，请检查辅助功能权限')
  const pending=[root],matches=[]
- while(pending.length && pending.length<800){
+ let visited=0
+ while(pending.length && visited++<800){
    const item=pending.shift()
-   if(ObjC.unwrap(attribute(item,'AXIdentifier'))===selector && ObjC.unwrap(attribute(item,'AXRole'))==='AXButton')matches.push(item)
+   const identifier=attribute(item,'AXIdentifier')
+   if(identifier&&ObjC.unwrap(identifier)===selector && ObjC.unwrap(attribute(item,'AXRole'))==='AXButton')matches.push(item)
    const children=attribute(item,'AXChildren')
-   if(children)for(let i=0;i<children.count;i++)pending.push(children.objectAtIndex(i))
+   const list=children&&ObjC.castRefToObject(children)
+   if(list)for(let i=0;i<list.count;i++)pending.push(list.objectAtIndex(i))
  }
  if(pending.length||matches.length!==1||$.AXUIElementPerformAction(matches[0],$('AXPress'))!==0)throw Error('控件不存在、无法按下或标识不唯一')
+}
+// Keep window titles out of recordings. Window numbers remain valid while open.
+function visibleWindows(pid){
+ try{
+   const list=ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17,0))
+   return ObjC.deepUnwrap(list).filter(w=>w.kCGWindowLayer===0&&w.kCGWindowOwnerPID===pid)
+ }catch(_){return []}
+}
+function raiseWindow(pid,id){
+ const windows=visibleWindows(pid)
+ if(windows.length<2||String(windows[0].kCGWindowNumber)===id)return
+ const target=windows.find(w=>String(w.kCGWindowNumber)===id)
+ if(!target)throw Error('录制的窗口已关闭')
+ const refs=attribute($.AXUIElementCreateApplication(pid),'AXWindows')
+ const all=refs&&ObjC.castRefToObject(refs)
+ if(!all)throw Error('切换同应用窗口需要辅助功能权限')
+ const candidates=[]
+ for(let i=0;i<all.count;i++){
+   const win=all.objectAtIndex(i)
+   const title=attribute(win,'AXTitle')
+   if(title&&target.kCGWindowName&&ObjC.unwrap(title)===target.kCGWindowName)candidates.push(win)
+ }
+ if(candidates.length!==1||$.AXUIElementPerformAction(candidates[0],$('AXRaise'))!==0)throw Error('无法唯一定位录制窗口')
+ delay(.15)
 }
 function send(action){
  $.NSFileHandle.fileHandleWithStandardOutput.writeData($(JSON.stringify(action)+'\n').dataUsingEncoding($.NSUTF8StringEncoding))
@@ -42,19 +69,27 @@ function run(args){
    }
    if(!app || !app.activateWithOptions(2))throw Error('未找到目标应用')
    delay(.25)
+   if(target.windowId)raiseWindow(app.processIdentifier,String(target.windowId))
    return
  }
  const keys={36:'enter',48:'tab',53:'escape',123:'left',124:'right',125:'down',126:'up'}
  const shortcuts={0:'a',6:'z',7:'x',8:'c',9:'v',1:'s',3:'f'}
  const down=k=>Boolean($.CGEventSourceKeyState(1,Number(k)))
- let previous={},lastApp=''
+ let previous={},lastApp='',windowId=0,nextCheck=0
  const end=Date.now()+300000
  while(Date.now()<end){
    const pool=$.NSAutoreleasePool.alloc.init
    try{
-     const app=ObjC.unwrap($.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier)
+     const front=$.NSWorkspace.sharedWorkspace.frontmostApplication
+     const app=ObjC.unwrap(front.bundleIdentifier)
      const skip=!app||/utools/i.test(app)
-     if(app!==lastApp && !skip)send({kind:'focus',app})
+     if(!skip && (app!==lastApp||Date.now()>=nextCheck)){
+       const win=visibleWindows(front.processIdentifier)[0]
+       const id=win?win.kCGWindowNumber:0
+       if(app!==lastApp || (id&&windowId!==id))send({kind:'focus',app,windowId:id})
+       windowId=id
+       nextCheck=Date.now()+250
+     }
      lastApp=app
      const current={}
      for(let b=0;b<2;b++){

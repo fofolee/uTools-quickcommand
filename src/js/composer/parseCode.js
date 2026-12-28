@@ -1,3 +1,4 @@
+import { previousSteps, restoreLayout } from "./reconcile.js";
 import { parseAction } from "./recording/parseActions.js";
 import { parse } from "@babel/parser";
 import { getUniqueId } from "../common/uuid.js";
@@ -67,10 +68,15 @@ export function parseCode(source, find, previous = []) {
     }
     return node(name, { ...meta, argvs, subCommand: name });
   }
-  function statements(body) {
+  function statements(body, reuse) {
     const result = [];
     for (const statement of body) {
       if (statement.type === "EmptyStatement") continue;
+      const original = reuse(text(statement));
+      if (original) {
+        result.push(original);
+        continue;
+      }
       const conditional = statement.type === "IfStatement";
       if (conditional || statement.type === "WhileStatement") {
         const value = conditional ? "condition" : "while",
@@ -92,7 +98,8 @@ export function parseCode(source, find, previous = []) {
         function contents(block) {
           result.push(
             ...statements(
-              block.type === "BlockStatement" ? block.body : [block]
+              block.type === "BlockStatement" ? block.body : [block],
+              reuse
             )
           );
         }
@@ -138,7 +145,7 @@ export function parseCode(source, find, previous = []) {
       customVariables.push({ name: id.name, type: "var", value: text(init) });
       body.shift();
     }
-    const commands = statements(body);
+    const commands = restoreLayout(statements(body, previousSteps(old)), old);
     return {
       name,
       id: name === "main" ? "main" : old?.id || getUniqueId(),

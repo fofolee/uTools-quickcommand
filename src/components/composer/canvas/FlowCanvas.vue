@@ -26,7 +26,12 @@
         height="1"
         style="overflow: visible; position: absolute; pointer-events: none"
       >
-        <path v-for="([a, b], i) in model.edges" :key="i" :d="curve(a, b)" />
+        <path
+          v-for="([a, b, bypass], i) in model.edges"
+          :key="i"
+          :d="curve(a, b, bypass)"
+          :stroke-dasharray="bypass ? '5 4' : null"
+        />
         <path
           v-if="drag?.wire"
           class="pending"
@@ -92,7 +97,7 @@
   </div>
 </template>
 <script setup>
-import { ref, computed, nextTick } from "vue";
+import { ref, computed, nextTick, onMounted } from "vue";
 import { graph, connect } from "js/composer/graph";
 const props = defineProps({ commands: Array, selected: String });
 const emit = defineEmits(["select", "insert", "change"]);
@@ -101,11 +106,20 @@ const area = ref(),
   pan = ref({ x: 0, y: 0 }),
   drag = ref(null);
 const model = computed(() => graph(props.commands));
-function curve(a, b) {
+onMounted(() => {
+  if (props.commands.length && area.value.clientWidth) fit();
+});
+function curve(a, b, bypass) {
   const x = a.x + 202,
     y = a.y + 39,
     t = b.y + 39,
     d = Math.max(44, Math.abs(b.x - x) / 2);
+  if (bypass) {
+    const h = Math.min(a.y, b.y) - 26;
+    return `M${x} ${y} C${x + 42} ${y} ${x + 18} ${h} ${x + 60} ${h} H${
+      b.x - 60
+    } Q${b.x - 30} ${h} ${b.x - 25} ${t - 18} T${b.x} ${t}`;
+  }
   return (
     "M" +
     x +
@@ -209,7 +223,7 @@ function finish(e) {
     const port = document
       .elementFromPoint(e.clientX, e.clientY)
       ?.closest("[data-index]");
-    if (!port) return;
+    if (!port || !area.value.contains(port)) return;
     let from = d.node.i;
     if (d.node.c.chainId && d.node.c.isCollapsed)
       from = props.commands.findLastIndex(
@@ -218,7 +232,7 @@ function finish(e) {
     const next = connect(props.commands, from, Number(port.dataset.index));
     if (next !== props.commands) {
       emit("change", next);
-      nextTick(layout);
+      nextTick(fit);
     }
   } else if (!d.moved) emit("select", d.node?.c.id);
 }

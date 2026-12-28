@@ -119,6 +119,7 @@ export default {
     return {
       programLanguages: Object.keys(programs),
       showComposer: false,
+      composerSource: null,
       assistantOpen: true,
       listener: null,
       agentCommandTaskSnapshot: null,
@@ -332,13 +333,15 @@ export default {
             if (
               command.program === "quickcommand" &&
               command.cmd?.trim() &&
-              !this.composerInfo.flows
+              command.cmd !== this.composerSource
             ) {
               try {
                 this.composerInfo.flows = parseCode(
                   command.cmd,
-                  findCommandByValue
+                  findCommandByValue,
+                  this.composerInfo.flows
                 );
+                this.composerSource = command.cmd;
               } catch (e) {
                 quickcommand.showMessageBox(
                   "脚本无法自动导入，原代码保留。" + e.message,

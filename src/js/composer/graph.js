@@ -16,6 +16,10 @@ export function connect(commands, from, target) {
 }
 
 export function graph(commands) {
+  const ends = new Map();
+  commands.forEach((c, i) => {
+    if (c.chainId) ends.set(c.chainId, i);
+  });
   const nodes = [],
     edges = [],
     stack = [];
@@ -35,8 +39,9 @@ export function graph(commands) {
         x = top.right;
         y = top.y;
         for (const tail of top.tails) edges.push([tail, i]);
-        if (top.condition && !top.otherwise) edges.push([top.start, i]);
-      } else {
+        if (top.condition && !top.otherwise && prev !== top.start)
+          edges.push([top.start, i, true]);
+      } else if (!["break", "continue", "finally"].includes(c.commandType)) {
         top.tails.push(prev);
         y = top.bottom + 132;
         x = top.x + 266;
@@ -47,7 +52,7 @@ export function graph(commands) {
     if (prev !== null) edges.push([prev, i]);
     nodes.push({ i, c, ...(c.position || { x, y }) });
     if (c.chainId && !branch) {
-      const end = commands.findLastIndex((k) => k.chainId === c.chainId);
+      const end = ends.get(c.chainId);
       if (end > i)
         stack.push({
           id: c.chainId,
@@ -69,6 +74,10 @@ export function graph(commands) {
   const byIndex = new Map(nodes.map((n) => [n.i, n]));
   return {
     nodes,
-    edges: edges.map(([a, b]) => [byIndex.get(a), byIndex.get(b)]),
+    edges: edges.map(([a, b, bypass]) => [
+      byIndex.get(a),
+      byIndex.get(b),
+      bypass,
+    ]),
   };
 }

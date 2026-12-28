@@ -94,3 +94,16 @@ for (const cmd of desktop.commands) {
   assert.equal(parse(cmd.code)[0].commands[0].value, cmd.value);
 }
 console.log("录制动作转换与参数化测试通过");
+const positioned = parse(
+  'console.log("first");await quickcommand.asyncSleep(500)'
+);
+positioned[0].commands[0].position = { x: -110, y: 42 };
+positioned[0].commands[1].position = { x: 212, y: 60 };
+const changed = parseCode(
+  generateFlowsCode(positioned).replace("500", "750"),
+  find,
+  positioned
+);
+assert.equal(changed[0].commands[0], positioned[0].commands[0]);
+assert.deepEqual(changed[0].commands[1].position, { x: 212, y: 60 });
+assert.equal(changed[0].commands[1].argvs[0], 750);

@@ -142,7 +142,7 @@ export default {
     },
     // 查找不可重复出现的分支
     findUniqueBranch(chainId, commandType) {
-      const uniqueBranch = ["default", "catch", "finally"];
+      const uniqueBranch = ["default", "catch", "finally", "else"];
       if (!uniqueBranch.includes(commandType)) return false;
       return !!this.commands.find(
         (cmd) => cmd.chainId === chainId && cmd.commandType === commandType
@@ -165,7 +165,18 @@ export default {
 
       // 在最后一个命令之前插入新的分支命令
       if (endIndex !== -1) {
-        newCommands.splice(endIndex, 0, branchCommand);
+        const terminal = newCommands.findIndex(
+          (c) =>
+            c.chainId === chainId &&
+            ((commandType === "else if" && c.commandType === "else") ||
+              (commandType === "catch" && c.commandType === "finally") ||
+              (commandType === "case" && c.commandType === "default"))
+        );
+        newCommands.splice(
+          terminal < 0 ? endIndex : terminal,
+          0,
+          branchCommand
+        );
         this.$emit("update:modelValue", newCommands);
       }
     },
@@ -250,7 +261,6 @@ export default {
       }));
       this.$emit("update:modelValue", newCommands);
     },
-    // 检查链式命令的顺序
     // 链式命令折叠
     handleChainCollapse(event) {
       const chainId = event.chainId;

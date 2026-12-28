@@ -15,6 +15,7 @@ import { reactive, nextTick } from "vue";
 import quickcommandParser from "js/common/quickcommandParser.js";
 import importAll from "js/common/importAll.js";
 import { utoolsFull, dbManager } from "js/utools.js";
+import { getUniqueId } from "./common/uuid";
 import { findCommandByValue } from "js/composer/composerConfig";
 import { editorVersionStore } from "js/editorVersionStore.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
@@ -329,12 +330,14 @@ export function useCommandManager() {
     if (!flows) return newCommand;
     const newFlows = flows.map((flow) => ({
       ...flow,
+      customVariables: flow.customVariables || [],
       commands: flow.commands.map((cmd) => {
         // 恢复所有属性
         const command = findCommandByValue(cmd.value);
         return {
           ...command,
           ...cmd,
+          id: cmd.id || getUniqueId(),
         };
       }),
     }));

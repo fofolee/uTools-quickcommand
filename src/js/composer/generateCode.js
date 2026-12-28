@@ -1,4 +1,4 @@
-export function generateCode(flow) {
+export function generateCode(flow, trace) {
   let usedVarNames = [];
 
   // 获取变量赋值代码，如果变量已经存在，则直接赋值，否则声明并赋值
@@ -49,7 +49,7 @@ export function generateCode(flow) {
     code.push(indent + getVarAssignCode(v.name, v.value) + comma);
   });
 
-  commands.forEach((cmd) => {
+  function generateStep(cmd) {
     // 跳过禁用的命令
     if (cmd.disabled) return;
     if (!cmd.code) return;
@@ -140,6 +140,11 @@ export function generateCode(flow) {
       }
       code.push(indent + cmdCode + (cmd.isControlFlow ? "" : comma));
     }
+  }
+  commands.forEach((cmd) => {
+    const offset = code.length;
+    generateStep(cmd);
+    trace?.(cmd, code.slice(offset).join("\n"));
   });
 
   code.push("};"); // Close the function
