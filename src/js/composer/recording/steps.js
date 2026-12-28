@@ -1,0 +1,196 @@
+import { getUniqueId } from "../../common/uuid.js";
+import { newVarInputVal as input } from "../varInputValManager.js";
+
+export function appendAction(events, e) {
+  const action = { time: Date.now(), ...e };
+  const prev = events.at(-1);
+  if (prev?.kind === action.kind) {
+    if (
+      action.selector &&
+      prev.selector === action.selector &&
+      ["value", "check"].includes(action.kind)
+    )
+      events.pop();
+    if (
+      action.kind === "mouse" &&
+      prev.button === "Click" &&
+      action.button === "Click" &&
+      action.time - prev.time < 350 &&
+      Math.hypot(prev.x - action.x, prev.y - action.y) < 4
+    ) {
+      events.pop();
+      action.button = "DoubleClick";
+    }
+  }
+  events.push(action);
+}
+
+export function buildSteps(events, url, flow, find, generateBrowser) {
+  const names = new Set(
+    [
+      ...flow.customVariables,
+      ...flow.commands.flatMap((c) => [
+        c.outputVariable,
+        ...Object.values(c.outputVariable?.details || {}).map((name) => ({
+          name,
+        })),
+      ]),
+    ].map((v) => v?.name)
+  );
+  const variables = [],
+    commands = [],
+    operations = [];
+  function add(value, argvs, code, summary) {
+    commands.push({
+      ...find(value),
+      value,
+      id: getUniqueId(),
+      argvs,
+      code,
+      summary,
+    });
+  }
+  function parameter(e) {
+    if (!e.parameter) return input("str", e.value);
+    const base = /^input[A-Za-z0-9_]{0,30}$/.test(e.parameter)
+      ? e.parameter
+      : "inputText";
+    let name = base,
+      i = 2;
+    while (names.has(name)) name = base + i++;
+    names.add(name);
+    variables.push({ name, type: "var", value: JSON.stringify(e.value) });
+    return input("var", name);
+  }
+  let last;
+  for (const e of events) {
+    if (e.skip) continue;
+    const gap = last ? Math.min(1000, Math.max(0, e.time - last.time)) : 0;
+    last = e;
+    if (url) {
+      const selector = input("str", e.selector);
+      operations.push({ key: "waitElement", value: "wait", args: [selector] });
+      const args = [{ ...selector }];
+      if (e.kind === "value") args.push(parameter(e));
+      if (e.kind === "check") args.push(e.value);
+      operations.push({
+        key: e.kind === "value" ? "setValue" : e.kind,
+        value: e.kind,
+        args,
+      });
+      continue;
+    }
+    if (gap >= 250)
+      add(
+        "quickcommand.asyncSleep",
+        [gap],
+        "quickcommand.asyncSleep(" + gap + ")",
+        String(gap)
+      );
+    if (e.kind === "focus") {
+      const id = String(e.windowId || "");
+      add(
+        "quickcomposer.focusRecordedWindow",
+        [input("str", e.app), input("str", id)],
+        "quickcomposer.focusRecordedWindow(" +
+          JSON.stringify(e.app) +
+          "," +
+          JSON.stringify(id) +
+          ")",
+        e.app
+      );
+    }
+    if (e.kind === "control") {
+      add(
+        "quickcomposer.pressRecordedControl",
+        [input("str", e.app), input("str", e.selector)],
+        "quickcomposer.pressRecordedControl(" +
+          JSON.stringify(e.app) +
+          "," +
+          JSON.stringify(e.selector) +
+          ")",
+        e.selector
+      );
+    }
+    if (e.kind === "mouse") {
+      const { x, y, button } = e;
+      add(
+        "quickcomposer.simulate.mouseClick",
+        [button, { x: input("var", x), y: input("var", y), count: 1 }],
+        "quickcomposer.simulate.mouseClick(" +
+          JSON.stringify(button) +
+          "," +
+          JSON.stringify({ x, y }) +
+          ")",
+        x + ", " + y
+      );
+    }
+    if (e.kind === "key") {
+      const modifiers = {
+        control: false,
+        command: false,
+        shift: false,
+        alt: false,
+      };
+      for (const m of e.mods) modifiers[m] = true;
+      add(
+        "quickcomposer.simulate.keyboardTap",
+        {
+          mainKey: e.key,
+          modifiers,
+          repeatCount: 1,
+          repeatInterval: 0,
+          keyDelay: 0,
+        },
+        "quickcomposer.simulate.keyboardTap(" +
+          JSON.stringify([e.key, ...e.mods]) +
+          ")",
+        [...e.mods, e.key].join(" + ")
+      );
+    }
+  }
+  if (operations.length) {
+    const argvs = { goto: { url: input("str", url) }, operations, run: {} };
+    add("ubrowser", argvs, generateBrowser(argvs), url);
+  }
+  return { commands, variables };
+}
+
+// AI gets only relative timing and anonymous target indices. Its output never becomes code.
+export async function suggest(events, ask) {
+  const targets = new Map();
+  const data = events.map((e, i) => {
+    const target = e.selector || e.app || [e.x, e.y, e.key, e.mods].join(",");
+    if (!targets.has(target)) targets.set(target, targets.size);
+    return {
+      i,
+      kind: e.kind,
+      target: targets.get(target),
+      gap: i ? e.time - events[i - 1].time : 0,
+    };
+  });
+  const prompt =
+    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。为 value 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"names":{"1":"inputText"}}。' +
+    JSON.stringify(data);
+  const result = await ask({ prompt }, undefined, { showProcessBar: false });
+  if (!result.success) throw Error(result.error || "检查 AI 配置");
+  const plan = JSON.parse(
+    result.result
+      .split("</think>")
+      .pop()
+      .trim()
+      .replace(/^```(?:json)?|```$/g, "")
+  );
+  if (!Array.isArray(plan.remove)) throw Error("AI 返回格式无效");
+  return events.map((e, i) => {
+    const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
+    const name = plan.names?.[i];
+    if (
+      e.kind === "value" &&
+      typeof name === "string" &&
+      /^input[A-Za-z0-9_]{0,30}$/.test(name)
+    )
+      next.parameter = name;
+    return next;
+  });
+}

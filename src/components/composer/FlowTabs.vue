@@ -58,6 +58,10 @@
         <q-icon dense name="add" class="add-btn" @click="addFlow" />
       </div>
 
+      <RecorderDialog
+        :flow="flows.find((f) => f.id === activeTab)"
+        @append="appendRecording"
+      />
       <SourceDialog :flows="flows" @replace="replaceFlows" />
       <ComposerButtons
         :is-all-collapsed="isAllCollapsed"
@@ -98,6 +102,7 @@
 import { defineComponent, provide, ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import draggable from "vuedraggable";
+import RecorderDialog from "./canvas/RecorderDialog.vue";
 import SourceDialog from "./canvas/SourceDialog.vue";
 import ComposerFlow from "components/composer/ComposerFlow.vue";
 import ComposerButtons from "components/composer/flow/ComposerButtons.vue";
@@ -108,6 +113,7 @@ import { getUniqueId } from "js/common/uuid";
 export default defineComponent({
   name: "FlowTabs",
   components: {
+    RecorderDialog,
     SourceDialog,
     ComposerFlow,
     ComposerButtons,
@@ -309,6 +315,16 @@ export default defineComponent({
     };
   },
   methods: {
+    appendRecording({ commands, variables }) {
+      const flow = this.flows.find((f) => f.id === this.activeTab);
+      flow.customVariables.push(...variables);
+      flow.commands.push(...commands);
+      this.$nextTick(() =>
+        this.$refs.flowRefs
+          .find((f) => f.$el.parentElement.style.display !== "none")
+          ?.$refs.canvas.fit()
+      );
+    },
     replaceFlows(flows) {
       this.activeTab = "main";
       this.showFlowManager = false;

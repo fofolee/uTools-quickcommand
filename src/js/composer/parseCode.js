@@ -1,3 +1,4 @@
+import { parseAction } from "./recording/parseActions.js";
 import { parse } from "@babel/parser";
 import { getUniqueId } from "../common/uuid.js";
 import { newVarInputVal } from "./varInputValManager.js";
@@ -26,7 +27,7 @@ export function parseCode(source, find, previous = []) {
     if (expression?.type !== "CallExpression") return;
     const name = text(expression.callee),
       def = find(name);
-    if (!def || def.isExpression || def.isControlFlow) return;
+
     const args = expression.arguments;
     const meta = {
       code: text(expression),
@@ -39,6 +40,9 @@ export function parseCode(source, find, previous = []) {
             "var",
             a.type === "SequenceExpression" ? "(" + text(a) + ")" : text(a)
           );
+    const action = parseAction(expression, input, text);
+    if (action) return node(action.value, { ...meta, argvs: action.argvs });
+    if (!def || def.isExpression || def.isControlFlow) return;
     if (
       name === "quickcomposer.invoke" &&
       args.length === 2 &&
@@ -116,14 +120,32 @@ export function parseCode(source, find, previous = []) {
   }
   function flow(name, block, params = [], async = false) {
     const old = previous.find((f) => f.name === name);
-    const commands = statements([...block.directives, ...block.body]);
+    const body = [...block.directives, ...block.body];
+    const customVariables = params.map((p) => ({
+      name: p.name,
+      type: "param",
+    }));
+    while (body[0]?.kind === "let" && body[0].declarations?.length === 1) {
+      const { id, init } = body[0].declarations[0];
+      if (
+        id.type !== "Identifier" ||
+        !init ||
+        !["StringLiteral", "BooleanLiteral", "NumericLiteral"].includes(
+          init.type
+        )
+      )
+        break;
+      customVariables.push({ name: id.name, type: "var", value: text(init) });
+      body.shift();
+    }
+    const commands = statements(body);
     return {
       name,
       id: name === "main" ? "main" : old?.id || getUniqueId(),
       label: old?.label || (name === "main" ? "主流程" : name),
       async,
       commands,
-      customVariables: params.map((p) => ({ name: p.name, type: "param" })),
+      customVariables,
     };
   }
   const items = ast.program.body.filter((n) => n.type !== "EmptyStatement");

@@ -100,6 +100,7 @@ export default defineComponent({
     window.qcBridge = createMcpBridge(this);
     const active = new Set();
     window.quickcomposer.invoke = async (id, input = "") => {
+      this.commandManager.getAllQuickCommands();
       const command = this.commandManager.state.allQuickCommands[id];
       if (!command) throw Error("找不到命令 " + id);
       if (active.has(id)) throw Error("重复或循环调用 " + id);
