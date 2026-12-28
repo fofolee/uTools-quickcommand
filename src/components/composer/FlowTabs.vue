@@ -58,6 +58,7 @@
         <q-icon dense name="add" class="add-btn" @click="addFlow" />
       </div>
 
+      <SourceDialog :flows="flows" @replace="replaceFlows" />
       <ComposerButtons
         :is-all-collapsed="isAllCollapsed"
         :disabled-buttons="disabledControlButtons"
@@ -97,6 +98,7 @@
 import { defineComponent, provide, ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import draggable from "vuedraggable";
+import SourceDialog from "./canvas/SourceDialog.vue";
 import ComposerFlow from "components/composer/ComposerFlow.vue";
 import ComposerButtons from "components/composer/flow/ComposerButtons.vue";
 import FlowManager from "components/composer/flow/FlowManager.vue";
@@ -106,6 +108,7 @@ import { getUniqueId } from "js/common/uuid";
 export default defineComponent({
   name: "FlowTabs",
   components: {
+    SourceDialog,
     ComposerFlow,
     ComposerButtons,
     draggable,
@@ -306,6 +309,16 @@ export default defineComponent({
     };
   },
   methods: {
+    replaceFlows(flows) {
+      this.activeTab = "main";
+      this.showFlowManager = false;
+      this.updateFlows(flows);
+      this.$nextTick(() =>
+        this.$refs.flowRefs
+          .find((f) => f.$el.parentElement.style.display !== "none")
+          ?.$refs.canvas.fit()
+      );
+    },
     insert(command) {
       this.$refs.flowRefs
         .find((f) => f.$el.parentElement.style.display !== "none")

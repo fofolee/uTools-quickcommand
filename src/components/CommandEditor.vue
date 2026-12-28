@@ -69,6 +69,8 @@ import { iconBridge } from "js/commandIcon";
 import { defineAsyncComponent, computed } from "vue";
 import CommandConfig from "components/editor/CommandConfig.vue";
 import CommandRunResult from "components/CommandRunResult";
+import { parseCode } from "js/composer/parseCode";
+import { findCommandByValue } from "js/composer/composerConfig";
 import CommandComposer from "components/composer/CommandComposer.vue";
 import CommandLanguage from "components/editor/CommandLanguage";
 import CommandActions from "components/editor/CommandActions";
@@ -325,6 +327,26 @@ export default {
           this.$emit("editorEvent", "back");
           break;
         case "show-composer":
+          {
+            const command = this.commandManager.state.currentCommand;
+            if (
+              command.program === "quickcommand" &&
+              command.cmd?.trim() &&
+              !this.composerInfo.flows
+            ) {
+              try {
+                this.composerInfo.flows = parseCode(
+                  command.cmd,
+                  findCommandByValue
+                );
+              } catch (e) {
+                quickcommand.showMessageBox(
+                  "脚本无法自动导入，原代码保留。" + e.message,
+                  "warning"
+                );
+              }
+            }
+          }
           this.showComposer = true;
           break;
         case "insert-text":

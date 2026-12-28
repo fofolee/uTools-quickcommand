@@ -22,7 +22,13 @@ export function generateCode(flow) {
   const params = customVariables.filter((v) => v.type === "param") || [];
   const manualVars = customVariables.filter((v) => v.type === "var") || [];
   // 检查是否包含异步函数
-  const hasAsyncFunction = commands.some((cmd) => cmd.asyncMode);
+  const hasAsyncFunction =
+    flow.async ||
+    commands.some(
+      (cmd) =>
+        cmd.asyncMode ||
+        (cmd.value === "injectJs" && /\bawait\b/.test(cmd.code))
+    );
 
   let code = [];
   const funcName = name || "func_" + new Date().getTime();
@@ -49,6 +55,14 @@ export function generateCode(flow) {
     if (!cmd.code) return;
 
     let cmdCode = cmd.code;
+    if (
+      cmd.value === "injectJs" &&
+      !cmd.outputVariable?.name &&
+      !cmd.asyncMode
+    ) {
+      code.push(indent + cmdCode + "\n;");
+      return;
+    }
     // 处理输出变量
     const outputVariable = cmd.outputVariable || {};
     const { name, details } = outputVariable;
