@@ -45,15 +45,20 @@
         <small v-else-if="n.kind === 'break' || n.kind === 'continue'"
           >执行到此节点后结束当前轮次。</small
         >
+        <template v-else-if="n.kind === 'return'">
+          <div class="switcher">
+            <button :class="{ on: !n.input }" @click="n.input = null">
+              仅结束流程
+            </button>
+            <button :class="{ on: !!n.input }" @click="n.input ||= literal('')">
+              返回值
+            </button>
+          </div>
+          <Binding v-if="n.input" label="返回值" v-model="n.input" />
+        </template>
         <Binding
           v-else
-          :label="
-            n.kind === 'log'
-              ? '消息内容'
-              : n.kind === 'return'
-              ? '返回值'
-              : '变量值'
-          "
+          :label="n.kind === 'log' ? '消息内容' : '变量值'"
           v-model="n.input"
         />
       </div>

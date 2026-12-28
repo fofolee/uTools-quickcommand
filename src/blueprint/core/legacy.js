@@ -11,7 +11,7 @@ import {
   reference,
   hostPorts,
 } from "./document.js";
-import { expr } from "./ast.js";
+import { expr, omitted, program, print } from "./ast.js";
 
 export function fromOption(v) {
   if (v?.__varInputVal__)
@@ -151,13 +151,19 @@ export function legacyNodes(commands, find = () => {}, known = new Map()) {
       });
     else if (c.value === "injectJs" && !c.outputVariable?.name && !c.asyncMode)
       n = node("code", label, { script: c.code ?? a[0] ?? "" });
-    else if (c.value === "return")
-      n = node("return", label, {
-        input: a.returnValue
-          ? fromOption(a.returnValue)
-          : expression(c.code.replace(/^return\s*/, "") || "undefined"),
-      });
-    else if (
+    else if (c.value === "return") {
+      // Old commands store bare return as a blank expression, distinct from return "".
+      let result = null;
+      if (a.returnValue !== undefined) {
+        const v = input(a.returnValue);
+        if (!omitted(v)) result = v;
+      } else if (c.code) {
+        const statement = program(c.code).body[0];
+        if (statement?.type === "ReturnStatement" && statement.argument)
+          result = binding(print(statement.argument), known);
+      }
+      n = node("return", c.label || "返回结果", { input: result });
+    } else if (
       def?.component ||
       c.component ||
       !Array.isArray(c.argvs) ||

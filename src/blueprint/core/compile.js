@@ -69,7 +69,9 @@ export function compile(flows) {
               ...parsed.body
             );
           } else if (n.kind === "return")
-            statements.push(t.returnStatement(n.input ? read(n.input) : null));
+            statements.push(
+              t.returnStatement(omitted(n.input) ? null : read(n.input))
+            );
           else if (n.kind === "break") statements.push(t.breakStatement());
           else if (n.kind === "continue")
             statements.push(t.continueStatement());

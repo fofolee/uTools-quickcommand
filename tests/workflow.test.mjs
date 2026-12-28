@@ -263,3 +263,29 @@ assert.equal(restoredRepeat.output.id, restoredLog.input.source);
 const restoredBranch = restoredRepeat.sections[0].nodes[0];
 assert.equal(restoredBranch.output.id, restoredRepeat.sections[0].yield.source);
 assert.equal(restoredBranch.sections[1].yield.value, "低");
+
+// 钉住文本的配置分支以空表达式表示直接返回，不能落入后续操作。
+const earlyExit = upgrade([
+  {
+    commands: [
+      oldControl("if", { condition: "true" }),
+      { value: "return", argvs: { returnValue: numeric("") }, code: "return " },
+      oldControl("end"),
+      { code: "console.log('unexpected')" },
+    ],
+  },
+]);
+assert.equal(earlyExit[0].nodes[0].sections[0].nodes[0].input, null);
+assert.match(generateFlowsCode(earlyExit), /return;/);
+assert.deepEqual(await execute(earlyExit), []);
+for (const [argvs, code, expected] of [
+  [{ returnValue: numeric("  ") }, "return ", undefined],
+  [{ returnValue: { ...numeric(""), isString: true } }, 'return ""', ""],
+  [{ returnValue: numeric(0) }, "return 0", 0],
+  [{ returnValue: false }, "return false", false],
+  [{}, "return;", undefined],
+  [{}, "return 42;", 42],
+]) {
+  const data = upgrade([{ commands: [{ value: "return", argvs, code }] }]);
+  assert.equal(vm.runInNewContext(generateFlowsCode(data)), expected);
+}
