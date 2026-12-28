@@ -6,7 +6,11 @@
       icon="extension"
       placeholder="选择要运行的命令"
       :options="
-        commands.map((c) => ({ value: c.code, label: c.explain || c.code }))
+        commands.map((c) => ({
+          value: c.code,
+          label: c.explain || c.code,
+          icon: c.icon ? 'img:' + c.icon : undefined,
+        }))
       "
       :model-value="modelValue?.value"
       @update:model-value="$emit('update:modelValue', literal($event))"

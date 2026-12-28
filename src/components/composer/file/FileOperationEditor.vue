@@ -284,6 +284,7 @@
 </template>
 
 <script>
+import { fileActions, fileActionName } from "js/composer/fileActions";
 import { defineComponent } from "vue";
 import VariableInput from "components/composer/common/VariableInput.vue";
 import NumberInput from "components/composer/common/NumberInput.vue";
@@ -357,15 +358,7 @@ export default defineComponent({
   emits: ["update:modelValue"],
   data() {
     return {
-      actions: [
-        ["read", "file_open", "读取"],
-        ["write", "note_add", "写入 / 创建"],
-        ["list", "folder_open", "列目录"],
-        ["stat", "info_outline", "状态"],
-        ["transfer", "drive_file_move", "复制移动"],
-        ["permission", "shield", "权限"],
-        ["delete", "delete_outline", "删除"],
-      ],
+      actions: fileActions,
       encodingOptions: ENCODING_OPTIONS,
       readModeOptions: READ_MODE_OPTIONS,
       writeModeOptions: WRITE_MODE_OPTIONS,
@@ -527,17 +520,7 @@ export default defineComponent({
       });
     },
     getSummary(argvs) {
-      const operationDict = {
-        read: "读取",
-        write: "写入",
-        list: "列目录",
-        delete: "删除",
-        stat: "获取状态",
-        transfer: "复制移动",
-        permission: "设置权限",
-      };
-      let operationInfo = operationDict[argvs.operation] + " ";
-      return operationInfo + argvs.filePath.value;
+      return fileActionName(argvs.operation) + " " + argvs.filePath.value;
     },
   },
   mounted() {

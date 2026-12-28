@@ -152,10 +152,14 @@ export function useDocument(props, emit) {
     );
     list.value.splice(index, 0, item);
     if (position) {
-      const base = layout(current.value.nodes).nodes.find(
-        (n) => n.id === item.id
-      ).position;
-      item.offset = { x: position.x - base.x, y: position.y - base.y };
+      const base = layout(
+        current.value.nodes,
+        current.value.vertical
+      ).nodes.find((n) => n.id === item.id).position;
+      item[current.value.vertical ? "verticalOffset" : "offset"] = {
+        x: position.x - base.x,
+        y: position.y - base.y,
+      };
     }
     chosen.value = item.id;
   }
@@ -171,6 +175,7 @@ export function useDocument(props, emit) {
     nodes.forEach((n) => {
       delete n.position;
       delete n.offset;
+      delete n.verticalOffset;
     });
     chosen.value = to;
   }
@@ -182,7 +187,9 @@ export function useDocument(props, emit) {
         if (!p) {
           delete n.position;
           delete n.offset;
-        } else if (n.position) {
+          delete n.verticalOffset;
+        } else if (current.value.vertical) n.verticalOffset = p;
+        else if (n.position) {
           n.position = { x: n.position.x + p.x, y: n.position.y + p.y };
         } else n.offset = p;
       }
@@ -198,6 +205,10 @@ export function useDocument(props, emit) {
     remember();
     if (key === "fold") n.folded = !n.folded;
     if (key === "toggle") n.disabled = !n.disabled;
+  }
+  function toggleLayout() {
+    remember();
+    current.value.vertical = !current.value.vertical;
   }
   function arrange() {
     move([...walk(current.value.nodes)].map((n) => [n.id, null]));
@@ -222,6 +233,7 @@ export function useDocument(props, emit) {
       : cloneNode(n);
     delete next.position;
     delete next.offset;
+    delete next.verticalOffset;
     list.value.splice(list.value.indexOf(n) + 1, 0, next);
     chosen.value = next.id;
   }
@@ -342,6 +354,7 @@ export function useDocument(props, emit) {
     erase,
     action,
     arrange,
+    toggleLayout,
     duplicate,
     replace,
     append,

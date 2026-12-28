@@ -18,8 +18,6 @@
       <q-tab name="3" label="运行配置" icon="settings" class="q-px-sm" />
     </q-tabs>
 
-    <q-separator />
-
     <q-tab-panels v-model="tab" class="ubrowser-panels" animated>
       <q-tab-panel name="1" class="panel-content">
         <UBrowserBasic
@@ -70,7 +68,7 @@ export default {
     return {
       tab: "1",
       defaultArgvs: {
-        goto: [],
+        goto: {},
         operations: [],
         run: {},
       },
@@ -140,14 +138,14 @@ export default {
 }
 
 .ubrowser-editor :deep(.panel-content) {
-  padding: 8px 0 0 0;
+  padding: 12px 0 0;
   height: 100%;
   overflow: auto;
 }
 
 .ubrowser-editor :deep(.q-tabs) {
   min-height: 36px;
-  padding: 0 8px;
+  padding: 0;
 }
 
 .ubrowser-editor :deep(.q-tab--active) {

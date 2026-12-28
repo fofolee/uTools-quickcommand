@@ -56,8 +56,8 @@ const adapter = computed(() => ({
   code: props.draft.expression,
 }));
 function updateExtension(data) {
-  const { code, argvs, subCommand } = data;
-  const settings = { argvs, subCommand };
+  const { code, argvs, subCommand, summary } = data;
+  const settings = { argvs, subCommand, summary };
   if (
     props.draft.expression === code &&
     props.draft.settings.argvs === settings.argvs

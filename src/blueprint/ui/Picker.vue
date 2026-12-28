@@ -78,6 +78,10 @@ const query = ref(""),
 .pick:hover {
   border-color: var(--blue);
 }
+.pick :deep(img) {
+  object-fit: contain;
+  border-radius: 4px;
+}
 .pick i {
   color: var(--blue);
   flex-shrink: 0;

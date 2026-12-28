@@ -1,6 +1,7 @@
 <template>
   <section
     class="field"
+    :class="{ vertical }"
     tabindex="0"
     ref="area"
     @keydown="keypress"
@@ -8,6 +9,7 @@
     @drop.prevent="drop"
   >
     <VueFlow
+      :key="String(vertical)"
       :nodes="nodes"
       :edges="edges"
       :delete-key-code="null"
@@ -24,7 +26,10 @@
           v-if="entries.has(id)"
           :class="{ active: selected === id, muted: item(id).disabled }"
         >
-          <Handle type="target" :position="Position.Left" />
+          <Handle
+            type="target"
+            :position="vertical ? Position.Top : Position.Left"
+          />
           <div class="line">
             <i :style="{ background: color(item(id)) }"
               ><q-icon :name="icons[item(id).kind] || 'bolt'" size="18px" /></i
@@ -38,7 +43,11 @@
                 : String(entries.get(id).i + 1).padStart(2, "0")
             }}</small>
           </div>
-          <p v-if="subtitle(item(id))" class="ellipsis">
+          <p
+            v-if="subtitle(item(id))"
+            class="ellipsis"
+            :title="subtitle(item(id))"
+          >
             {{ subtitle(item(id)) }}
           </p>
           <button
@@ -54,7 +63,10 @@
             <q-icon name="output" /> {{ item(id).output.label }}
           </div>
           <Actions class="tools" :n="item(id)" @action="action(id, $event)" />
-          <Handle type="source" :position="Position.Right" />
+          <Handle
+            type="source"
+            :position="vertical ? Position.Bottom : Position.Right"
+          />
           <button
             class="nodrag insert"
             aria-label="在此插入"
@@ -65,7 +77,11 @@
         </article>
       </template>
       <template #node-lane="{ id, data }">
-        <Handle type="target" :connectable="false" :position="Position.Left" />
+        <Handle
+          type="target"
+          :connectable="false"
+          :position="vertical ? Position.Top : Position.Left"
+        />
         <button
           :class="[
             'lane-pill',
@@ -84,10 +100,18 @@
             "
           />{{ data.label }}<q-icon name="add" />
         </button>
-        <Handle type="source" :connectable="false" :position="Position.Right" />
+        <Handle
+          type="source"
+          :connectable="false"
+          :position="vertical ? Position.Bottom : Position.Right"
+        />
       </template>
       <template #node-join="{ data }">
-        <Handle type="target" :connectable="false" :position="Position.Left" />
+        <Handle
+          type="target"
+          :connectable="false"
+          :position="vertical ? Position.Top : Position.Left"
+        />
         <button
           class="join nodrag"
           title="汇合后添加步骤"
@@ -95,7 +119,11 @@
         >
           <q-icon name="add" />
         </button>
-        <Handle type="source" :connectable="false" :position="Position.Right" />
+        <Handle
+          type="source"
+          :connectable="false"
+          :position="vertical ? Position.Bottom : Position.Right"
+        />
       </template>
       <template #node-frame="{ data }"
         ><div
@@ -112,7 +140,10 @@
           <small>{{
             list.length ? list.length + " 个节点" : "点击加号选择操作"
           }}</small>
-          <Handle type="source" :position="Position.Right" />
+          <Handle
+            type="source"
+            :position="vertical ? Position.Bottom : Position.Right"
+          />
           <button
             class="nodrag insert"
             aria-label="从这里添加"
@@ -139,6 +170,22 @@
         <q-icon name="add" /></button
       ><button @click="center(true)"><q-icon name="fit_screen" /> 全览</button
       ><button
+        @click="actualSize"
+        aria-label="缩放到 100%"
+        title="恢复原始比例"
+      >
+        <q-icon name="center_focus_strong" />100%
+      </button>
+      <button
+        @click="$emit('direction')"
+        :aria-pressed="vertical"
+        :title="vertical ? '切换为横版布局' : '切换为竖版布局'"
+      >
+        <q-icon :name="vertical ? 'east' : 'south'" />{{
+          vertical ? "横版布局" : "竖版布局"
+        }}
+      </button>
+      <button
         @click="
           $emit('arrange');
           center(true);
@@ -154,17 +201,21 @@ import Actions from "./Actions.vue";
 import NodeName from "./NodeName.vue";
 import { layout } from "../core/layout";
 
+import { useCommandManager } from "js/commandManager";
+import { outputNames, describeNode } from "../core/summary";
 import { lookup } from "../catalog";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 const props = defineProps({
   title: String,
+  vertical: Boolean,
   list: Array,
   selected: String,
   activeGroup: String,
 });
 const emit = defineEmits([
+  "direction",
   "choose",
   "delete",
   "add",
@@ -176,7 +227,7 @@ const emit = defineEmits([
   "drop",
 ]);
 const area = ref(),
-  { viewport, setCenter, zoomIn, zoomOut, project } = useVueFlow();
+  { viewport, setCenter, zoomIn, zoomOut, zoomTo, project } = useVueFlow();
 const icons = {
   repeat: "repeat",
   branch: "call_split",
@@ -197,7 +248,7 @@ const color = (n) =>
     : { log: "#d98621", set: "#059e98", code: "#4d5c74", call: "#c55292" }[
         n.kind
       ] || "var(--accent)";
-const graph = computed(() => layout(props.list)),
+const graph = computed(() => layout(props.list, props.vertical)),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
   edges = computed(() => graph.value.edges);
@@ -212,46 +263,13 @@ function action(id, key) {
   choose(id);
   emit("action", key);
 }
+const { state } = useCommandManager();
+const owners = computed(() => outputNames(props.list));
 function subtitle(n) {
-  if (n.note) return n.note;
-  if (n.kind === "repeat")
-    return {
-      count:
-        "执行 " + (n.count.type === "literal" ? n.count.value : "指定") + " 次",
-      array: "逐项遍历列表",
-      object: "逐项遍历对象",
-      while: "按条件执行",
-      range: "按区间执行",
-    }[n.mode];
-  if (n.kind === "branch") {
-    const t = n.sections[0].test;
-    const describe = (v) =>
-      v?.type === "reference" ? "上游值" : String(v?.value ?? "");
-    return t
-      ? [
-          describe(t.left),
-          { truthy: "为真", falsy: "为假" }[t.operator] || t.operator,
-          ...(["truthy", "falsy"].includes(t.operator)
-            ? []
-            : [describe(t.right)]),
-        ].join(" ")
-      : "";
-  }
-  if (n.sections) return n.sections.map((s) => s.label).join(" / ");
-  if (n.kind === "task") {
-    const op = lookup(n.definition || n.op)?.subCommands?.find(
-      (s) => s.value === n.op
-    );
-    if (op) return op.label;
-  }
-  if (n.input?.type === "reference") return "来自上游输出";
-  if (n.kind === "task" && n.op.endsWith("mouseClick"))
-    return (
-      n.inputs[0]?.value +
-      " · " +
-      ["x", "y"].map((k) => n.inputs[1]?.value?.[k]?.value ?? "—").join(", ")
-    );
-  return String(n.input?.value ?? n.script ?? n.op ?? "点击设置");
+  const op = lookup(n.definition || n.op)?.subCommands?.find(
+    (s) => s.value === n.op
+  );
+  return describeNode(n, owners.value, op?.label, state.allQuickCommands);
 }
 function wire({ source, target }) {
   const to = entries.value.get(target),
@@ -271,7 +289,9 @@ function move({ nodes: changed }) {
   for (const n of changed) {
     const base = nodes.value.find((x) => x.id === n.id);
     if (!base?.draggable) continue;
-    const prev = item(n.id).offset || { x: 0, y: 0 };
+    const prev = (props.vertical
+      ? item(n.id).verticalOffset
+      : item(n.id).offset) || { x: 0, y: 0 };
     const dx = n.position.x - base.position.x,
       dy = n.position.y - base.position.y;
     if (dx || dy) pairs.push([n.id, { x: prev.x + dx, y: prev.y + dy }]);
@@ -299,10 +319,16 @@ function drop(e) {
     emit("drop", key, { x: p.x - 120, y: p.y - 50 });
   }
 }
-let observer, frame;
-let overview = false;
-function center(showAll = overview) {
-  overview = showAll;
+function actualSize() {
+  const focus = nodes.value.find(
+    (n) => n.id === props.selected && n.type === "block"
+  );
+  if (focus)
+    setCenter(focus.position.x + 121, focus.position.y + 65, { zoom: 1 });
+  else zoomTo(1);
+}
+let frame;
+function center(overview = false) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
@@ -332,32 +358,46 @@ function center(showAll = overview) {
     const focus =
       nodes.value.find((n) => n.id === props.selected) ||
       nodes.value.find((n) => n.id === props.activeGroup);
-    if (!props.list.length) setCenter(86, 80, { zoom: 1 });
+    if (!props.list.length) setCenter(props.vertical ? 0 : 86, 80, { zoom: 1 });
     else if (!overview && focus && zoom < 0.82)
       setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
-    else if (!overview && zoom < 0.6)
+    else if (!props.vertical && !overview && zoom < 0.6)
       setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
     else setCenter(x + w / 2, y + h / 2, { zoom: Math.max(0.08, zoom) });
   });
 }
+// Closing the inspector changes the available width, not the viewport.
 watch(
-  [
-    () => props.list,
-    () => nodes.value.length,
-    () => props.selected,
-    () => props.activeGroup,
-  ],
-  ([list, , selected], [previous]) =>
-    center(list === previous && (!selected || overview))
+  () => props.vertical,
+  () => center(true)
 );
-onMounted(() => {
-  observer = new ResizeObserver(() => center());
-  observer.observe(area.value);
-});
-onBeforeUnmount(() => {
-  observer?.disconnect();
-  cancelAnimationFrame(frame);
-});
+watch(
+  [() => props.list, () => nodes.value.length, () => props.selected],
+  ([list, count, id], [previous, oldCount]) => {
+    if (list !== previous || !props.list.length || (!id && count !== oldCount))
+      return center();
+    if (!id || id === "start") return;
+    const target = nodes.value.find((n) => n.id === id);
+    if (!target) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      if (!area.value) return;
+      const { x, y, zoom } = viewport.value;
+      const left = target.position.x * zoom + x,
+        top = target.position.y * zoom + y;
+      if (
+        count !== oldCount ||
+        left < 0 ||
+        top < 30 ||
+        left + 242 * zoom > area.value.clientWidth ||
+        top + 160 * zoom > area.value.clientHeight - 55
+      )
+        setCenter(target.position.x + 121, target.position.y + 65, { zoom });
+    });
+  }
+);
+onMounted(() => center());
+onBeforeUnmount(() => cancelAnimationFrame(frame));
 </script>
 <style scoped>
 .field {
@@ -491,6 +531,12 @@ article :deep(.vue-flow__handle) {
   height: 12px;
   border-radius: 50%;
 }
+.vertical article .insert {
+  top: calc(100% + 22px);
+  right: calc(50% - 14px);
+}
+
+article :deep(.vue-flow__handle-bottom),
 article :deep(.vue-flow__handle-right) {
   background: var(--blue);
   border-color: var(--paper);
@@ -509,6 +555,9 @@ article :deep(.vue-flow__handle-right) {
   font-size: 16px;
 }
 .dock {
+  white-space: nowrap;
+  max-width: calc(100% - 36px);
+  overflow-x: auto;
   position: absolute;
   bottom: 18px;
   left: 18px;

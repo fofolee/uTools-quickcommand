@@ -174,7 +174,11 @@ export function legacyNodes(commands, find = () => {}, known = new Map()) {
       else
         n = node("extension", label, {
           op: c.value,
-          settings: { argvs: c.argvs, subCommand: c.subCommand },
+          settings: {
+            summary: c.summary,
+            argvs: c.argvs,
+            subCommand: c.subCommand,
+          },
           expression: c.code || "",
         });
     } else {

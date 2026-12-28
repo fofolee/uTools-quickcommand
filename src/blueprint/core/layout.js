@@ -1,15 +1,20 @@
 // Measure each sequence before placing siblings, so nested forks never overlap.
-const row = 188,
-  step = 316;
-export function layout(list) {
+export function layout(list, vertical = false) {
+  // Measure along the flow axis, then map to screen coordinates.
+  const row = vertical ? 322 : 188,
+    step = vertical ? 256 : 316;
+  const position = (along, across, halfWidth, halfHeight) =>
+    vertical
+      ? { x: across - halfWidth, y: along }
+      : { x: along, y: across - halfHeight };
   const nodes = [],
     edges = [],
     entries = new Map();
-  function put(id, type, x, y, data = {}, extra = {}) {
+  function put(id, type, position, data = {}, extra = {}) {
     nodes.push({
       id,
       type,
-      position: { x, y },
+      position,
       draggable: false,
       selectable: false,
       data,
@@ -60,20 +65,17 @@ export function layout(list) {
   }
   function place(items, path, x, y, source) {
     for (const [i, { n, arms, final, height }] of items.entries()) {
-      const offset = n.offset || { x: 0, y: 0 };
+      const offset = (vertical ? n.verticalOffset : n.offset) || { x: 0, y: 0 };
       const pos =
-        !path.length && n.position
+        !vertical && !path.length && n.position
           ? n.position
-          : { x: x + offset.x, y: y - 50 + offset.y };
+          : position(x, y, 121, 50);
+      if (pos !== n.position) {
+        pos.x += offset.x;
+        pos.y += offset.y;
+      }
       entries.set(n.id, { n, path, i });
-      put(
-        n.id,
-        "block",
-        pos.x,
-        pos.y,
-        {},
-        { draggable: true, selectable: true }
-      );
+      put(n.id, "block", pos, {}, { draggable: true, selectable: true });
       link(source, n.id);
       source = n.id;
       const left = x;
@@ -81,14 +83,14 @@ export function layout(list) {
       function lane(g, cy, from) {
         const { s, children } = g;
         const route = [...path, { node: n.id, section: s.id }];
-        put(s.id, "lane", x, cy - 19, {
+        put(s.id, "lane", position(x, cy, 62, 19), {
           label: s.label,
           path: route,
           owner: n.id,
           role: s.role,
         });
         link(from, s.id, s.role === "catch");
-        return place(children, route, x + 182, cy, s.id);
+        return place(children, route, x + (vertical ? 106 : 182), cy, s.id);
       }
       if (arms.length) {
         const total = arms.reduce((h, g) => h + g.height, 0);
@@ -100,7 +102,7 @@ export function layout(list) {
         });
         x = Math.max(...tails.map((t) => t.x)) - 18;
         source = "join:" + n.id;
-        put(source, "join", x, y - 15, { owner: n.id, path });
+        put(source, "join", position(x, y, 15, 15), { owner: n.id, path });
         tails.forEach((t) => link(t.source, source));
         x += 110;
         if (final) {
@@ -112,9 +114,10 @@ export function layout(list) {
           put(
             "frame:" + n.id,
             "frame",
-            left - 24,
-            y - height / 2,
-            { width: x - left - 24, height: height - 14 },
+            position(left - 24, y - height / 2, 0, 0),
+            vertical
+              ? { width: height, height: x - left - 24 }
+              : { width: x - left - 24, height: height - 14 },
             { zIndex: -1, style: { pointerEvents: "none" } }
           );
         }
@@ -122,7 +125,7 @@ export function layout(list) {
     }
     return { source, x };
   }
-  put("start", "start", 0, -44);
-  place(measure(list), [], 248, 0, "start");
+  put("start", "start", position(0, 0, 84, 44));
+  place(measure(list), [], vertical ? 182 : 248, 0, "start");
   return { nodes, edges, entries };
 }

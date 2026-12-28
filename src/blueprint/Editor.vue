@@ -101,6 +101,8 @@
           title="开始"
           :active-group="group.id"
           :list="current.nodes"
+          :vertical="current.vertical"
+          @direction="toggleLayout"
           :selected="chosen"
           @choose="choose"
           @action="action"
@@ -227,6 +229,7 @@ const {
   erase,
   action,
   arrange,
+  toggleLayout,
 
   replace,
   append,

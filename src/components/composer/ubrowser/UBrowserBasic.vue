@@ -1,60 +1,34 @@
 <template>
   <div class="ubrowser-basic">
-    <div class="row q-col-gutter-sm">
-      <!-- 基础配置 -->
-      <div class="col-12">
-        <div class="row q-col-gutter-sm">
-          <div class="col-9">
-            <VariableInput
-              v-model="url"
-              label="网址"
-              icon="link"
-              class="col"
-              :options="{
-                items: userAgentOptions,
-              }"
-            />
-          </div>
-          <div class="col-3">
-            <NumberInput
-              v-model="timeout"
-              label="超时时间(ms)"
-              icon="timer"
-              :min="0"
-              :step="1000"
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- Headers配置 -->
-      <div class="col-12">
-        <div class="row q-col-gutter-sm">
-          <div class="col-12">
-            <VariableInput
-              v-model="userAgent"
-              label="User-Agent"
-              icon="devices"
-              :options="{
-                items: userAgentOptions,
-              }"
-            />
-          </div>
-          <div class="col-12">
-            <DictEditor
-              v-model="otherHeaders"
-              label="其他请求头"
-              :options="{
-                optionKeys: commonHeaders,
-              }"
-            />
-          </div>
-        </div>
-      </div>
+    <VariableInput
+      v-model="url"
+      label="网址"
+      placeholder="https://example.com"
+      icon="link"
+    />
+    <div class="timeout">
+      <span><q-icon name="timer" size="17px" />加载超时</span>
+      <NumberInput
+        v-model="timeout"
+        aria-label="加载超时"
+        :min="0"
+        :step="1000"
+      /><small>毫秒</small>
     </div>
+    <VariableInput
+      v-model="userAgent"
+      label="User-Agent"
+      placeholder="默认浏览器标识"
+      icon="devices"
+      :options="{ items: userAgentOptions }"
+    />
+    <DictEditor
+      v-model="otherHeaders"
+      label="其他请求头"
+      :options="{ optionKeys: commonHeaders }"
+    />
   </div>
 </template>
-
 <script>
 import VariableInput from "components/composer/common/VariableInput.vue";
 import NumberInput from "components/composer/common/NumberInput.vue";
@@ -104,7 +78,7 @@ export default {
     },
     timeout: {
       get() {
-        return this.modelValue.timeout || 60000;
+        return this.modelValue.timeout ?? 60000;
       },
       set(value) {
         this.updateField("timeout", value);
@@ -156,6 +130,24 @@ export default {
 
 <style scoped>
 .ubrowser-basic {
-  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 6px 1px;
+}
+.timeout {
+  display: grid;
+  grid-template-columns: 1fr minmax(110px, 40%) auto;
+  align-items: center;
+  gap: 10px;
+}
+.timeout span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.timeout i {
+  color: var(--blue, var(--q-primary));
 }
 </style>

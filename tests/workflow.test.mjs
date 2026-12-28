@@ -1,3 +1,4 @@
+import { describeNode, outputNames } from "../src/blueprint/core/summary.js";
 import { layout } from "../src/blueprint/core/layout.js";
 import { connectInput } from "../src/blueprint/core/connect.js";
 import assert from "node:assert/strict";
@@ -342,4 +343,40 @@ for (const [argvs, code, expected] of [
     () => generateFlowsCode([{ ...flow(), nodes: [file] }]),
     /文件/
   );
+}
+
+{
+  const branch = control("branch"),
+    loop = control("repeat"),
+    a = control("set"),
+    b = control("log");
+  loop.sections[0].nodes.push(branch);
+  branch.sections[0].nodes.push(a);
+  branch.sections[1].nodes.push(b);
+  const nodes = [loop, control("guard")];
+  const horizontal = layout(nodes),
+    vertical = layout(nodes, true);
+  const at = (id) => vertical.nodes.find((n) => n.id === id).position;
+  assert.deepEqual(vertical.edges, horizontal.edges);
+  assert.equal(at(a.id).y, at(b.id).y);
+  assert.ok(at(a.id).x + 242 < at(b.id).x);
+  assert.ok(at(loop.id).y < at(branch.id).y && at(branch.id).y < at(a.id).y);
+  assert.ok(at("join:" + loop.id).y < at(nodes[1].id).y);
+  const task = node("task", "测试", {
+    op: "example.transform",
+    inputs: [literal("输入内容"), literal(0)],
+  });
+  assert.equal(describeNode(task), "输入内容 · 0");
+  task.note = "说明";
+  assert.equal(describeNode(task), "说明");
+  task.note = "";
+  task.inputs = [reference(a.output.id)];
+  const names = outputNames(nodes);
+  assert.equal(describeNode(task, names), "设置变量 · 结果");
+  const file = node("extension", "文件", {
+    settings: {
+      argvs: { operation: "read", filePath: { binding: task.inputs[0] } },
+    },
+  });
+  assert.equal(describeNode(file, names), "读取 · 设置变量 · 结果");
 }
