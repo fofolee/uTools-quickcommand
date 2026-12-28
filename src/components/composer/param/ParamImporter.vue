@@ -3,7 +3,6 @@
     :is="config.component"
     v-model="localValue"
     v-bind="componentProps"
-    @update:model-value="$emit('update:modelValue', $event)"
   >
     <template #prepend>
       <q-icon v-if="config.icon" :name="config.icon" />

@@ -1,91 +1,32 @@
-// Execution is structured. A link moves a whole block, never one of its delimiters.
+// Compatibility API for consumers of the legacy flat command format.
+import { readSequence, flatten, move } from "./workflow/model.js";
+import { layout } from "./workflow/layout.js";
 export function connect(commands, from, target) {
-  const item = commands[target];
-  if (!item || from === target) return commands;
-  let end = target;
-  if (item.chainId) {
-    if (commands.findIndex((c) => c.chainId === item.chainId) !== target)
-      return commands;
-    end = commands.findLastIndex((c) => c.chainId === item.chainId);
-    if (from >= target && from <= end) return commands;
-  }
-  const result = commands.slice();
-  const block = result.splice(target, end - target + 1);
-  result.splice(from < 0 ? 0 : result.indexOf(commands[from]) + 1, 0, ...block);
-  return result;
+  const steps = readSequence(commands);
+  if (
+    !commands[target] ||
+    !move(steps, from < 0 ? "entry" : commands[from]?.id, commands[target].id)
+  )
+    return commands;
+  return flatten(steps);
 }
-
 export function graph(commands) {
-  const ends = new Map();
-  commands.forEach((c, i) => {
-    if (c.chainId) ends.set(c.chainId, i);
-  });
-  const nodes = [],
-    edges = [],
-    stack = [];
-  let x = 48,
-    y = 104,
-    prev = null;
-  for (const [i, c] of commands.entries()) {
-    const top = stack.at(-1);
-    const branch = top && c.chainId === top.id;
-    if (top?.hidden && i !== top.end) continue;
-    if (branch) {
-      top.right = Math.max(x, top.right);
-      top.bottom = Math.max(top.bottom, y);
-      if (i === top.end) {
-        stack.pop();
-        if (top.hidden) continue;
-        x = top.right;
-        y = top.y;
-        for (const tail of top.tails) edges.push([tail, i]);
-        if (top.condition && !top.otherwise && prev !== top.start)
-          edges.push([top.start, i, true]);
-      } else if (c.commandType === "finally") {
-        x = top.right;
-        y = top.y;
-        for (const tail of top.tails) edges.push([tail, i]);
-        top.tails = [];
-      } else if (
-        !["break", "continue"].includes(c.commandType) &&
-        !(c.value === "switch" && prev === top.start)
-      ) {
-        top.tails.push(prev);
-        y = top.bottom + 132;
-        x = top.x + 266;
-        prev = top.start;
-        if (c.commandType === "else") top.otherwise = true;
-      }
-    }
-    if (prev !== null) edges.push([prev, i]);
-    nodes.push({ i, c, ...(c.position || { x, y }) });
-    if (c.chainId && !branch) {
-      const end = ends.get(c.chainId);
-      if (end > i)
-        stack.push({
-          id: c.chainId,
-          start: i,
-          end,
-          x,
-          y,
-          right: x,
-          bottom: y,
-          tails: [],
-          hidden: c.isCollapsed,
-          condition: c.value === "condition",
-        });
-    }
-    for (const frame of stack) frame.bottom = Math.max(frame.bottom, y);
-    prev = i;
-    x += 266;
-  }
-  const byIndex = new Map(nodes.map((n) => [n.i, n]));
+  const index = new Map(commands.map((c, i) => [c.id, i]));
+  const view = layout(readSequence(commands));
+  const nodes = view.nodes.map(({ action: c, x, y }) => ({
+    c,
+    i: index.get(c.id),
+    ...(c.position || { x, y }),
+  }));
+  const byId = new Map(nodes.map((n) => [n.c.id, n]));
   return {
     nodes,
-    edges: edges.map(([a, b, bypass]) => [
-      byIndex.get(a),
-      byIndex.get(b),
-      bypass,
-    ]),
+    edges: view.edges
+      .filter((e) => e.source !== "entry")
+      .map((e) => [
+        byId.get(e.source),
+        byId.get(e.target),
+        e.kind !== "normal",
+      ]),
   };
 }

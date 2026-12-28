@@ -137,3 +137,11 @@ assert.deepEqual(
     .map(([from]) => from.i),
   [1, 3]
 );
+const withResult = parse(
+  "let result = await quickcommand.asyncSleep(20); console.log(result)"
+);
+assert.equal(withResult[0].commands[0].outputVariable.name, "result");
+assert.match(
+  generateFlowsCode(withResult),
+  /let result = await quickcommand.asyncSleep\(20\)/
+);

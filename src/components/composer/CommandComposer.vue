@@ -1,119 +1,337 @@
 <template>
-  <div class="command-composer">
+  <div class="studio root">
     <slot name="header" />
-    <div v-if="small" class="bg-blue-1 text-blue-9 text-center text-caption">
-      画布空间有限，建议分离窗口后最大化使用
+    <div
+      v-if="!dismissed && ($q.screen.width < 1050 || $q.screen.height < 620)"
+      class="notice"
+    >
+      建议分离窗口后最大化使用画布
       <q-btn dense flat size="sm" label="知道了" @click="dismissed = true" />
     </div>
-    <!-- 主体内容 -->
-    <div class="composer-body row no-wrap">
-      <!-- 左侧命令列表 -->
-      <div class="command-section" style="width: 180px">
-        <ComposerList
-          @insert="$refs.tabs.insert($event)"
-          :commands="availableCommands"
-        />
+    <div class="toolbar row items-center no-wrap">
+      <q-btn
+        v-if="visible('close')"
+        flat
+        dense
+        icon="close"
+        aria-label="退出"
+        @click="$emit('action', 'close')"
+      />
+      <q-btn
+        flat
+        dense
+        icon="view_sidebar"
+        aria-label="切换节点库"
+        @click="showLibrary = !showLibrary"
+      />
+      <div class="flows row no-wrap col">
+        <button
+          :class="{ active: active === 'main' }"
+          @click="switchTo('main')"
+          @dblclick="manager = true"
+        >
+          <q-icon name="account_tree" /> 主流程
+        </button>
+        <draggable
+          :model-value="flows.slice(1)"
+          @update:model-value="sortFlows"
+          item-key="id"
+          class="row no-wrap"
+        >
+          <template #item="{ element: f }"
+            ><button
+              :class="{ active: active === f.id }"
+              @click="switchTo(f.id)"
+              @dblclick="manager = true"
+            >
+              {{ f.label }}
+            </button></template
+          >
+        </draggable>
+        <q-btn dense flat icon="add" aria-label="新建子流程" @click="addFlow"
+          ><q-tooltip>新建子流程</q-tooltip></q-btn
+        >
       </div>
-
-      <!-- 右侧命令流程 -->
-      <div class="col command-section">
-        <FlowTabs
-          ref="tabs"
-          @action="handleAction"
-          :disabled-control-buttons="disabledControlButtons"
-          :model-value="modelValue"
-          @update:model-value="$emit('update:modelValue', $event)"
-        />
-      </div>
+      <q-btn
+        flat
+        dense
+        icon="undo"
+        :disable="!history.length"
+        aria-label="撤销结构更改"
+        @click="undo"
+        ><q-tooltip>撤销节点或流程操作</q-tooltip></q-btn
+      >
+      <q-separator vertical inset />
+      <RecorderDialog :flow="flow" @append="append" />
+      <SourceDialog :flows="flows" @replace="replace" />
+      <q-btn
+        flat
+        dense
+        v-if="visible('manager')"
+        icon="tune"
+        label="流程管理"
+        @click="manager = true"
+      />
+      <q-btn dense flat icon="more_horiz" aria-label="更多操作"
+        ><q-menu
+          ><q-list dense>
+            <q-item
+              v-if="visible('expand')"
+              clickable
+              v-close-popup
+              @click="collapse(true)"
+              ><q-item-section>折叠所有分支</q-item-section></q-item
+            >
+            <q-item
+              v-if="visible('expand')"
+              clickable
+              v-close-popup
+              @click="collapse(false)"
+              ><q-item-section>展开所有分支</q-item-section></q-item
+            >
+            <q-item clickable v-close-popup @click="help = true"
+              ><q-item-section>编排帮助</q-item-section></q-item
+            >
+            <q-item v-if="dev" clickable v-close-popup @click="$q.dark.toggle()"
+              ><q-item-section>切换主题</q-item-section></q-item
+            >
+            <q-item
+              v-if="visible('clear')"
+              clickable
+              v-close-popup
+              class="text-negative"
+              @click="clear = true"
+              ><q-item-section>清空所有流程</q-item-section></q-item
+            >
+          </q-list></q-menu
+        ></q-btn
+      >
+      <q-btn
+        dense
+        flat
+        label="保存"
+        v-if="visible('save')"
+        @click="send('save')"
+      />
+      <q-btn
+        dense
+        flat
+        label="插入脚本"
+        v-if="visible('apply')"
+        @click="$emit('action', 'apply', generateFlowsCode(flows))"
+      />
+      <q-btn
+        dense
+        unelevated
+        color="primary"
+        icon="play_arrow"
+        label="运行"
+        v-if="visible('run')"
+        @click="send('run')"
+      />
     </div>
+    <div class="row no-wrap col" style="min-height: 0">
+      <Library
+        ref="library"
+        :targets="targets"
+        v-show="showLibrary"
+        @close="showLibrary = false"
+        @insert="insert"
+      />
+      <Workspace
+        ref="board"
+        :key="active"
+        :steps="current.steps"
+        :commands="flow.commands"
+        :selected="selected"
+        @select="select"
+        @add="add"
+        @remove="requestRemove"
+        @connect="connect"
+        @arrange="arrange()"
+        @drop="insert"
+        @position="positions"
+        @example="example"
+      />
+      <Inspector
+        v-if="selection"
+        :key="selected"
+        :selection="selection"
+        :index="index"
+        @close="select(null)"
+        @remove="requestRemove"
+        @add="add"
+        @test="test"
+        @branch="branch"
+        @op="op"
+        @output="output"
+      />
+    </div>
+    <FlowSettings
+      v-if="manager"
+      :flow="flow"
+      :flows="flows"
+      :globals="globals"
+      @close="closeSettings(false)"
+      @commit="closeSettings(true)"
+      @select="switchTo"
+      @add="addFlow"
+      @delete="deleteFlow"
+      @update="updateSettings"
+    />
+    <q-dialog :model-value="!!pending" @hide="pending = null">
+      <q-card class="q-pa-lg"
+        ><b>{{
+          selection?.arm ? "删除此分支及其内部节点？" : "删除整个控制结构？"
+        }}</b>
+        <q-card-actions align="right"
+          ><q-btn flat label="取消" v-close-popup /><q-btn
+            v-if="!selection?.arm"
+            flat
+            label="只移除结构，保留内部步骤"
+            @click="erase(true)" /><q-btn
+            color="negative"
+            label="确认删除"
+            @click="erase()" /></q-card-actions
+      ></q-card>
+    </q-dialog>
+    <q-dialog v-model="clear"
+      ><q-card class="q-pa-lg"
+        ><b>清空所有流程？</b
+        ><q-card-actions
+          ><q-btn flat label="取消" v-close-popup /><q-btn
+            flat
+            color="negative"
+            label="清空"
+            v-close-popup
+            @click="replace([])" /></q-card-actions></q-card
+    ></q-dialog>
+    <q-dialog v-model="help"
+      ><q-card class="q-pa-lg"
+        ><h6 class="q-my-sm">搭建第一个流程</h6>
+        <p>
+          点击节点右侧的 ＋
+          再选择操作。拖动节点改变位置，从右侧端口连到目标节点可调整执行顺序。
+        </p>
+        <p>
+          选择条件分支后添加操作，选择结束节点后继续主线。点击节点的删除按钮或按
+          Delete 移除节点。
+        </p>
+        <p>在「输出」中命名结果，后续节点点击输入框旁的变量按钮即可引用。</p>
+        <q-btn flat label="完整教程" @click="tutorial" /><q-btn
+          flat
+          color="primary"
+          label="知道了"
+          v-close-popup /></q-card
+    ></q-dialog>
   </div>
 </template>
-
-<script>
-import { defineComponent } from "vue";
-import ComposerList from "./ComposerList.vue";
-import FlowTabs from "./FlowTabs.vue";
-import { availableCommands } from "js/composer/composerConfig";
-
-export default defineComponent({
-  name: "CommandComposer",
-  components: {
-    ComposerList,
-    FlowTabs,
-  },
-  data() {
-    return {
-      dismissed: false,
-      availableCommands,
-    };
-  },
-  props: {
-    disabledControlButtons: {
-      type: Array,
-      default: () => [],
-    },
-    modelValue: {
-      type: Object,
-      default: () => ({}),
-    },
-  },
-  emits: ["action", "update:modelValue"],
-  computed: {
-    small() {
-      return (
-        !this.dismissed &&
-        (this.$q.screen.width < 1000 || this.$q.screen.height < 620)
-      );
-    },
-  },
-  methods: {
-    handleAction(actionType, actionData) {
-      // 直接转发事件和代码
-      this.$emit("action", actionType, actionData);
-    },
-  },
+<script setup>
+import { ref } from "vue";
+import draggable from "vuedraggable";
+import { generateFlowsCode } from "js/composer/generateCode";
+import Library from "./studio/Library.vue";
+import FlowSettings from "./studio/FlowSettings.vue";
+import Workspace from "./studio/Workspace.vue";
+import Inspector from "./studio/Inspector.vue";
+import RecorderDialog from "./canvas/RecorderDialog.vue";
+import SourceDialog from "./canvas/SourceDialog.vue";
+import { useStudio } from "./studio/useStudio";
+import "./studio/theme.css";
+const props = defineProps({
+  modelValue: { type: Object, required: true },
+  disabledControlButtons: { type: Array, default: () => [] },
 });
+const emit = defineEmits(["action", "update:modelValue"]);
+const {
+  flows,
+  current,
+  flow,
+  active,
+  selected,
+  selection,
+  index,
+  board,
+  library,
+  manager,
+  showLibrary,
+  pending,
+  history,
+  globals,
+  undo,
+  switchTo,
+  replace,
+  addFlow,
+  deleteFlow,
+  select,
+  add,
+  insert,
+  append,
+  example,
+  connect,
+  arrange,
+  requestRemove,
+  erase,
+  branch,
+  output,
+  test,
+  op,
+  positions,
+  collapse,
+  remember,
+  targets,
+  closeSettings,
+  sortFlows,
+} = useStudio(props, emit);
+const dismissed = ref(false),
+  clear = ref(false),
+  help = ref(false),
+  dev = window.utools?.isDev?.();
+const visible = (k) => !props.disabledControlButtons.includes(k);
+function send(action) {
+  emit("action", action, { ...props.modelValue, flows: flows.value });
+}
+function updateSettings(data) {
+  remember();
+  Object.assign(current.value, data);
+}
+function tutorial() {
+  window.showUb.help("#TMtYg");
+}
 </script>
-
 <style scoped>
-.command-composer {
+.root {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background-color: var(--utools-bg-color);
+  background: var(--sheet);
 }
-
-.composer-body {
-  flex: 1;
-  overflow: hidden;
-  gap: 8px;
-  padding: 8px;
+.notice {
+  padding: 3px;
+  background: var(--tint);
+  text-align: center;
+  color: var(--accent);
+  font-size: 12px;
 }
-
-.command-section {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+.toolbar {
+  height: 54px;
+  gap: 7px;
+  padding: 0 14px;
+  border-block: 1px solid var(--stroke);
 }
-
-.body--dark .command-section {
-  background: #232323;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+.flows {
+  overflow: auto;
+  align-items: center;
+  gap: 4px;
+  scrollbar-width: thin;
 }
-
-/* 动画效果 */
-.command-section {
-  transition: all 0.3s ease;
+.flows button {
+  white-space: nowrap;
+  padding: 8px 14px;
 }
-
-.command-section:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-.body--dark .command-section:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+.flows button.active {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
 }
 </style>

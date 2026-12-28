@@ -72,7 +72,7 @@ export function parseCode(source, find, previous = []) {
     }
     return node(name, { ...meta, argvs, subCommand: name });
   }
-  function statements(body, reuse) {
+  function statements(body, reuse, nested = false) {
     const result = [];
     for (const statement of body) {
       if (statement.type === "EmptyStatement") continue;
@@ -81,10 +81,37 @@ export function parseCode(source, find, previous = []) {
         result.push(original);
         continue;
       }
+      // Only lift declarations when the workflow compiler preserves lexical scope.
+      if (
+        statement.declarations?.length === 1 &&
+        ((!nested && statement.kind === "let") ||
+          (nested && statement.kind === "var"))
+      ) {
+        const { id, init } = statement.declarations[0];
+        const call = id.type === "Identifier" && callNode({ expression: init });
+        if (call) {
+          result.push({ ...call, outputVariable: { name: id.name } });
+          continue;
+        }
+      }
+      if (statement.type === "ReturnStatement" && find("return")) {
+        const arg = statement.argument;
+        const returnValue =
+          arg?.type === "StringLiteral"
+            ? newVarInputVal("str", arg.value)
+            : newVarInputVal("var", arg ? text(arg) : "");
+        result.push(
+          node("return", {
+            code: "return " + (arg ? text(arg) : ""),
+            argvs: { returnValue },
+          })
+        );
+        continue;
+      }
       const block = parseControl(statement, {
         text,
         node,
-        parseBody: (items) => statements(items, reuse),
+        parseBody: (items) => statements(items, reuse, true),
       });
       if (block) {
         result.push(...block);

@@ -1,155 +1,52 @@
 <template>
-  <fieldset class="border-label" :class="{ collapsed }" :data-label="label">
-    <legend class="label-header row items-center" @click="toggleCollapse">
-      <q-icon
-        v-if="icon"
-        :name="icon"
-        size="16px"
-        class="collapse-icon"
-      />
-      <div class="label-text">{{ label }}</div>
-      <q-icon
-        :name="collapsed ? 'expand_more' : 'expand_less'"
-        size="16px"
-        class="collapse-icon"
-      />
-    </legend>
-    <div class="content" :class="{ collapsed }">
-      <slot></slot>
-    </div>
-  </fieldset>
+  <section class="field-section">
+    <button type="button" :aria-expanded="!closed" @click="toggle">
+      <q-icon v-if="icon" :name="icon" />{{ label
+      }}<q-icon :name="closed ? 'expand_more' : 'expand_less'" />
+    </button>
+    <div v-show="!closed" class="fields"><slot /></div>
+  </section>
 </template>
-
-<script>
-/**
- * 边框标签组件
- * @description 对指定元素进行包裹，显示一个定位在左上角的标签，点击标签可以折叠/展开内容
- *
- * @property {Boolean} modelValue - 控制内容的展开/折叠状态
- * @property {String} label - 标签文本
- */
-export default {
-  name: "BorderLabel",
-  props: {
-    label: {
-      type: String,
-      default: "",
-    },
-    modelValue: {
-      type: Boolean,
-      default: true,
-    },
-    icon: {
-      type: String,
-      default: "",
-    },
-  },
-  emits: ["update:modelValue"],
-  data() {
-    return {
-      collapsed: this.modelValue,
-    };
-  },
-  watch: {
-    modelValue(val) {
-      this.collapsed = val;
-    },
-  },
-  methods: {
-    toggleCollapse() {
-      this.collapsed = !this.collapsed;
-      this.$emit("update:modelValue", this.collapsed);
-    },
-  },
-};
-</script>
-
-<style scoped>
-.border-label {
-  width: 100%;
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
-  border-radius: 6px;
-  position: relative;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  transition: border 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    border-radius 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+<script setup>
+import { ref, watch } from "vue";
+const props = defineProps({
+  label: String,
+  icon: String,
+  modelValue: { type: Boolean, default: true },
+});
+const emit = defineEmits(["update:modelValue"]);
+const closed = ref(props.modelValue);
+watch(
+  () => props.modelValue,
+  (v) => (closed.value = v)
+);
+function toggle() {
+  closed.value = !closed.value;
+  emit("update:modelValue", closed.value);
 }
-
-.label-header {
-  margin-left: 4px;
-  color: rgba(0, 0, 0, 0.6);
-  font-size: 12px;
-  line-height: 16px;
-  padding: 0 8px;
-  z-index: 1;
+</script>
+<style scoped>
+.field-section {
+  min-width: 0;
+  width: 100%;
+}
+.field-section button {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  width: 100%;
   cursor: pointer;
-  user-select: none;
-  transition: none;
+  background: none;
+  border: none;
+  font-weight: 550;
+  color: inherit;
+  padding: 7px 0;
+  font-size: 13px;
 }
-
-.label-text {
-  transition: color 0.3s ease;
+.field-section button i:last-child {
+  margin-left: auto;
 }
-
-.collapse-icon {
-  opacity: 0.6;
-  transition: all 0.3s ease;
-  font-size: 18px;
-}
-
-.label-header:hover .label-text {
-  color: var(--q-primary);
-}
-
-.label-header:hover .collapse-icon {
-  opacity: 1;
-  color: var(--q-primary);
-}
-
-.content {
-  position: relative;
-  padding: 8px;
-  opacity: 1;
-  overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  margin: 0;
-}
-
-.content.collapsed {
-  padding-top: 0;
-  padding-bottom: 0;
-  height: 0;
-  opacity: 0;
-  margin: 0;
-}
-
-.border-label.collapsed {
-  border-width: 0;
-  border-top-width: 1px;
-  border-radius: 0;
-}
-
-/* 暗黑模式适配 */
-.body--dark .border-label {
-  --border-color: rgba(255, 255, 255, 0.1);
-}
-
-.body--dark .label-header {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-/* 动画优化 */
-.border-label,
-.content {
-  will-change: max-height, padding, opacity, border-width;
-}
-
-.collapse-icon {
-  will-change: transform, opacity, color;
+.fields {
+  padding: 6px 0;
 }
 </style>

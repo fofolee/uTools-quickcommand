@@ -1,165 +1,102 @@
+import { readSequence, flatten } from "./workflow/model.js";
+import { names } from "./workflow/variables.js";
+
+function field(root, path) {
+  return root + (path.startsWith("[") ? "" : ".") + path;
+}
 export function generateCode(flow, trace) {
-  let usedVarNames = [];
-
-  // 获取变量赋值代码，如果变量已经存在，则直接赋值，否则声明并赋值
-  const getVarAssignCode = (varName, varValue) => {
-    if (usedVarNames.includes(varName)) {
-      return `${varName} = ${varValue}`;
-    }
-    usedVarNames.push(varName);
-    if (!varValue) {
-      return `let ${varName}`;
-    }
-    return `let ${varName} = ${varValue}`;
-  };
-
-  const getVarByPath = (name, path) => {
-    return `${name}${path.startsWith("[") ? "" : "."}${path}`;
-  };
-
-  const { commands, name, label, customVariables = [] } = flow;
-
-  const params = customVariables.filter((v) => v.type === "param") || [];
-  const manualVars = customVariables.filter((v) => v.type === "var") || [];
-  // 检查是否包含异步函数
-  const hasAsyncFunction =
+  const { name = "main", customVariables: vars = [] } = flow;
+  const tree = flow.steps || readSequence(flow.commands);
+  const commands = flatten(tree);
+  const params = vars.filter((v) => v.type === "param").map((v) => v.name);
+  const async =
     flow.async ||
     commands.some(
-      (cmd) =>
-        cmd.asyncMode ||
-        (cmd.value === "injectJs" && /\bawait\b/.test(cmd.code))
+      (c) => !c.disabled && (c.asyncMode || /\bawait\b/.test(c.code || ""))
     );
-
-  let code = [];
-  const funcName = name || "func_" + new Date().getTime();
-
-  code.push(`// ${label}`);
-  // 生成函数声明
-  code.push(
-    `${hasAsyncFunction ? "async " : ""}function ${funcName}(${params
-      .map((p) => p.name)
-      .join(", ")}) {`
-  );
-
-  const indent = "  ";
-  const comma = ";";
-
-  // 局部变量赋值
-  manualVars.forEach((v) => {
-    code.push(indent + getVarAssignCode(v.name, v.value) + comma);
-  });
-
-  function generateStep(cmd) {
-    // 跳过禁用的命令
-    if (cmd.disabled) return;
-    if (!cmd.code) return;
-
-    let cmdCode = cmd.code;
-    if (
-      cmd.value === "injectJs" &&
-      !cmd.outputVariable?.name &&
-      !cmd.asyncMode
-    ) {
-      code.push(indent + cmdCode + "\n;");
-      return;
+  const lines = [
+    "// " + String(flow.label || name).replace(/[\r\n\u2028\u2029]/g, " "),
+    (async ? "async " : "") +
+      "function " +
+      name +
+      "(" +
+      params.join(", ") +
+      ") {",
+  ];
+  const declared = new Set(params);
+  const taken = new Set([
+    ...vars.map((v) => v.name),
+    ...commands.flatMap((c) => names(c.outputVariable)),
+  ]);
+  let temp = "__result";
+  while (taken.has(temp)) temp += "_";
+  function assign(key, value, depth) {
+    // Outputs produced inside a branch are visible after its join, including skipped arms.
+    const prefix = declared.has(key) ? "" : depth > 1 ? "var " : "let ";
+    declared.add(key);
+    return (
+      prefix + key + (value == null || value === "" ? "" : " = " + value) + ";"
+    );
+  }
+  for (const v of vars)
+    if (v.type === "var") lines.push("  " + assign(v.name, v.value, 1));
+  function statement(c, depth) {
+    const { code, asyncMode, callbackFunc, outputVariable: out } = c;
+    if (!code) return [];
+    if (c.isControlFlow || c.commandType) return [code];
+    if (c.value === "injectJs" && !out?.name && !asyncMode)
+      return [code + "\n;"];
+    const results = names(out);
+    const details = Object.entries(out?.details || {}).filter(([, v]) => v);
+    const expr = (asyncMode === "await" ? "await " : "") + code;
+    if (asyncMode === "then" && callbackFunc) {
+      if (!details.length) return [code + ".then(" + callbackFunc + ");"];
+      return [
+        code +
+          ".then(" +
+          temp +
+          " => " +
+          callbackFunc +
+          "(" +
+          [
+            ...(out.name ? [temp] : []),
+            ...details.map(([path]) => field(temp, path)),
+          ].join(", ") +
+          "));",
+      ];
     }
-    // 处理输出变量
-    const outputVariable = cmd.outputVariable || {};
-    const { name, details } = outputVariable;
-    if (name || !window.lodashM.isEmpty(details)) {
-      if (cmd.asyncMode === "then") {
-        // 使用回调函数模式
-        if (cmd.callbackFunc) {
-          // 如果回调函数存在，则使用回调函数模式，否则保持原样
-          if (!details) {
-            cmdCode = `${cmdCode}.then(${cmd.callbackFunc})`;
-          } else {
-            // 如果输出变量有详细变量，则需要为每个变量赋值
-            const promiseName = name || "__result";
-
-            const extractVarCode = Object.entries(details)
-              .map(
-                ([path, varName]) =>
-                  `let ${varName} = ${getVarByPath(promiseName, path)};`
-              )
-              .join("\n");
-
-            const funcName = cmd.callbackFunc;
-
-            const funcParams =
-              (name ? `${name},` : "") + Object.values(details).join(",");
-
-            cmdCode = `${cmdCode}.then((${promiseName})=>{
-              ${extractVarCode}
-              ${funcName}(${funcParams})
-              })`;
-          }
-        }
-        code.push(indent + cmdCode + comma);
-      } else if (cmd.asyncMode === "await") {
-        // 使用 await 模式
-        const promiseName = name || "__result";
-        cmdCode = getVarAssignCode(promiseName, `await ${cmdCode}`);
-        code.push(indent + cmdCode + comma);
-        // 处理详细变量
-        if (details) {
-          Object.entries(details).forEach(([path, varName]) => {
-            code.push(
-              indent +
-                `${getVarAssignCode(
-                  varName,
-                  getVarByPath(promiseName, path)
-                )}` +
-                comma
-            );
-          });
-        }
-      } else {
-        // 非Async命令
-        const resultVarName = name || "__result";
-        cmdCode = getVarAssignCode(resultVarName, `${cmdCode}`);
-        code.push(indent + cmdCode + comma);
-        // 处理详细变量
-        if (details) {
-          Object.entries(details).forEach(([path, varName]) => {
-            code.push(
-              indent +
-                `${getVarAssignCode(
-                  varName,
-                  getVarByPath(resultVarName, path)
-                )}` +
-                comma
-            );
-          });
-        }
-        return;
+    if (!results.length || asyncMode === "then") return [expr + ";"];
+    const base = out.name || temp;
+    return [
+      assign(base, expr, depth),
+      ...details.map(([p, key]) => assign(key, field(base, p), depth)),
+    ];
+  }
+  function emit(c, depth) {
+    if (!c || c.disabled) return;
+    const fragment = statement(c, depth).map((s) => "  ".repeat(depth) + s);
+    lines.push(...fragment);
+    trace?.(c, fragment.join("\n"));
+  }
+  function compile(steps, depth) {
+    for (const { action, arms, join } of steps) {
+      if (action.disabled) continue;
+      emit(action, depth);
+      for (const arm of arms || []) {
+        emit(arm.marker, depth);
+        compile(arm.steps, depth + 1);
       }
-    } else {
-      if (cmd.asyncMode === "await") {
-        cmdCode = `await ${cmdCode}`;
-      }
-      code.push(indent + cmdCode + (cmd.isControlFlow ? "" : comma));
+      emit(join, depth);
     }
   }
-  commands.forEach((cmd) => {
-    const offset = code.length;
-    generateStep(cmd);
-    trace?.(cmd, code.slice(offset).join("\n"));
-  });
-
-  code.push("};"); // Close the function
-
-  // 如果是主函数，则自动执行
-  if (funcName === "main") {
-    code.push("\nmain();"); // Call the main function
-  }
-
-  const finalCode = code.join("\n");
-
-  return finalCode;
+  compile(tree, 1);
+  lines.push("};");
+  if (name === "main") lines.push("\nmain();");
+  return lines.join("\n");
 }
-
 export function generateFlowsCode(flows) {
-  const [mainFlow, ...subFlows] = flows;
-  return [...subFlows, mainFlow].map((flow) => generateCode(flow)).join("\n\n");
+  const [entry, ...others] = flows;
+  return entry
+    ? [...others, entry].map((f) => generateCode(f)).join("\n\n")
+    : "";
 }

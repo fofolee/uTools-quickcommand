@@ -11,12 +11,13 @@
     "build": "quasar build",
     "lint": "eslint --ext .js,.vue ./",
     "format": "prettier --write \"**/*.{js,vue,css,html,md,json}\" --ignore-path .gitignore",
-    "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js && node tests/composer.test.mjs"
+    "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js && node tests/composer.test.mjs && node tests/workflow.test.mjs"
   },
   "dependencies": {
     "@babel/parser": "^7.26.3",
     "@lobehub/icons-static-svg": "^1.107.0",
     "@quasar/extras": "^1.14.0",
+    "@vue-flow/core": "1.21.1",
     "core-js": "^3.6.5",
     "croner": "^4.3.9",
     "diff": "^9.0.0",

@@ -1,0 +1,76 @@
+.studio {
+  --sheet: #fff;
+  --ground: #f6f8fc;
+  --soft: #f3f5f9;
+  --dot: #cdd6e5;
+  --stroke: #e1e6ee;
+  --ink: #22314a;
+  --hint: #64738b;
+  --accent: #3168e5;
+  --tint: #eaf1ff;
+  color: var(--ink);
+}
+.body--dark .studio {
+  --sheet: #202630;
+  --ground: #151a23;
+  --soft: #2b3340;
+  --dot: #354154;
+  --stroke: #394459;
+  --ink: #e5edff;
+  --hint: #a4b1c8;
+  --accent: #8aafff;
+  --tint: #2b3f63;
+}
+:where(.studio) button:where(:not(.q-btn)) {
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+:where(.studio) button:where(:not(.q-btn)):hover {
+  background: var(--soft);
+}
+.studio .q-btn {
+  border-radius: 8px;
+  text-transform: none;
+  font-size: 13px;
+}
+.studio .q-btn--dense {
+  padding: 5px 7px;
+}
+.studio .q-btn .q-icon {
+  font-size: 17px;
+}
+.studio .q-field--filled .q-field__control {
+  border-radius: 9px;
+  background: var(--soft);
+}
+.studio .q-field--filled .q-field__control:before {
+  border: 0;
+}
+.studio .muted {
+  font-size: 12px;
+  color: var(--hint);
+}
+.studio .segments {
+  display: flex;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--soft);
+  margin: 6px 0;
+}
+.studio .segments button {
+  flex: 1;
+  padding: 7px;
+  color: var(--hint);
+}
+.studio .segments button.active {
+  background: var(--sheet);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #14295116;
+  font-weight: 600;
+}

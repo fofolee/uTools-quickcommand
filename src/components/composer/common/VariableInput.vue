@@ -13,7 +13,7 @@
         dense
         size="sm"
         class="string-toggle prepend-btn"
-        :icon="isString ? 'format_quote' : 'data_object'"
+        :label="isString ? '文本' : '表达式'"
         @click="toggleType"
       >
         <q-tooltip>{{ typeToggleTooltip }}</q-tooltip>
@@ -286,27 +286,14 @@ export default defineComponent({
   transition: all 0.6s ease;
 }
 
-.string-toggle.prepend-btn {
-  transform: translateX(14px);
-  max-width: 0;
-  margin-left: 0;
-  opacity: 0;
-}
-
-.variable-input:hover .string-toggle.prepend-btn {
-  max-width: 14px;
-  opacity: 1;
-  transform: translateX(0);
-  margin-left: 5px;
-  transition: all 0.6s ease;
-}
-
-/* 暗色模式 */
+.string-toggle.prepend-btn,
 .variable-list-btn {
-  background: rgba(0, 0, 0, 0.02);
-}
-
-.body--dark .variable-list-btn {
-  background: rgba(255, 255, 255, 0.02);
+  max-width: none;
+  color: var(--accent, var(--q-primary));
+  background: var(--tint, #5588ff15);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 </style>
