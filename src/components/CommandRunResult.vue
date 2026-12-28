@@ -3,7 +3,7 @@
     <q-dialog
       v-model="isResultShow"
       :position="fromUtools ? 'top' : 'bottom'"
-      @hide="stopRun"
+      @hide="handleDialogHide"
       :maximized="fromUtools"
       :transition-duration="fromUtools ? 0 : 200"
     >
@@ -22,23 +22,29 @@
           }"
           class="flex items-center justify-between"
         >
-          <div>
+          <div class="row items-center no-wrap">
             <q-avatar :size="`${headerHeight}`">
+              <q-spinner-dots v-if="isRunning" color="primary" size="20px" />
               <q-icon
+                v-else
                 :class="runResultStatus ? 'text-green' : 'text-red'"
                 :name="runResultStatus ? 'task_alt' : 'error'"
                 size="sm"
               ></q-icon>
             </q-avatar>
-            <span class="text-weight-bold text-h7">运行结果</span>
+            <span class="text-weight-bold text-h7">{{
+              isRunning ? "正在运行..." : "运行结果"
+            }}</span>
           </div>
           <ResultMenu
             class="no-shadow q-pa-sm"
             :stretch="true"
+            :running="isRunning"
             :runResult="runResult"
             :closebtn="!fromUtools"
             :textbtn="!enableHtml"
             :imagebtn="!enableHtml && isDataUrl"
+            @stop="abortActiveRun('已手动终止')"
             @showImg="showBase64Img"
             @updateResult="runResult = $event"
             :style="{
@@ -57,6 +63,7 @@
             :enableHtml="enableHtml"
             :runResultStatus="runResultStatus"
             :runResult="runResult"
+            :runId="currentRunId"
             :key="resultVersion"
             @mouseup="selectHandler"
           />
@@ -94,7 +101,12 @@ export default {
       historyIdx: null,
       enableHtml: false,
       frameInitHeight: 0,
-      childProcess: null,
+      activeRun: null,
+      currentRunId: "",
+      isRunning: false,
+      lastEarlyExit: false,
+      lastStderr: "",
+      unsubscribeRun: null,
       resultVersion: 0,
       urlReg:
         /^((ht|f)tps?):\/\/([\w\-]+(\.[\w\-]+)*\/)*[\w\-]+(\.[\w\-]+)*\/?(\?([\w\-\.,@?^=%&:\/~\+#]*)+)?/,
@@ -135,9 +147,12 @@ export default {
       this.fire(command);
     },
     async fire(currentCommand) {
+      this.clearRunSubscription();
+      this.lastStderr = "";
       this.enableHtml = currentCommand.output === "html";
       let { outPlugin, action } = outputTypes[currentCommand.output];
       let earlyExit = this.fromUtools && outPlugin;
+      this.lastEarlyExit = earlyExit;
       // 对于本身就没有输出的命令，无法确认命令是否执行完成，所以干脆提前退出插件
       // 弊端就是如果勾选了隐藏后台就完全退出的话，会造成命令直接中断
       if (outPlugin) {
@@ -145,29 +160,92 @@ export default {
         !earlyExit || setTimeout(utools.outPlugin, 500);
       }
       let resultOpts = { outPlugin, action, earlyExit };
-      const child = executeCommand(
+      const isExternal = ![
+        "quickcommand",
+        "quickcomposer",
+        "html",
+      ].includes(currentCommand.program);
+      const handle = executeCommand(
         currentCommand,
         this.$root.enterData,
         this.$root.nativeProfile,
-        (stdout, stderr) => currentCommand.program === "html"
-          ? this.showRunResult(stdout, true)
-          : this.handleResult(stdout, stderr, resultOpts)
+        (stdout, stderr) =>
+          currentCommand.program === "html"
+            ? this.showRunResult(stdout, true)
+            : this.handleResult(stdout, stderr, { ...resultOpts, isExternal }),
+        {
+          trigger: "manual",
+          onExit: (exitCode, signal) => {
+            if (currentCommand.program === "html") return;
+            if (exitCode !== null && exitCode !== 0) {
+              if (!this.lastStderr) {
+                const msg = `进程异常退出（退出码 ${exitCode}${
+                  signal ? `，信号 ${signal}` : ""
+                }）`;
+                resultOpts.earlyExit
+                  ? alert(msg)
+                  : this.showRunResult(msg, false);
+              } else if (!resultOpts.earlyExit) {
+                this.runResultStatus = false;
+              }
+            } else if (exitCode === 0 && this.lastStderr && !resultOpts.earlyExit) {
+              this.runResultStatus = true;
+            }
+          },
+          onError: (err) => {
+            this.lastStderr = err?.message || String(err);
+          },
+        }
       );
-      if (child) {
-        this.childProcess = child;
+      this.activeRun = handle;
+      this.currentRunId = handle?.runId || "";
+      this.isRunning = !!handle?.runContext && !handle.runContext.isFinished;
+      if (this.currentRunId && window.qcRunManager?.subscribe) {
+        this.unsubscribeRun = window.qcRunManager.subscribe((event) => {
+          if (event.runId !== this.currentRunId) return;
+          if (event.type === "finish") {
+            this.isRunning = false;
+            if (event.detail?.status === "error" || event.detail?.status === "timeout") {
+              this.runResultStatus = false;
+            }
+            this.clearRunSubscription();
+          }
+        });
+      }
+      if (handle?.runId) {
         this.listenStopSign();
       }
     },
     listenStopSign() {
+      if (this.ctrlCListener) {
+        document.removeEventListener("keydown", this.ctrlCListener);
+      }
       // ctrl c 终止
       this.ctrlCListener = (e) => {
-        if (e.key === "c" && e.ctrlKey) {
-          quickcommand.kill(this.childProcess.pid);
-          quickcommand.showMessageBox("命令已终止");
-          document.removeEventListener("keydown", this.ctrlCListener);
+        if (e.key === "c" && e.ctrlKey && this.isRunning) {
+          this.abortActiveRun("命令已终止");
         }
       };
       document.addEventListener("keydown", this.ctrlCListener);
+    },
+    abortActiveRun(reason = "命令已终止") {
+      if (!this.activeRun?.stop) return;
+      const stopped = this.activeRun.stop(reason);
+      if (stopped) {
+        this.isRunning = false;
+        quickcommand.showMessageBox(reason);
+      }
+      this.clearRunSubscription();
+      if (this.ctrlCListener) {
+        document.removeEventListener("keydown", this.ctrlCListener);
+        this.ctrlCListener = null;
+      }
+    },
+    clearRunSubscription() {
+      if (this.unsubscribeRun) {
+        this.unsubscribeRun();
+        this.unsubscribeRun = null;
+      }
     },
     // 子输入框
     setSubInput(currentCommand) {
@@ -220,6 +298,13 @@ export default {
     },
     handleResult(stdout, stderr, options) {
       if (stderr) {
+        this.lastStderr = String(stderr);
+        if (options.isExternal) {
+          // 外部命令可能把进度输出到 stderr，最终成功/失败状态由 onExit(exitCode) 决定
+          return options.earlyExit
+            ? alert(stderr)
+            : this.showRunResult(stderr, true);
+        }
         return options.earlyExit
           ? alert(stderr)
           : this.showRunResult(stderr, false);
@@ -265,7 +350,18 @@ export default {
         });
       });
     },
+    handleDialogHide() {
+      // 用户手动关闭结果窗时终止仍在运行的任务
+      if (this.isRunning && this.activeRun?.stop) {
+        this.activeRun.stop("结果窗口已关闭，任务终止");
+      }
+      this.stopRun();
+    },
     stopRun() {
+      this.clearRunSubscription();
+      this.isRunning = false;
+      this.activeRun = null;
+      this.currentRunId = "";
       this.runResult = [];
       utools.removeSubInput();
       if (!!this.$root.subInputEvent) {
@@ -276,8 +372,10 @@ export default {
       this.frameInitHeight = 0;
     },
     clear() {
-      !!this.ctrlCListener &&
+      if (this.ctrlCListener) {
         document.removeEventListener("keydown", this.ctrlCListener);
+        this.ctrlCListener = null;
+      }
       quickcommand.removeListener();
       quickcommand.closeWaitButton();
     },
@@ -311,6 +409,10 @@ export default {
     },
   },
   unmounted() {
+    // 静默后台命令（earlyExit）在 outPlugin 切路由时继续在后台收尾，不误杀任务
+    if (!this.lastEarlyExit && this.isRunning && this.activeRun?.stop) {
+      this.activeRun.stop("界面已切换，任务终止");
+    }
     this.stopRun();
   },
 };

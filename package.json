@@ -11,7 +11,7 @@
     "build": "quasar build",
     "lint": "eslint --ext .js,.vue ./",
     "format": "prettier --write \"**/*.{js,vue,css,html,md,json}\" --ignore-path .gitignore",
-    "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs"
+    "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js"
   },
   "dependencies": {
     "@lobehub/icons-static-svg": "^1.107.0",

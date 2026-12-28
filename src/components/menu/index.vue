@@ -8,7 +8,7 @@
     transition-show="slide-left"
     transition-hide="slide-right"
     :transition-duration="170"
-    @before-show="section = 'home'"
+    @before-show="section = 'home'; logStore.refresh()"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <header class="row items-center no-wrap">
@@ -76,7 +76,10 @@
               @click="navigate(id)"
             >
               <q-icon :name="item.icon" size="18px" />{{ item.title }}
-              <small v-if="item.premium" class="premium">{{
+              <small v-if="id === 'logs' && logStore.state.activeCount" class="premium">{{
+                logStore.state.activeCount
+              }}</small>
+              <small v-else-if="item.premium" class="premium">{{
                 id === "dock" && !$root.isVIP ? "试用" : "会员"
               }}</small>
               <q-icon v-if="item.dialog" name="open_in_new" size="12px" />
@@ -115,6 +118,10 @@
   <q-dialog v-model="showAIConfig">
     <AIConfig @save="showAIConfig = false" />
   </q-dialog>
+
+  <q-dialog v-model="showLogs">
+    <LogCenterDialog @action="handleLogAction" />
+  </q-dialog>
 </template>
 
 <script>
@@ -126,15 +133,17 @@ import UtilityFeaturesMenu from "components/menu/UtilityFeaturesMenu.vue";
 import EnvConfigMenu from "components/menu/EnvConfigMenu.vue";
 import PersonalizeMenu from "components/menu/PersonalizeMenu.vue";
 import AIConfig from "components/ai/models/AIConfig.vue";
+import LogCenterDialog from "components/logs/LogCenterDialog.vue";
 import DockSettings from "./DockSettings.vue";
 import ThemeStudio from "./ThemeStudio.vue";
 import { utoolsFull } from "js/utools.js";
 import { useCommandManager } from "js/commandManager";
+import { useRunLogStore } from "js/runLogStore";
 
 export default {
   name: "ConfigurationMenu",
   props: { modelValue: Boolean, footerHeight: String },
-  emits: ["update:modelValue"],
+  emits: ["update:modelValue", "log-action"],
   components: {
     AboutThis,
     PanelSetting,
@@ -146,6 +155,7 @@ export default {
     ThemeStudio,
     DockSettings,
     AIConfig,
+    LogCenterDialog,
   },
   data() {
     return {
@@ -157,6 +167,7 @@ export default {
         dock: { title: "桌面悬浮栏", icon: "picture_in_picture_alt", premium: true },
         theme: { title: "外观", icon: "palette", premium: true },
         env: { title: "环境配置", icon: "terminal", dialog: "showEnv" },
+        logs: { title: "日志中心", icon: "receipt_long", dialog: "showLogs" },
         tools: { title: "扩展工具", icon: "widgets" },
         about: {
           title: "关于和帮助",
@@ -165,9 +176,10 @@ export default {
         },
       },
       commandManager: useCommandManager(),
+      logStore: useRunLogStore(),
       showAbout: false,
       showPanelConf: false,
-
+      showLogs: false,
       showAIConfig: false,
       utools: utoolsFull,
     };
@@ -203,6 +215,11 @@ export default {
       this.utools.removeFeature(`panel_${window.hexEncode(this.currentTag)}`);
       this.commandManager.getActivatedFeatures();
       quickcommand.showMessageBox("取消收藏成功");
+    },
+    handleLogAction(payload) {
+      this.showLogs = false;
+      this.$emit("update:modelValue", false);
+      this.$emit("log-action", payload);
     },
   },
 };

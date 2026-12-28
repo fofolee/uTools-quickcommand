@@ -96,7 +96,10 @@ function renderLogs() {
 
 function pushLog(level, args) {
   const text = args.map(formatArg).join(" ");
-  if (level === "error") errorCount += 1;
+  if (level === "error") {
+    errorCount += 1;
+    send("log", { level, text, ts: Date.now() });
+  }
   logs.push({ time: nowTime(), level, text });
   if (logs.length > MAX_LOGS) logs.shift();
   renderLogs();

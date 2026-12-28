@@ -34,19 +34,53 @@ body {
 </style>
 `;
 
+const CONSOLE_LEVELS = ["log", "info", "warn", "error", "debug"];
+
 // 保持旧命令的同步调用和回调语义。cloneDeep 只复制数据，不隔离函数引用。
-function createContext() {
-  const notify =
-    (icon) =>
-    (...args) =>
+function createContext(runContext) {
+  const notify = (level, icon) => (...args) => {
+    if (level === "error") {
+      runContext?.recordError(args.length === 1 ? args[0] : args.join(" "));
+    } else {
+      runContext?.appendLog({ level, stream: "console", args });
+    }
+    if (level === "log" || level === "error") {
       quickcommand.showMessageBox(args.join(" "), icon, 0);
-  const error = notify("error");
+    }
+  };
+  const onError = (err) => {
+    runContext?.recordError(err);
+    quickcommand.showMessageBox(
+      err?.message || String(err || "未知错误"),
+      "error",
+      0
+    );
+  };
+  const consoleProxy = {
+    clear: () => runContext?.clearLogs(),
+  };
+  CONSOLE_LEVELS.forEach((level) => {
+    consoleProxy[level] = notify(level, level === "error" ? "error" : "success");
+  });
+
+  const qcClone = window.lodashM.cloneDeep(quickcommand);
+  if (runContext && typeof quickcommand.runCode === "function") {
+    qcClone.runCode = (code, options = {}) => {
+      const opts =
+        options && typeof options === "object"
+          ? { ...options, runContext }
+          : { runContext };
+      return runContext.trackPromise(quickcommand.runCode(code, opts));
+    };
+  }
+
   return {
-    quickcommand: window.lodashM.cloneDeep(quickcommand),
+    quickcommand: qcClone,
     utools: window.lodashM.cloneDeep(utools),
     parent: undefined,
-    console: { log: notify("success"), error },
-    onerror: (message) => error(message),
+    console: consoleProxy,
+    onerror: (message, source, line, col, err) => onError(err || message),
+    __handleUnhandledRejection: onError,
   };
 }
 
@@ -54,22 +88,43 @@ export default {
   props: {
     html: { type: String, required: true },
     initialHeight: Number,
+    runId: String,
   },
   emits: ["resize"],
   data() {
-    return { height: this.initialHeight || 0, restricted: false };
+    return {
+      height: this.initialHeight || 0,
+      restricted: false,
+      runContext: null,
+      rejectionHandler: null,
+    };
   },
   mounted() {
     const frame = this.$refs.frame;
+    this.runContext = this.runId
+      ? window.qcRunManager?.getActiveRun?.(this.runId) || null
+      : null;
+
     // 部分 HTTP 开发环境禁止访问初始沙箱文档，保留普通页面预览。
     if (!frame.contentDocument) {
       this.restricted = true;
       this.height = 300;
       frame.srcdoc = frameStyle + this.html;
+      this.runContext?.appendLog({
+        level: "warn",
+        stream: "system",
+        text: "当前环境限制跨窗口访问，无法注入插件 API 与捕获内部日志。",
+      });
       return;
     }
     const win = frame.contentWindow;
-    Object.assign(win, createContext());
+    const context = createContext(this.runContext);
+    Object.assign(win, context);
+
+    this.rejectionHandler = (event) => {
+      context.__handleUnhandledRejection(event?.reason || "未捕获的 Promise 异常");
+    };
+    win.addEventListener("unhandledrejection", this.rejectionHandler);
 
     // 在 iframe 元素上监听，避免与命令自己的 window.onload 冲突。
     frame.addEventListener("load", this.onLoad, { once: true });
@@ -87,8 +142,17 @@ export default {
     win.document.body.appendChild(script);
   },
   beforeUnmount() {
-    this.$refs.frame.removeEventListener("load", this.onLoad);
+    const win = this.$refs.frame?.contentWindow;
+    if (win && this.rejectionHandler) {
+      try {
+        win.removeEventListener("unhandledrejection", this.rejectionHandler);
+      } catch {}
+    }
+    this.$refs.frame?.removeEventListener("load", this.onLoad);
     this.observer?.disconnect();
+    if (this.runContext && !this.runContext.isFinished) {
+      this.runContext.finish();
+    }
   },
   methods: {
     onLoad() {

@@ -26,5 +26,6 @@ export default {
     serverStatus: false,
     envPath: "",
     alias: "",
+    disabledLogCodes: [],
   },
 };

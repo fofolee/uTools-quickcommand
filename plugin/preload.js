@@ -24,6 +24,10 @@ window.pinyinMatch = require("pinyin-match");
 window.DOMPurify = DOMPurify;
 
 const { ensureShellPath, runCodeFile } = require("./lib/runCodeFile");
+const { getQuickcommandTempFile, getQuickcommandDataDir } = require("./lib/getQuickcommandFile");
+const { createRunManager, createRunContext } = require("./lib/run");
+const { runSandboxCode } = require("./lib/run/sandboxRunner");
+const { formatError } = require("./lib/run/format");
 const shortCodes = require("./lib/shortCodes");
 const { pluginInfo, getUtoolsPlugins } = require("./lib/getUtoolsPlugins");
 const {
@@ -50,8 +54,9 @@ window.quickcomposer = require("./lib/quickcomposer");
 // 注册 AI Agent 可调用的 MCP 工具（声明在 plugin.json 的 tools 字段里）
 window.qcMcp = require("./lib/quickcommandMcp").internal;
 window.showUb = require("./lib/showDocs");
-window.getQuickcommandTempFile =
-  require("./lib/getQuickcommandFile").getQuickcommandTempFile;
+window.getQuickcommandTempFile = getQuickcommandTempFile;
+window.getQuickcommandDataDir = getQuickcommandDataDir;
+window.qcRunManager = createRunManager();
 
 window.getSharedQcById = async (id) => {
   const url = "https://qc.qaz.ink/home/quick/script/getScript";
@@ -151,81 +156,44 @@ let getSandboxFuns = () => {
   return sandbox;
 };
 
-// 简化报错信息
-let liteErr = (e) => {
-  if (!e) return;
-  if (typeof e === "string") return e;
-  return e.error
-    ? e.error.stack.replace(/([ ] +at.+)|(.+\.js:\d+)/g, "").trim()
-    : e.message;
+window.evalCodeInSandbox = (code, addVars = {}, options = {}) => {
+  const runContext =
+    options.runContext ||
+    createRunContext({
+      code: options.code || "",
+      name: options.name || "沙箱脚本",
+      program: options.program || "quickcommand",
+      trigger: options.trigger || "manual",
+    });
+  return runSandboxCode({
+    code,
+    sandboxBase: getSandboxFuns(),
+    baseQuickcommand: quickcommand,
+    addVars,
+    runContext,
+    awaitResult: true,
+  });
 };
 
-// vm 模块将无法在渲染进程中使用，改用 ses 来执行代码
-const commandContext = (addVars, sandbox) => {
-  const context = Object.assign(addVars, sandbox);
-  context.quickcommand = window.lodashM.cloneDeep(quickcommand);
-  if (addVars.enterData) {
-    context.quickcommand.enterData = addVars.enterData;
-    context.quickcommand.payload = addVars.enterData.payload;
-  }
-  return context;
-};
-
-window.evalCodeInSandbox = (code, addVars = {}) => {
-  const sandboxWithAD = commandContext(addVars, getSandboxFuns());
-  try {
-    return new Compartment(sandboxWithAD).evaluate(code);
-  } catch (error) {
-    throw liteErr(error);
-  }
-};
-
-let isWatchingError = false;
-window.runCodeInSandbox = (code, callback, addVars = {}) => {
-  let sandbox = getSandboxFuns();
-  sandbox.console = {
-    log: (...stdout) => {
-      console.log("Result:", stdout);
-      callback(stdout, null);
-    },
-    error: (...stderr) => {
-      callback(null, stderr);
-    },
-    clear: () => {
-      callback({ __clearQuickcommandRunResult: true }, null);
-    },
-  };
-  const sandboxWithAD = commandContext(addVars, sandbox);
-  try {
-    new Compartment(sandboxWithAD).evaluate(code);
-  } catch (e) {
-    console.log("Error: ", e);
-    callback(null, liteErr(e));
-  }
-  // 自动捕捉错误
-  let cbUnhandledError = (e) => {
-    removeAllListener();
-    console.log("UnhandledError: ", e);
-    callback(null, liteErr(e));
-  };
-
-  let cbUnhandledRejection = (e) => {
-    removeAllListener();
-    console.log("UnhandledRejection: ", e);
-    callback(null, liteErr(e.reason));
-  };
-
-  let removeAllListener = () => {
-    window.removeEventListener("error", cbUnhandledError);
-    window.removeEventListener("unhandledrejection", cbUnhandledRejection);
-    isWatchingError = false;
-  };
-
-  if (!isWatchingError) {
-    window.addEventListener("error", cbUnhandledError);
-    window.addEventListener("unhandledrejection", cbUnhandledRejection);
-    isWatchingError = true;
-  }
+window.runCodeInSandbox = (code, callback, addVars = {}, options = {}) => {
+  const runContext =
+    options.runContext ||
+    window.qcRunManager.startRun({
+      code: options.code || "",
+      name: options.name || "沙箱脚本",
+      program: options.program || "quickcommand",
+      trigger: options.trigger || "manual",
+      autoFinishOnIdle: true,
+    });
+  return runSandboxCode({
+    code,
+    sandboxBase: getSandboxFuns(),
+    baseQuickcommand: quickcommand,
+    addVars,
+    runContext,
+    callback,
+    awaitResult: false,
+  });
 };
 
 window.runCodeFile = runCodeFile;
@@ -243,18 +211,34 @@ window.quickcommandHttpServer = () => {
       if (result) res.write(result);
       res.end();
     };
-    let runUserCode = (res, userVars) => {
-      let cmd = dbStorage.getItem("cfg_serverCode");
+    let runUserCode = (res, userVars, req) => {
+      let cmd = dbStorage.getItem("cfg_serverCode") || "";
+      const runContext = window.qcRunManager.startRun({
+        code: "__server__",
+        name: "快捷命令后台服务",
+        program: "quickcommand",
+        trigger: "server",
+        inputPreview: `${req.method} ${req.url} ${JSON.stringify(userVars || {})}`,
+        autoFinishOnIdle: true,
+      });
       // 不需要返回输出的提前关闭连接
       if (!cmd.includes("console.log")) httpResponse(res, 200);
       window.runCodeInSandbox(
         cmd,
         (stdout, stderr) => {
-          // 错误返回 500
-          if (stderr) return httpResponse(res, 500, stderr.join(" "));
-          return httpResponse(res, 200, stdout.join(" "));
+          // 错误返回 500（兼容字符串与数组）
+          if (stderr) {
+            const errText = Array.isArray(stderr)
+              ? stderr.join(" ")
+              : formatError(stderr).display;
+            return httpResponse(res, 500, errText);
+          }
+          if (stdout && stdout.__clearQuickcommandRunResult) return;
+          const outText = Array.isArray(stdout) ? stdout.join(" ") : String(stdout ?? "");
+          return httpResponse(res, 200, outText);
         },
-        userVars
+        userVars,
+        { runContext }
       );
     };
     httpServer = http.createServer();
@@ -263,7 +247,7 @@ window.quickcommandHttpServer = () => {
         let parsedParams = window.lodashM.cloneDeep(
           url.parse(req.url, true).query
         );
-        runUserCode(res, parsedParams);
+        runUserCode(res, parsedParams, req);
       } else if (req.method === "POST") {
         let data = [];
         req.on("data", (chunk) => {
@@ -280,7 +264,7 @@ window.quickcommandHttpServer = () => {
               url.parse("?" + params, true).query
             );
           }
-          runUserCode(res, parsedParams);
+          runUserCode(res, parsedParams, req);
         });
       } else {
         httpResponse(res, 405);

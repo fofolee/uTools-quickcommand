@@ -5,8 +5,8 @@ import { editorVersionStore as history } from "./editorVersionStore";
 import { aiConversationStore } from "./aiConversationStore";
 import { generateFlowsCode } from "./composer/generateCode";
 
-// 定时任务和 MCP 均等待脚本返回的 Promise 或外部进程退出。
-export async function executeScript(app, command, logger, input) {
+// 定时任务、主框推送和 MCP 均等待脚本返回的 Promise 或外部进程退出。
+export async function executeScript(app, command, logger, input, options = {}) {
   const source =
     command.program === "quickcomposer"
       ? generateFlowsCode(command.flows)
@@ -15,21 +15,52 @@ export async function executeScript(app, command, logger, input) {
     input === undefined
       ? source
       : source.replace(/\{\{input\}\}/g, () => input);
-  if (["quickcommand", "quickcomposer"].includes(command.program)) {
-    await window.evalCodeInSandbox(code, {
-      console: logger,
-      ...(input === undefined
-        ? {}
-        : {
-            enterData: {
-              code: command.features?.code,
-              type: "text",
-              payload: input,
-            },
-          }),
+
+  const ownRunContext = !options.runContext && !!window.qcRunManager;
+  const runContext =
+    options.runContext ||
+    window.qcRunManager?.startRun({
+      code: command.features?.code || "",
+      name: command.features?.explain || command.features?.code || "未命名命令",
+      program: command.program,
+      trigger: options.trigger || "schedule",
+      output: command.output || "",
+      inputPreview: input,
+      autoFinishOnIdle: false,
     });
+
+  const finishOwn = (opts) => {
+    if (ownRunContext && runContext && !runContext.isFinished) {
+      runContext.finish(opts);
+    }
+  };
+
+  if (["quickcommand", "quickcomposer"].includes(command.program)) {
+    try {
+      await window.evalCodeInSandbox(
+        code,
+        {
+          console: logger,
+          ...(input === undefined
+            ? {}
+            : {
+                enterData: {
+                  code: command.features?.code,
+                  type: "text",
+                  payload: input,
+                },
+              }),
+        },
+        { runContext }
+      );
+      finishOwn({ status: "success" });
+    } catch (err) {
+      finishOwn({ status: "error", error: err });
+      throw err;
+    }
     return;
   }
+
   const option =
     command.program === "custom"
       ? command.customOptions
@@ -37,10 +68,20 @@ export async function executeScript(app, command, logger, input) {
   if (
     !option?.bin &&
     !(command.program === "cmd" && window.processPlatform === "win32")
-  )
-    throw Error("当前环境无法后台执行此命令");
+  ) {
+    const err = Error("当前环境无法后台执行此命令");
+    finishOwn({ status: "error", error: err });
+    throw err;
+  }
+
   await new Promise((resolve, reject) => {
-    const child = window.runCodeFile(
+    let settled = false;
+    const settle = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    window.runCodeFile(
       code,
       {
         ...option,
@@ -51,14 +92,21 @@ export async function executeScript(app, command, logger, input) {
       },
       false,
       (stdout, stderr) => {
-        if (stdout) logger.log(stdout);
-        if (stderr) logger.error(stderr);
+        if (stdout) logger?.log?.(stdout);
+        if (stderr) logger?.error?.(stderr);
       },
-      false
-    );
-    child.once("error", reject);
-    child.once("close", (status) =>
-      status === 0 ? resolve() : reject(Error("退出码 " + status))
+      false,
+      {
+        runContext,
+        ownsContext: ownRunContext,
+        onError: (err) => {
+          settle(reject, err);
+        },
+        onExit: (status) => {
+          if (status === 0) settle(resolve);
+          else settle(reject, Error("退出码 " + status));
+        },
+      }
     );
   });
 }
@@ -86,6 +134,16 @@ export function createMcpBridge(app) {
       let timer,
         error,
         finished = false;
+      const runContext = window.qcRunManager?.startRun({
+        code: command.features?.code || "",
+        name: command.features?.explain || command.features?.code || "MCP 命令",
+        program: command.program,
+        trigger: "mcp",
+        output: command.output || "",
+        inputPreview: input ?? "",
+        autoFinishOnIdle: false,
+      });
+
       const record =
         (level) =>
         (...values) => {
@@ -94,6 +152,9 @@ export function createMcpBridge(app) {
           logs.push({ level, args });
           if (level === "log") output.push(...args);
           if (level === "error") error = args.join(" ") || "脚本报告错误";
+          if (command.program === "html") {
+            runContext?.appendLog({ level, stream: "console", args });
+          }
         };
       const logger = Object.fromEntries(
         ["log", "info", "warn", "error", "debug", "clear"].map((level) => [
@@ -103,7 +164,10 @@ export function createMcpBridge(app) {
       );
       async function execute() {
         if (command.program !== "html")
-          return executeScript(app, command, logger, input ?? "");
+          return executeScript(app, command, logger, input ?? "", {
+            trigger: "mcp",
+            runContext,
+          });
         const cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");
         await runHtmlHeadless(cmd, {
           isWidget: isWidgetCommand(command),
@@ -115,14 +179,24 @@ export function createMcpBridge(app) {
         await Promise.race([
           execute(),
           new Promise((_, reject) => {
-            timer = setTimeout(
-              () => reject(Error(`超过${timeout}ms未响应，已停止等待`)),
-              timeout
-            );
+            timer = setTimeout(() => {
+              const timeoutMsg = `超过${timeout}ms未响应，已终止`;
+              runContext?.abort(timeoutMsg, "timeout");
+              reject(Error(timeoutMsg));
+            }, timeout);
           }),
         ]);
+        if (runContext && !runContext.isFinished) {
+          runContext.finish({
+            status: error !== undefined ? "error" : "success",
+            error,
+          });
+        }
       } catch (e) {
         error = String(e?.message || e);
+        if (runContext && !runContext.isFinished) {
+          runContext.finish({ status: "error", error });
+        }
       } finally {
         finished = true;
         clearTimeout(timer);

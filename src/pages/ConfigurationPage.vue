@@ -28,6 +28,7 @@
         :height="footerBarHeight"
         :left="tabBarWidth"
         @add-new="addNewCommand"
+        @log-action="handleLogAction"
       />
     </div>
 
@@ -270,6 +271,17 @@ export default {
       this.commandManager.state.currentCommand =
         this.commandManager.getDefaultCommand(program);
       this.isEditorShow = true;
+    },
+    async handleLogAction(payload) {
+      if (!payload) return;
+      if (payload.type === "run" && payload.code) {
+        this.runCommand(payload.code);
+      } else if (payload.type === "edit" && payload.code) {
+        this.editCommand(payload.code);
+      } else if (payload.type === "diagnose-ai" && payload.prompt) {
+        await this.openWorkbench();
+        this.$refs.workbench?.suggest?.(payload.prompt);
+      }
     },
     handleEditorEvent(event, data) {
       switch (event) {

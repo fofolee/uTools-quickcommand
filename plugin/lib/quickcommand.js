@@ -94,7 +94,10 @@ const quickcommand = {
 
   // 关闭进程
   kill: function (pid, signal = "SIGTERM", cb) {
-    kill(pid, signal, cb);
+    if (typeof cb === "function") {
+      return kill(pid, signal, cb);
+    }
+    return require("./run/processKill").killProcessTree(pid, { signal });
   },
 
   // dom 解析

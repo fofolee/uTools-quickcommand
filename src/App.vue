@@ -145,7 +145,7 @@ export default defineComponent({
       window.isAppVersion4() &&
         this.utools.onMainPush(
           async ({ code, payload }) => {
-            let result = await this.runCommand(code, payload, 5000);
+            let result = await this.runCommand(code, payload, 5000, "mainPush");
             return result.map((x) => {
               return {
                 text: x,
@@ -174,6 +174,9 @@ export default defineComponent({
       this.nativeProfile = Object.assign(
         window.lodashM.cloneDeep(this.nativeProfile),
         nativeProfile
+      );
+      window.qcRunManager?.setDisabledLogCodes?.(
+        this.nativeProfile.disabledLogCodes || []
       );
     },
     saveProfile() {
@@ -281,7 +284,13 @@ export default defineComponent({
     async runScheduledCommand(code) {
       const command = dbManager.getDB("qc_" + code);
       if (!command.program) throw new Error("定时命令已删除");
-      await executeScript(this, command, { log() {}, clear() {}, error: console.error });
+      await executeScript(
+        this,
+        command,
+        { log() {}, info() {}, warn() {}, debug() {}, clear() {}, error: console.error },
+        undefined,
+        { trigger: "schedule" }
+      );
     },
     runCronTask(featureCode, cronExp) {
       this.cronJobs[featureCode]?.stop();
@@ -289,10 +298,35 @@ export default defineComponent({
         this.runCommandSilently(featureCode);
       });
     },
-    runCommand(featureCode, mainInput, timeout = false) {
+    runCommand(featureCode, mainInput, timeout = false, trigger = "schedule") {
       return new Promise((resolve) => {
-        if (timeout) setTimeout(() => resolve([`超过${timeout}ms未响应`]), timeout);
         const command = dbManager.getDB("qc_" + featureCode);
+        if (!command?.program) return resolve([]);
+        let settled = false;
+        let timer = null;
+        const done = (value) => {
+          if (settled) return;
+          settled = true;
+          if (timer) clearTimeout(timer);
+          resolve(value);
+        };
+        const autoFinish = trigger === "schedule";
+        const runContext = window.qcRunManager?.startRun({
+          code: featureCode,
+          name: command.features?.explain || featureCode,
+          program: command.program,
+          trigger,
+          output: command.output || "",
+          inputPreview: mainInput,
+          autoFinishOnIdle: autoFinish,
+        });
+        if (timeout) {
+          timer = setTimeout(() => {
+            const msg = `超过${timeout}ms未响应`;
+            runContext?.abort(msg, "timeout");
+            done([msg]);
+          }, timeout);
+        }
         let commandCode =
           command.program === "quickcomposer"
             ? generateFlowsCode(command.flows)
@@ -300,9 +334,33 @@ export default defineComponent({
         if (mainInput)
           commandCode = commandCode.replace(/\{\{input\}\}/g, mainInput);
         if (["quickcommand", "quickcomposer"].includes(command.program)) {
-          window.runCodeInSandbox(commandCode, (stdout, stderr) => {
-            resolve(stderr ? [stderr.toString()] : stdout);
-          });
+          window.runCodeInSandbox(
+            commandCode,
+            (stdout, stderr) => {
+              if (autoFinish) {
+                // 旧版定时任务交由沙箱生命周期自动收敛，避免多行 log 提前结束
+                done(stderr ? [stderr.toString()] : stdout);
+                return;
+              }
+              if (stderr) {
+                runContext?.finish({ status: "error", error: stderr });
+                done([stderr.toString()]);
+              } else {
+                runContext?.finish({ status: "success" });
+                done(stdout);
+              }
+            },
+            mainInput === undefined
+              ? {}
+              : {
+                  enterData: {
+                    code: featureCode,
+                    type: "text",
+                    payload: mainInput,
+                  },
+                },
+            { runContext }
+          );
         } else {
           let option =
             command.program === "custom"
@@ -315,16 +373,20 @@ export default defineComponent({
             option,
             false,
             (stdout, stderr) => {
-              stderr && resolve([stderr.toString()]);
-              resolve([stdout]);
+              if (stderr) done([stderr.toString()]);
+              else done([stdout]);
             },
-            false
+            false,
+            {
+              runContext,
+              ownsContext: true,
+            }
           );
         }
       });
     },
     runCommandSilently(featureCode) {
-      this.runCommand(featureCode);
+      this.runCommand(featureCode, undefined, false, "schedule");
     },
     updateExp() {
       let exp = dbManager.getDB("cfg_exp");

@@ -2,11 +2,23 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
-function resolveTempDir(dir = "quickcommandTempDir") {
-  const host = typeof window !== "undefined" ? window.utools : global.utools;
-  if (typeof host?.getPluginTempPath === "function") {
+function resolveHost(host) {
+  if (host) return host;
+  return typeof window !== "undefined" ? window.utools : global.utools;
+}
+
+function ensureDir(dir) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+function resolveTempDir(dir = "quickcommandTempDir", host) {
+  const api = resolveHost(host);
+  if (typeof api?.getPluginTempPath === "function") {
     try {
-      const pluginTemp = host.getPluginTempPath();
+      const pluginTemp = api.getPluginTempPath();
       if (typeof pluginTemp === "string" && pluginTemp) {
         return pluginTemp;
       }
@@ -15,24 +27,52 @@ function resolveTempDir(dir = "quickcommandTempDir") {
   return path.join(os.tmpdir(), dir);
 }
 
+function resolveLocalDataDir(subDir = "", host) {
+  const api = resolveHost(host);
+  let baseDir = "";
+  if (typeof api?.getPluginLocalDataPath === "function") {
+    try {
+      const localData = api.getPluginLocalDataPath();
+      if (typeof localData === "string" && localData) {
+        baseDir = localData;
+      }
+    } catch {}
+  }
+  if (!baseDir && typeof api?.getPath === "function") {
+    try {
+      const userData = api.getPath("userData");
+      if (typeof userData === "string" && userData) {
+        baseDir = path.join(userData, "quickcommand");
+      }
+    } catch {}
+  }
+  if (!baseDir) {
+    baseDir = path.join(os.tmpdir(), "quickcommand");
+  }
+  return subDir ? path.join(baseDir, subDir) : baseDir;
+}
+
+const getQuickcommandDataDir = (subDir = "", host) => {
+  return ensureDir(resolveLocalDataDir(subDir, host));
+};
+
 const getQuickcommandTempFile = (ext, name, dir = "quickcommandTempDir") => {
   if (!name) {
     name = `${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
   }
-  const tempDir = resolveTempDir(dir);
-  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  const tempDir = ensureDir(resolveTempDir(dir));
   return path.join(tempDir, ext ? `${name}.${ext}` : name);
 };
 
-const getQuickcommandFolderFile = (name, ext) => {
-  const folderPath = path.join(
-    window.utools.getPath("userData"),
-    "quickcommand"
-  );
-  if (!fs.existsSync(folderPath)) {
-    fs.mkdirSync(folderPath, { recursive: true });
-  }
-  return path.join(folderPath, `${name}.${ext}`);
+const getQuickcommandFolderFile = (name, ext = "", subDir = "", host) => {
+  const folderPath = getQuickcommandDataDir(subDir, host);
+  return path.join(folderPath, ext ? `${name}.${ext}` : name);
 };
 
-module.exports = { getQuickcommandTempFile, getQuickcommandFolderFile };
+module.exports = {
+  resolveTempDir,
+  resolveLocalDataDir,
+  getQuickcommandDataDir,
+  getQuickcommandTempFile,
+  getQuickcommandFolderFile,
+};

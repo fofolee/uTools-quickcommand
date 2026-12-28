@@ -4,6 +4,7 @@ const iconv = require("iconv-lite");
 const createTerminalCommand = require("./createTerminalCommand");
 const { getQuickcommandTempFile } = require("./getQuickcommandFile");
 const programs = require("./programs");
+const { killProcessTree } = require("./run/processKill");
 
 function ensureShellPath(host = global.utools) {
   const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";
@@ -58,16 +59,31 @@ const safeUnlink = (filePath) => {
   } catch {}
 };
 
-const handleProcessOutput = (child, charset, callback, realTime, cleanup) => {
+function createStreamDecoder(encoding) {
+  const enc = encoding || "utf8";
+  try {
+    return iconv.getDecoder(enc);
+  } catch {
+    return iconv.getDecoder("utf8");
+  }
+}
+
+const handleProcessOutput = (
+  child,
+  charset,
+  callback,
+  realTime,
+  cleanup,
+  hooks = {}
+) => {
+  const { runContext, onExit, onError, ownsContext = false } = hooks;
   const chunks = [];
   const errChunks = [];
+  const stdoutDecoder = realTime ? createStreamDecoder(charset.outputCode) : null;
+  const stderrDecoder = realTime ? createStreamDecoder(charset.outputCode) : null;
   let finished = false;
-  const finish = (stdout, stderr) => {
-    if (finished) return;
-    finished = true;
-    cleanup?.();
-    callback(stdout, stderr);
-  };
+  let spawnError = null;
+
   const decodeBuffer = (buffers) => {
     if (!buffers.length) return "";
     const merged = Buffer.concat(buffers);
@@ -76,49 +92,118 @@ const handleProcessOutput = (child, charset, callback, realTime, cleanup) => {
       : merged.toString("utf8");
   };
 
-  child.stdout.on("data", (chunk) => {
+  const finalizeCallback = (stdout, stderr) => {
+    if (finished) return;
+    finished = true;
+    cleanup?.();
+    callback?.(stdout, stderr);
+  };
+
+  const finishContext = ({ exitCode = null, signal = null, err = null } = {}) => {
+    if (!runContext || !ownsContext) return;
+    if (runContext.isFinished) return;
+    if (err) {
+      runContext.finish({ status: "error", exitCode, signal, error: err });
+      return;
+    }
+    if (exitCode !== null && exitCode !== 0) {
+      runContext.finish({
+        status: "error",
+        exitCode,
+        signal,
+        error: `进程异常退出（退出码 ${exitCode}${signal ? `，信号 ${signal}` : ""}）`,
+      });
+      return;
+    }
+    runContext.finish({ status: "success", exitCode, signal });
+  };
+
+  if (child.pid && runContext) {
+    runContext.trackPid(child.pid);
+  }
+
+  child.stdout?.on("data", (chunk) => {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     if (realTime) {
-      const decodedChunk = charset.outputCode
-        ? iconv.decode(chunk, charset.outputCode)
-        : chunk;
-      callback(decodedChunk.toString(), null);
+      const text = stdoutDecoder.write(buf);
+      if (text) {
+        runContext?.appendLog({ level: "log", stream: "stdout", text });
+        callback?.(text, null);
+      }
     } else {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      chunks.push(buf);
     }
   });
 
-  child.stderr.on("data", (errChunk) => {
+  child.stderr?.on("data", (errChunk) => {
+    const buf = Buffer.isBuffer(errChunk) ? errChunk : Buffer.from(errChunk);
     if (realTime) {
-      const decodedChunk = charset.outputCode
-        ? iconv.decode(errChunk, charset.outputCode)
-        : errChunk;
-      callback(null, decodedChunk.toString());
+      const text = stderrDecoder.write(buf);
+      if (text) {
+        runContext?.appendLog({ level: "error", stream: "stderr", text });
+        callback?.(null, text);
+      }
     } else {
-      errChunks.push(
-        Buffer.isBuffer(errChunk) ? errChunk : Buffer.from(errChunk)
-      );
+      errChunks.push(buf);
     }
   });
 
   child.on("error", (err) => {
+    spawnError = err;
+    const message = err?.message || String(err);
+    if (child.pid && runContext) runContext.untrackPid(child.pid);
+    runContext?.recordError(err);
+    onError?.(err);
     if (realTime) {
       cleanup?.();
-      callback(null, err?.message || String(err));
+      callback?.(null, message);
+      finishContext({ err });
     } else {
-      finish(decodeBuffer(chunks), err?.message || String(err));
+      finalizeCallback(decodeBuffer(chunks), message);
+      finishContext({ err });
     }
   });
 
-  child.on("close", () => {
+  child.on("close", (exitCode, signal) => {
+    if (child.pid && runContext) runContext.untrackPid(child.pid);
     if (realTime) {
+      const tailOut = stdoutDecoder.end();
+      const tailErr = stderrDecoder.end();
+      if (tailOut) {
+        runContext?.appendLog({ level: "log", stream: "stdout", text: tailOut });
+        callback?.(tailOut, null);
+      }
+      if (tailErr) {
+        runContext?.appendLog({ level: "error", stream: "stderr", text: tailErr });
+        callback?.(null, tailErr);
+      }
       cleanup?.();
     } else {
-      finish(decodeBuffer(chunks), decodeBuffer(errChunks));
+      const stdout = decodeBuffer(chunks);
+      const stderr = decodeBuffer(errChunks);
+      if (stdout) {
+        runContext?.appendLog({ level: "log", stream: "stdout", text: stdout });
+      }
+      if (stderr) {
+        runContext?.appendLog({ level: "error", stream: "stderr", text: stderr });
+      }
+      finalizeCallback(stdout, stderr);
+    }
+    onExit?.(exitCode, signal);
+    if (!spawnError) {
+      finishContext({ exitCode, signal });
     }
   });
 };
 
-function runCodeFile(cmd, option, terminalOptions, callback, realTime = true) {
+function runCodeFile(
+  cmd,
+  option,
+  terminalOptions,
+  callback,
+  realTime = true,
+  hooks = {}
+) {
   const { bin, argv, ext, charset = {}, scptarg = "", envPath, alias } = option;
   const script = getQuickcommandTempFile(ext);
   const host = typeof window !== "undefined" ? window.utools : global.utools;
@@ -154,11 +239,13 @@ function runCodeFile(cmd, option, terminalOptions, callback, realTime = true) {
     env: processEnv,
   });
 
+  child.terminate = (opts) => killProcessTree(child.pid, opts);
+
   console.log("Running: " + cmdline);
   const cleanup = terminalOptions
     ? null
     : () => tempFiles.forEach(safeUnlink);
-  handleProcessOutput(child, charset, callback, realTime, cleanup);
+  handleProcessOutput(child, charset, callback, realTime, cleanup, hooks);
   return child;
 }
 
@@ -171,6 +258,7 @@ function runCode(code, options = {}) {
       language = isWin ? "cmd" : "shell",
       args = [],
       runInTerminal,
+      runContext,
     } = opts;
 
     const scriptCode =
@@ -188,6 +276,15 @@ function runCode(code, options = {}) {
     }
     const argsStr = args.map(unescapeAndQuote).join(" ");
 
+    let stdoutBuf = "";
+    let stderrBuf = "";
+    let settled = false;
+    const settle = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+
     runCodeFile(
       code,
       {
@@ -196,8 +293,23 @@ function runCode(code, options = {}) {
         scptarg: argsStr,
       },
       runInTerminalOptions,
-      (result, err) => (err ? reject(err) : resolve(result)),
-      false
+      (result, err) => {
+        if (result) stdoutBuf = result;
+        if (err) stderrBuf = err;
+      },
+      false,
+      {
+        runContext,
+        ownsContext: false,
+        onError: (err) => settle(reject, err?.message || String(err)),
+        onExit: (exitCode) => {
+          if (stderrBuf) return settle(reject, stderrBuf);
+          if (exitCode !== null && exitCode !== 0) {
+            return settle(reject, `退出码 ${exitCode}`);
+          }
+          settle(resolve, stdoutBuf);
+        },
+      }
     );
   });
 }

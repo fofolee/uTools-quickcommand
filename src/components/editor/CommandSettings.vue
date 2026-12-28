@@ -205,6 +205,25 @@
           @update:model-value="handlePlatformChange"
           height="38px"
         />
+        <q-separator class="q-my-lg" />
+        <div class="row items-center">
+          <strong>记录运行日志</strong>
+          <q-space />
+          <q-toggle
+            dense
+            aria-label="记录运行日志"
+            :disable="!modelValue.features.code"
+            :model-value="recordLogEnabled"
+            @update:model-value="handleRecordLogChange"
+          />
+        </div>
+        <div class="muted">
+          {{
+            modelValue.features.code
+              ? "关闭后，此命令在本机运行时不会写入日志中心，仍正常显示输出与报错。"
+              : "保存命令后可在本机单独禁用日志记录。"
+          }}
+        </div>
       </section>
     </div>
     <q-separator />
@@ -230,6 +249,7 @@ import MatchRuleEditor from "./MatchRuleEditor.vue";
 import MatchRuleJson from "./MatchRuleJson.vue";
 import WidgetSettings from "./WidgetSettings.vue";
 import { useCommandManager } from "js/commandManager";
+import { useRunLogStore } from "js/runLogStore";
 
 export default {
   components: { CheckGroup, MatchRuleEditor, MatchRuleJson, WidgetSettings },
@@ -242,6 +262,7 @@ export default {
   data() {
     return {
       commandManager: useCommandManager(),
+      logStore: useRunLogStore(),
       tab: this.initialSection,
       showMatchRuleJson: false,
       platformTypes,
@@ -265,6 +286,12 @@ export default {
         ...opt,
         reason: outputRestriction(program, features.mainPush, opt.name, this.isWidget),
       }));
+    },
+    recordLogEnabled() {
+      const code = this.modelValue.features.code;
+      if (!code) return true;
+      const list = this.$root.nativeProfile?.disabledLogCodes || [];
+      return !list.includes(code);
     },
   },
   methods: {
@@ -306,6 +333,11 @@ export default {
     },
     handlePlatformChange(platform) {
       if (platform.length) this.updateFeatures({ platform });
+    },
+    handleRecordLogChange(enabled) {
+      const code = this.modelValue.features.code;
+      if (!code) return;
+      this.logStore.setCommandLogDisabled(this.$root, code, !enabled);
     },
     tagVerify(val, done) {
       done(["默认", "未分类", "搜索结果"].includes(val) ? `_${val}_` : val);

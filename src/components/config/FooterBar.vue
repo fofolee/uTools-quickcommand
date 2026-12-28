@@ -99,7 +99,11 @@
         </q-btn-group>
       </div>
     </div>
-    <ConfigurationMenu v-model="settings" :footer-height="height" />
+    <ConfigurationMenu
+      v-model="settings"
+      :footer-height="height"
+      @log-action="$emit('log-action', $event)"
+    />
   </div>
 </template>
 
@@ -122,7 +126,7 @@ export default {
       required: true,
     },
   },
-  emits: ["add-new"],
+  emits: ["add-new", "log-action"],
   computed: {
     commandSearchKeyword() {
       return this.commandManager.state.commandSearchKeyword;

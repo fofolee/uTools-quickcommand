@@ -10,19 +10,76 @@ export function prepareCommand(source) {
   return command;
 }
 
-export function executeCommand(command, enterData, profile, callback) {
+export function executeCommand(command, enterData, profile, callback, options = {}) {
   const code = assignSpecialVars(command.cmd, enterData);
+  const trigger = options.trigger || "manual";
+  const featureCode = command.features?.code || "";
+  const commandName = command.features?.explain || featureCode || "未命名命令";
+  const runContext =
+    options.runContext ||
+    window.qcRunManager?.startRun({
+      code: featureCode,
+      name: commandName,
+      program: command.program,
+      trigger,
+      output: command.output,
+      inputPreview: enterData?.payload,
+      autoFinishOnIdle: command.program !== "html",
+    });
+
+  const runId = runContext?.runId || "";
+  const stop = (reason = "已手动终止") => {
+    if (!runId) return false;
+    return window.qcRunManager?.stopRun(runId, reason) || false;
+  };
+
+  const makeHandle = (child = null) => ({
+    runId,
+    runContext,
+    child,
+    stop,
+  });
+
   switch (command.program) {
     case "quickcommand":
     case "quickcomposer":
-      window.runCodeInSandbox(code, callback, { enterData });
-      break;
+      window.runCodeInSandbox(code, callback, { enterData }, { runContext });
+      return makeHandle(null);
     case "html":
       callback(code);
-      break;
-    default:
-      return window.runCodeFile(code, getCommandOpt(command, profile),
-        command.output === "terminal" ? {} : false, callback);
+      return makeHandle(null);
+    default: {
+      const inTerminal = command.output === "terminal";
+      if (inTerminal) {
+        runContext?.appendLog({
+          level: "system",
+          stream: "system",
+          text: "已在系统终端中启动执行，无法捕获终端输出与退出码。",
+        });
+      }
+      const child = window.runCodeFile(
+        code,
+        getCommandOpt(command, profile),
+        inTerminal ? {} : false,
+        callback,
+        true,
+        {
+          runContext,
+          ownsContext: true,
+          onExit: (exitCode, signal) => {
+            options.onExit?.(exitCode, signal);
+          },
+          onError: (err) => {
+            options.onError?.(err);
+          },
+        }
+      );
+      if (inTerminal && runContext && !runContext.isFinished) {
+        // 终端模式只记录启动过程，不阻塞日志状态
+        runContext.finish({ status: "success", exitCode: 0 });
+      }
+      return makeHandle(child);
+    }
   }
 }
 

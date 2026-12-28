@@ -22,6 +22,10 @@ export function bindDesktopWidgetHooks(root) {
     onToggleTop: (code, alwaysOnTop) => {
       root.commandManager.updateWidgetAlwaysOnTop(code, alwaysOnTop);
     },
+    onLog: (meta, entry) => {
+      if (meta?.preview) return;
+      window.qcRunManager?.recordExternalLog(meta, entry);
+    },
   });
 }
 

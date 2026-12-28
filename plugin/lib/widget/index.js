@@ -117,6 +117,20 @@ function handleMessage(entry, action, value) {
       close(key);
       if (!preview) hooks.onDisable?.(code);
       return;
+    case "log":
+      if (value && typeof value === "object") {
+        hooks.onLog?.(
+          {
+            code,
+            name: entry.title,
+            program: "html",
+            trigger: "widget",
+            preview,
+          },
+          value
+        );
+      }
+      return;
     default:
       return;
   }

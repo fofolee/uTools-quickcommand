@@ -1,7 +1,20 @@
 <template>
-  <q-btn-group :stretch="stretch" class="text-primary result-menu">
+  <div class="result-menu-wrap row items-center no-wrap">
     <q-btn
-      icon="image"
+      v-if="running && !dense"
+      unelevated
+      no-caps
+      dense
+      icon="stop_circle"
+      label="停止"
+      class="stop-pill-btn"
+      @click="$emit('stop')"
+    >
+      <q-tooltip>终止当前运行 (Ctrl+C)</q-tooltip>
+    </q-btn>
+    <q-btn-group :stretch="stretch" class="text-primary result-menu">
+      <q-btn
+        icon="image"
       label="转图片"
       @click="dataUrlToImg"
       v-show="imagebtn"
@@ -41,8 +54,9 @@
     <q-btn icon="save" v-if="!dense" size="sm" @click="saveResult" dense
       ><q-tooltip>保存到文件</q-tooltip></q-btn
     >
-    <q-btn icon="close" v-close-popup v-show="closebtn" dense size="sm" />
-  </q-btn-group>
+      <q-btn icon="close" v-close-popup v-show="closebtn" dense size="sm" />
+    </q-btn-group>
+  </div>
 </template>
 
 <script>
@@ -53,10 +67,11 @@ export default {
     textbtn: Boolean,
     imagebtn: Boolean,
     closebtn: Boolean,
+    running: Boolean,
     runResult: Array,
     selectText: String,
   },
-  emits: ["updateResult", "showImg"],
+  emits: ["updateResult", "showImg", "stop"],
   computed: {
     /**
      * 处理运行结果数据，同时完成以下任务：
@@ -278,6 +293,39 @@ export default {
 };
 </script>
 <style scoped>
+.result-menu-wrap {
+  gap: 8px;
+}
+
+.stop-pill-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e53935;
+  background: rgba(229, 57, 53, 0.12);
+  border: 1px solid rgba(229, 57, 53, 0.24);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stop-pill-btn:hover {
+  background: rgba(229, 57, 53, 0.2);
+  border-color: rgba(229, 57, 53, 0.36);
+}
+
+.stop-pill-btn :deep(.q-icon) {
+  font-size: 15px;
+  margin-right: 3px;
+}
+
+:global(.body--dark) .stop-pill-btn {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.16);
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
 .result-menu {
   gap: 4px;
 }

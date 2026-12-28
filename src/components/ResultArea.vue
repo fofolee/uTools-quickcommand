@@ -4,6 +4,7 @@
       v-if="showFrame"
       :html="runResult.join('')"
       :initial-height="frameInitHeight"
+      :run-id="runId"
       @resize="$emit('frameLoad', $event)"
     />
     <div
@@ -42,6 +43,7 @@ export default {
     runResultStatus: Boolean,
     runResult: Array,
     frameInitHeight: Number,
+    runId: String,
   },
   computed: {
     showFrame() {
