@@ -1,16 +1,24 @@
 <template>
   <div class="command-composer">
     <slot name="header" />
+    <div v-if="small" class="bg-blue-1 text-blue-9 text-center text-caption">
+      画布空间有限，建议分离窗口后最大化使用
+      <q-btn dense flat size="sm" label="知道了" @click="dismissed = true" />
+    </div>
     <!-- 主体内容 -->
     <div class="composer-body row no-wrap">
       <!-- 左侧命令列表 -->
       <div class="command-section" style="width: 180px">
-        <ComposerList :commands="availableCommands" />
+        <ComposerList
+          @insert="$refs.tabs.insert($event)"
+          :commands="availableCommands"
+        />
       </div>
 
       <!-- 右侧命令流程 -->
       <div class="col command-section">
         <FlowTabs
+          ref="tabs"
           @action="handleAction"
           :disabled-control-buttons="disabledControlButtons"
           :model-value="modelValue"
@@ -35,6 +43,7 @@ export default defineComponent({
   },
   data() {
     return {
+      dismissed: false,
       availableCommands,
     };
   },
@@ -49,6 +58,14 @@ export default defineComponent({
     },
   },
   emits: ["action", "update:modelValue"],
+  computed: {
+    small() {
+      return (
+        !this.dismissed &&
+        (this.$q.screen.width < 1000 || this.$q.screen.height < 620)
+      );
+    },
+  },
   methods: {
     handleAction(actionType, actionData) {
       // 直接转发事件和代码

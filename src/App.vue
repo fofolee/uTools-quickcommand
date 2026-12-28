@@ -70,7 +70,9 @@ export default defineComponent({
       return this.membership.active;
     },
     activeTheme() {
-      return this.previewTheme || themes.find(t => t.id === this.profile.themeId);
+      return (
+        this.previewTheme || themes.find((t) => t.id === this.profile.themeId)
+      );
     },
     accentColor() {
       return this.previewTheme?.accent || this.profile.primaryColor;
@@ -96,6 +98,25 @@ export default defineComponent({
   created: function () {
     // 给 preload 里的 MCP 工具用的桥接（运行命令需要界面侧的命令运行器）
     window.qcBridge = createMcpBridge(this);
+    const active = new Set();
+    window.quickcomposer.invoke = async (id, input = "") => {
+      const command = this.commandManager.state.allQuickCommands[id];
+      if (!command) throw Error("找不到命令 " + id);
+      if (active.has(id)) throw Error("重复或循环调用 " + id);
+      active.add(id);
+      try {
+        const result = await window.qcBridge.runCommand(
+          command,
+          String(input),
+          60000,
+          "composer"
+        );
+        if (!result.ok) throw Error(result.error);
+        return result.output;
+      } finally {
+        active.delete(id);
+      }
+    };
     // Agent 改了命令后刷新列表
     window.addEventListener("qc:mcp-changed", () => {
       this.commandManager.getAllQuickCommands();
@@ -287,7 +308,14 @@ export default defineComponent({
       await executeScript(
         this,
         command,
-        { log() {}, info() {}, warn() {}, debug() {}, clear() {}, error: console.error },
+        {
+          log() {},
+          info() {},
+          warn() {},
+          debug() {},
+          clear() {},
+          error: console.error,
+        },
         undefined,
         { trigger: "schedule" }
       );

@@ -64,3 +64,6 @@ export const ScriptEditor = defineAsyncComponent(() =>
 export const AskAIEditor = defineAsyncComponent(() =>
   import("src/components/composer/ai/AskAIEditor.vue")
 );
+export const InvokeEditor = defineAsyncComponent(() =>
+  import("components/composer/script/InvokeEditor.vue")
+);

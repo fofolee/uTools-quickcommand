@@ -127,7 +127,7 @@ export function createMcpBridge(app) {
       history.clearVersions(code);
       aiConversationStore.clearConversation(code);
     },
-    async runCommand(command, input, timeout) {
+    async runCommand(command, input, timeout, trigger = "mcp") {
       const start = Date.now();
       const logs = [],
         output = [];
@@ -138,7 +138,7 @@ export function createMcpBridge(app) {
         code: command.features?.code || "",
         name: command.features?.explain || command.features?.code || "MCP 命令",
         program: command.program,
-        trigger: "mcp",
+        trigger,
         output: command.output || "",
         inputPreview: input ?? "",
         autoFinishOnIdle: false,
@@ -165,7 +165,7 @@ export function createMcpBridge(app) {
       async function execute() {
         if (command.program !== "html")
           return executeScript(app, command, logger, input ?? "", {
-            trigger: "mcp",
+            trigger,
             runContext,
           });
         const cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");

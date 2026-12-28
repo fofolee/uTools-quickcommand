@@ -1,101 +1,70 @@
 <template>
   <div class="composer-flow">
-    <ChainStyles ref="chainStyles" :commands="commands" />
-
-    <q-scroll-area class="command-scroll" ref="scrollArea">
-      <div
-        class="command-flow-container"
-        @dragover.prevent="onDragOver"
-        @drop="onDrop"
-        @dragleave.prevent="onDragLeave"
-      >
-        <draggable
-          :list="commands"
-          group="commands"
-          item-key="id"
-          class="flow-list"
-          :animation="0"
-          :delay="50"
-          handle=".drag-handle"
-          @start="onDragStart"
-          @end="onDragEnd"
-          @change="onDragChange"
-        >
-          <template #item="{ element, index }">
-            <transition name="slide-fade" mode="out-in" appear>
-              <div
-                :key="element.id"
-                class="flow-item"
-                :class="{
-                  'insert-before': dragIndex === index,
-                  'insert-after':
-                    dragIndex === commands.length &&
-                    index === commands.length - 1,
-                  ...getCollapsedChainClass(index),
-                  ...getChainGroupClass(index),
-                }"
-              >
-                <ComposerCard
-                  v-model="commands[index]"
-                  :command-index="index"
-                  @remove="removeCommand(index)"
-                  @run="$emit('action', 'run', $event)"
-                  @add-branch="addBranch"
-                  @toggle-collapse="handleChainCollapse"
-                  @add-command="handleAddCommand($event, index)"
-                  @toggle-chain-disable="handleToggleChainDisable"
-                />
-              </div>
-            </transition>
-          </template>
-        </draggable>
-        <DropArea v-if="commands.length === 0" type="empty" />
-        <DropArea v-else type="add" />
+    <FlowCanvas
+      ref="canvas"
+      :commands="commands"
+      :selected="selected"
+      @select="selected = $event"
+      @insert="insert"
+      @change="commands = $event"
+    />
+    <aside v-show="current">
+      <div class="row items-center q-mb-sm">
+        <b>步骤 {{ index + 1 }} · 节点配置</b><q-space />
+        <q-btn
+          flat
+          dense
+          label="移到开头"
+          v-if="index > 0 && !current?.chainId"
+          @click="moveFirst"
+        />
+        <q-btn flat dense icon="close" @click="selected = null" />
       </div>
-    </q-scroll-area>
+      <div
+        v-for="(cmd, i) in commands"
+        :key="cmd.id"
+        v-show="cmd.id === selected"
+      >
+        <ComposerCard
+          v-model="commands[i]"
+          :command-index="i"
+          @remove="removeCommand(i)"
+          @run="$emit('action', 'run', $event)"
+          @add-branch="addBranch"
+          @toggle-collapse="handleChainCollapse"
+          @add-command="handleAddCommand($event, i)"
+          @toggle-chain-disable="handleToggleChainDisable"
+        />
+      </div>
+      <div class="text-caption q-mt-md text-grey">
+        点击左侧操作可在此步骤后插入节点
+      </div>
+    </aside>
   </div>
 </template>
-
 <script>
-import { defineComponent } from "vue";
-import draggable from "vuedraggable";
+import FlowCanvas from "./canvas/FlowCanvas.vue";
+import { connect } from "js/composer/graph";
 import ComposerCard from "./ComposerCard.vue";
-import ChainStyles from "./flow/ChainStyles.vue";
-import DropArea from "./flow/DropArea.vue";
 import { findCommandByValue } from "js/composer/composerConfig";
 import { getUniqueId } from "js/common/uuid";
-
-// 拖拽前的命令列表，非响应式
-let commandsBeforeDrag = [];
-
-export default defineComponent({
-  name: "ComposerFlow",
-  components: {
-    draggable,
-    ComposerCard,
-    ChainStyles,
-    DropArea,
-  },
+export default {
+  components: { FlowCanvas, ComposerCard },
   props: {
-    modelValue: {
-      type: Array,
-      required: true,
-      default: () => [],
-    },
-    showCloseButton: {
-      type: Boolean,
-      default: true,
-    },
+    modelValue: { type: Array, required: true },
+    showCloseButton: Boolean,
   },
-  emits: ["update:modelValue", "add-command", "action"],
+  emits: ["update:modelValue", "action"],
   data() {
-    return {
-      dragIndex: -1,
-      isDragging: false,
-      draggedCommand: null,
-    };
+    return { selected: null };
   },
   computed: {
+    index() {
+      return this.commands.findIndex((c) => c.id === this.selected);
+    },
+    current() {
+      return this.commands[this.index];
+    },
     commands: {
       get() {
         return this.modelValue;
@@ -106,186 +75,31 @@ export default defineComponent({
     },
   },
   methods: {
-    getChainGroupClass(index) {
-      return this.$refs.chainStyles?.getChainGroupClass(index) || {};
+    moveFirst() {
+      this.commands = connect(this.commands, -1, this.index);
+      this.$nextTick(() => this.$refs.canvas.layout());
     },
-    getPlaceholder(element, index) {
-      return element.desc;
-    },
-    // 拖拽开始
-    onDragStart(event) {
-      // 保存拖拽前的命令列表
-      commandsBeforeDrag = [...this.commands];
-      this.isDragging = true;
-      // 拖拽的命令
-      this.draggedCommand = this.commands[event.oldIndex];
-      // 如果是链式命令的拖拽，先折叠
-      if (this.isFirstCommandInChain(this.draggedCommand)) {
-        this.handleChainCollapse({
-          chainId: this.draggedCommand.chainId,
-          isCollapsed: false,
-        });
-      }
-    },
-    // 拖拽结束
-    onDragEnd() {
-      this.isDragging = false;
-      this.dragIndex = -1;
-      this.draggedCommand = null;
-      commandsBeforeDrag = [];
-    },
-    // 拖拽生效
-    onDragChange(event) {
-      const oldCommands = [...commandsBeforeDrag];
-      let newCommands = [...this.commands];
-
-      if (event.moved) {
-        const { oldIndex, newIndex } = event.moved;
-        const draggedCommand = oldCommands[oldIndex];
-
-        // 检查新位置是否在折叠的链中
-        let adjustedNewIndex = newIndex;
-        for (let i = 0; i < newCommands.length; i++) {
-          const cmd = newCommands[i];
-          if (cmd?.chainId && cmd.isCollapsed) {
-            const { startIndex, endIndex } = this.getChainIndex(
-              cmd.chainId,
-              newCommands
-            );
-            // 如果新位置在折叠的链中间，调整到链的后面
-            if (newIndex > startIndex && newIndex <= endIndex) {
-              adjustedNewIndex = endIndex + 1;
-              break;
-            }
-          }
-        }
-
-        if (draggedCommand.chainId) {
-          newCommands = this.handleChainCommandDrag(
-            draggedCommand,
-            oldCommands,
-            adjustedNewIndex
-          );
-        } else {
-          // 处理普通命令的拖拽
-          newCommands = oldCommands.filter(
-            (cmd) => cmd.id !== draggedCommand.id
-          );
-          newCommands.splice(adjustedNewIndex, 0, draggedCommand);
-        }
-      }
-
-      this.$emit("update:modelValue", newCommands);
-    },
-    // 拖拽经过
-    onDragOver(event) {
-      if (!this.isDragging) {
-        const items = this.$el.querySelectorAll(".flow-item");
-        const mouseY = event.clientY;
-
-        // 找到最近的插入位置
-        let closestIndex = -1;
-        let minDistance = Infinity;
-        let lastVisibleIndex = -1;
-
-        items.forEach((item, index) => {
-          // 跳过隐藏的命令
-          if (item.classList.contains("collapsed-chain-hidden")) {
-            return;
-          }
-
-          const itemRect = item.getBoundingClientRect();
-          const itemCenter = itemRect.top + itemRect.height / 2;
-          const distance = Math.abs(mouseY - itemCenter);
-
-          if (distance < minDistance) {
-            minDistance = distance;
-            closestIndex = index;
-          }
-          lastVisibleIndex = index;
-        });
-
-        // 如果最近的是折叠的链式命令
-        if (closestIndex !== -1) {
-          const command = this.commands[closestIndex];
-          if (command?.chainId && command.isCollapsed) {
-            // 找到这个链的结束位置
-            const { endIndex } = this.getChainIndex(command.chainId);
-            // 如果鼠标在链式命令的下半部分，将插入位置设置到链的后面
-            const closestItem = items[closestIndex];
-            const itemRect = closestItem.getBoundingClientRect();
-            const itemCenter = itemRect.top + itemRect.height / 2;
-            if (mouseY > itemCenter) {
-              closestIndex = endIndex + 1;
-            }
-          }
-        }
-
-        // 如果鼠标在最后一个可见元素下方，则设置为末尾
-        const lastVisibleItem = items[lastVisibleIndex];
-        if (
-          lastVisibleItem &&
-          mouseY > lastVisibleItem.getBoundingClientRect().bottom
-        ) {
-          closestIndex = this.commands.length;
-        }
-
-        this.dragIndex = closestIndex;
-      }
-    },
-    // 拖拽离开
-    onDragLeave() {
-      if (!this.isDragging) {
-        this.dragIndex = -1;
-      }
-    },
-    // 从命令列表拖到命令流程的事件，非命令流程内部拖拽
-    onDrop(event) {
-      try {
-        const actionData = event.dataTransfer.getData("action");
-        if (!actionData) return;
-
-        const parsedAction = JSON.parse(actionData);
-        const commandChain = parsedAction.commandChain;
-        const newCommand = this.createNewCommand(parsedAction);
-        let newCommands = [...this.commands];
-
-        if (!commandChain) {
-          // 处理单个命令
-          if (this.dragIndex >= 0) {
-            newCommands.splice(this.dragIndex, 0, newCommand);
-          } else {
-            newCommands.push(newCommand);
-          }
-        } else {
-          // 处理链式命令
-          const chainId = getUniqueId();
-          let insertIndex =
-            this.dragIndex >= 0 ? this.dragIndex : newCommands.length;
-
-          // 按顺序插入命令
-          for (const commandType of commandChain) {
-            const commandItem = {
-              ...newCommand,
-              id: getUniqueId(),
-              commandType,
-              chainId,
-            };
-            newCommands.splice(insertIndex, 0, commandItem);
-            insertIndex++; // 更新插入位置，确保命令按顺序排列
-          }
-        }
-
-        this.$emit("update:modelValue", newCommands);
-        this.dragIndex = -1;
-      } catch (error) {}
-    },
-    createNewCommand(parsedAction) {
-      const newCommand = {
-        ...parsedAction,
+    insert(action, point) {
+      const command = window.lodashM.cloneDeep(
+        findCommandByValue(action.value)
+      );
+      if (!command) return;
+      const items = command.commandChain || [null],
+        chainId = getUniqueId();
+      const added = items.map((commandType, i) => ({
+        ...command,
         id: getUniqueId(),
-      };
-      return newCommand;
+        ...(commandType ? { commandType, chainId } : {}),
+        ...(point ? { position: { x: point.x + i * 266, y: point.y } } : {}),
+      }));
+      let index = this.index < 0 ? this.commands.length : this.index + 1;
+      if (this.current?.chainId && this.current.isCollapsed)
+        index = this.getChainIndex(this.current.chainId).endIndex + 1;
+      const next = this.commands.slice();
+      next.splice(index, 0, ...added);
+      this.commands = next;
+      this.selected = added[0].id;
+      if (!point) this.$nextTick(() => this.$refs.canvas.fit());
     },
     isFirstCommandInChain(command) {
       if (!command.commandChain) return false;
@@ -355,47 +169,6 @@ export default defineComponent({
         this.$emit("update:modelValue", newCommands);
       }
     },
-    // 获取链式命令的折叠样式
-    getCollapsedChainClass(index) {
-      const command = this.commands[index];
-
-      // 检查当前命令是否在某个折叠的链中
-      for (let i = index - 1; i >= 0; i--) {
-        const prevCommand = this.commands[i];
-        if (!prevCommand?.chainId) continue;
-
-        // 找到链式命令
-        const { startIndex, endIndex } = this.getChainIndex(
-          prevCommand.chainId
-        );
-        if (i === startIndex && prevCommand.isCollapsed) {
-          // 如果这个链式命令是折叠的，且当前命令在这个链的范围内
-          if (index > startIndex && index <= endIndex) {
-            return { "collapsed-chain-hidden": true };
-          }
-        }
-      }
-
-      // 只有当命令不在任何折叠的链中时，才检查它自己的折叠状态
-      if (
-        command?.chainId &&
-        this.isFirstCommandInChain(command) &&
-        command.isCollapsed
-      ) {
-        return { "collapsed-chain-start": true };
-      }
-
-      return {};
-    },
-    handleAction(action, payload) {
-      if (action === "collapseAll") {
-        this.collapseAll();
-      } else if (action === "expandAll") {
-        this.expandAll();
-      } else {
-        this.$emit("action", action, payload);
-      }
-    },
     getChainIndex(chainId, commands = this.commands) {
       const startIndex = commands.findIndex((cmd) => cmd.chainId === chainId);
       const endIndex = commands.findLastIndex((cmd) => cmd.chainId === chainId);
@@ -403,13 +176,17 @@ export default defineComponent({
     },
     copyCommands(commands) {
       // 生成新的chainId
-      const newChainId = getUniqueId();
+      const ids = new Map();
       // 复制并修改每个命令
       const newCommands = [];
       commands.forEach((cmd) => {
         const copiedCommand = window.lodashM.cloneDeep(cmd);
         copiedCommand.id = getUniqueId();
-        if (copiedCommand.chainId) copiedCommand.chainId = newChainId;
+        delete copiedCommand.position;
+        if (cmd.chainId) {
+          if (!ids.has(cmd.chainId)) ids.set(cmd.chainId, getUniqueId());
+          copiedCommand.chainId = ids.get(cmd.chainId);
+        }
         newCommands.push(copiedCommand);
       });
       return newCommands;
@@ -432,7 +209,8 @@ export default defineComponent({
         } else {
           // 单个命令的复制逻辑
           const newCommand = {
-            ...command,
+            ...window.lodashM.cloneDeep(command),
+            position: undefined,
             id: getUniqueId(),
           };
           const newCommands = [...this.commands];
@@ -473,54 +251,6 @@ export default defineComponent({
       this.$emit("update:modelValue", newCommands);
     },
     // 检查链式命令的顺序
-    checkChainOrders(commands, chainId) {
-      // 获取该链的起始和结束位置
-      const { startIndex, endIndex } = this.getChainIndex(chainId, commands);
-
-      // 如果没有找到命令，返回true
-      if (startIndex === -1 || endIndex === -1) return true;
-
-      // 获取该链的所有命令
-      const chainCommands = commands.slice(startIndex, endIndex + 1);
-      const commandChain = chainCommands[0].commandChain;
-      const firstCommand = chainCommands[0];
-      const lastCommand = chainCommands[chainCommands.length - 1];
-
-      // 第一个命令必须是chainCommands的第一个命令
-      if (firstCommand.commandType !== commandChain[0]) return false;
-      // 最后一个命令必须是chainCommands的最后一个命令
-      if (lastCommand.commandType !== commandChain[commandChain.length - 1])
-        return false;
-      return true;
-    },
-    // 处理链式命令的拖拽
-    handleChainCommandDrag(draggedCommand, oldCommands, newIndex) {
-      let newCommands = [...this.commands];
-
-      if (this.isFirstCommandInChain(draggedCommand)) {
-        const { startIndex, endIndex } = this.getChainIndex(
-          draggedCommand.chainId,
-          oldCommands
-        );
-
-        const chainCommands = oldCommands.slice(startIndex, endIndex + 1);
-        newCommands = oldCommands.filter(
-          (cmd) => !chainCommands.some((chainCmd) => chainCmd.id === cmd.id)
-        );
-        newCommands.splice(newIndex, 0, ...chainCommands);
-      } else {
-        // 检查当前链的命令顺序
-        const isValidOrder = this.checkChainOrders(
-          newCommands,
-          draggedCommand.chainId
-        );
-        if (!isValidOrder) {
-          newCommands = [...oldCommands];
-        }
-      }
-
-      return newCommands;
-    },
     // 链式命令折叠
     handleChainCollapse(event) {
       const chainId = event.chainId;
@@ -541,164 +271,22 @@ export default defineComponent({
       this.$emit("update:modelValue", newCommands);
     },
   },
-  mounted() {
-    // 当高度超过1000时，会出现非预期的自动滚动，暂时找不到原因，先强制滚动到顶部
-    this.$nextTick(() => {
-      this.$refs.scrollArea.setScrollPosition("vertical", 0);
-    });
-  },
-});
+};
 </script>
-
 <style scoped>
-.composer-flow {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  border-radius: 10px;
-}
-
-.flex-grow {
-  flex-grow: 1;
-}
-
-.command-scroll {
-  flex: 1;
-  overflow: hidden;
-  border-radius: 10px;
-}
-
-.command-flow-container {
-  padding: 8px;
-  border-radius: 4px;
-  transition: all 0.3s ease;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-
-/* 滑动淡出动画 */
-.slide-fade-enter-active,
-.slide-fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.slide-fade-enter-from {
-  opacity: 0;
-  transform: translateX(-30px);
-}
-
-.slide-fade-leave-to {
-  opacity: 0;
-  transform: translateX(30px);
-}
-
-/* 拖拽指示器基础样式 */
-.flow-item::before,
-.flow-item::after {
-  content: "";
+aside {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(0, 0, 0, 0.08) 10%,
-    rgba(0, 0, 0, 0.15) 50%,
-    rgba(0, 0, 0, 0.08) 90%,
-    transparent
-  );
-  opacity: 0;
-  transform: scaleX(0.95) translateY(0);
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: none;
-  filter: blur(0.2px);
-  z-index: 1;
+  top: 14px;
+  right: 14px;
+  bottom: 74px;
+  width: min(510px, 54%);
+  border-radius: 14px;
+  background: white;
+  padding: 16px;
+  overflow: auto;
+  box-shadow: 0 8px 32px #14264724;
 }
-
-.flow-item::before {
-  top: -1px;
-}
-
-.flow-item::after {
-  bottom: -1px;
-}
-
-/* 激活状态 - 插入到元素之前 */
-.flow-item.insert-before::before {
-  opacity: 1;
-  transform: scaleX(1) translateY(0);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.03), 0 0 4px rgba(0, 0, 0, 0.05);
-}
-
-/* 激活状态 - 插入到最后 */
-.flow-item.insert-after::after {
-  opacity: 1;
-  transform: scaleX(1) translateY(0);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.03), 0 0 4px rgba(0, 0, 0, 0.05);
-}
-
-/* 流程卡片 */
-.flow-item {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  margin: 3px 0;
-  border-radius: 5px;
-  display: grid;
-  grid-template-rows: 1fr;
-}
-
-/* 隐藏的链式命令 */
-.collapsed-chain-hidden {
-  grid-template-rows: 0fr !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  overflow: hidden !important;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.collapsed-chain-hidden > * {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.flow-item.chain-start {
-  border-radius: 5px 5px 0 0;
-  margin: 0;
-}
-
-.flow-item.chain-start.collapsed-chain-start {
-  border-radius: 5px;
-}
-
-.flow-item.chain-middle {
-  border-radius: 0;
-  margin: 0;
-}
-
-.flow-item.chain-end {
-  border-radius: 0 0 5px 5px;
-  margin: 0;
-}
-
-.flow-item.insert-before {
-  transform: translateY(3px);
-}
-
-.flow-item.insert-after {
-  transform: translateY(-3px);
-}
-
-/* 拖拽时相邻元素的间距调整 */
-.flow-item.insert-before + .flow-item {
-  transform: translateY(3px);
-}
-
-.flow-item.sortable-ghost {
-  opacity: 0.5;
-  border: 1px solid var(--q-primary);
+.body--dark aside {
+  background: #252932;
 }
 </style>

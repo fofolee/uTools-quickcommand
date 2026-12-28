@@ -83,7 +83,7 @@
         v-model="showFlowManager"
         :flow="flow"
         :variables="flow.customVariables"
-        @update-flow="updateFlows(flow)"
+        @update:flow="Object.assign(flow, $event)"
         :is-main-flow="flow.id === 'main'"
         :output-variables="outputVariables"
         :global-variables="pluginGlobalVariables"
@@ -306,6 +306,11 @@ export default defineComponent({
     };
   },
   methods: {
+    insert(command) {
+      this.$refs.flowRefs
+        .find((f) => f.$el.parentElement.style.display !== "none")
+        ?.insert(command);
+    },
     generateFlowName(baseName = "func_") {
       return (
         baseName +

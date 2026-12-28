@@ -3,6 +3,17 @@ export const scriptCommands = {
   icon: "integration_instructions",
   commands: [
     {
+      label: "调用已有命令",
+      value: "quickcomposer.invoke",
+      component: "InvokeEditor",
+      asyncMode: "await",
+      outputs: {
+        label: "命令输出",
+        suggestName: "commandOutput",
+        typeName: "数组",
+      },
+    },
+    {
       value: "injectJs",
       label: "注入代码",
       icon: "script",

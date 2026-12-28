@@ -55,6 +55,8 @@
                     :key="command.value"
                     class="command-item"
                     draggable="true"
+                    clickable
+                    @click="$emit('insert', command)"
                     @dragstart="onDragStart($event, command)"
                   >
                     <div class="drag-icon-left">
@@ -87,6 +89,7 @@ import { commandCategories } from "js/composer/composerConfig";
 
 export default defineComponent({
   name: "ComposerList",
+  emits: ["insert"],
   props: {
     commands: {
       type: Array,
