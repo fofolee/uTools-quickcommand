@@ -55,15 +55,18 @@
               <span class="badge" :style="{ background: color(r.n) }"
                 ><q-icon :name="nodeIcon(r.n)"
               /></span>
-              <div class="text">
+              <div class="text line">
                 <div class="line">
-                  <b class="ellipsis">{{ r.n.label }}</b
+                  <b class="ellipsis" :title="r.n.label">{{ r.n.label }}</b
                   ><small v-if="r.disabled">停用</small
                   ><small v-else-if="r.n.wait === 'callback'">后台</small>
                 </div>
-                <small class="ellipsis" v-if="subtitle(r.n) !== '点击设置'">{{
-                  subtitle(r.n)
-                }}</small>
+                <small
+                  class="ellipsis"
+                  :title="subtitle(r.n)"
+                  v-if="subtitle(r.n) !== '点击设置'"
+                  >{{ subtitle(r.n) }}</small
+                >
               </div>
               <button
                 v-if="r.target"
@@ -76,30 +79,30 @@
                 }}</span
                 ><q-icon name="arrow_forward" />
               </button>
-              <small class="num">{{ String(r.number).padStart(2, "0") }}</small>
-            </div>
-            <div class="ports" v-if="r.ports.length">
-              <span
-                v-for="p in r.ports"
-                :key="p.id"
-                class="line port"
-                :title="p.path || p.symbol"
-              >
-                <q-icon :name="outputIcon(r.n, p)" /><b class="ellipsis">{{
-                  p.label || "未命名"
-                }}</b
-                ><code
-                  v-if="(p.path || p.symbol) !== p.label"
-                  class="ellipsis"
-                  >{{ p.path || p.symbol }}</code
+              <div class="ports" v-if="r.ports.length">
+                <span
+                  v-for="p in r.ports"
+                  :key="p.id"
+                  class="line port"
+                  :title="p.path || p.symbol"
                 >
-              </span>
-              <span v-if="r.n.writeTo" class="line"
-                ><q-icon name="east" /><q-icon name="data_object" />{{
-                  info.flow.locals.find((p) => p.id === r.n.writeTo)?.label ||
-                  "变量已移除"
-                }}</span
-              >
+                  <q-icon :name="outputIcon(r.n, p)" /><b class="ellipsis">{{
+                    p.label || "未命名"
+                  }}</b
+                  ><code
+                    v-if="(p.path || p.symbol) !== p.label"
+                    class="ellipsis"
+                    >{{ p.path || p.symbol }}</code
+                  >
+                </span>
+                <span v-if="r.n.writeTo" class="line"
+                  ><q-icon name="east" /><q-icon name="data_object" />{{
+                    info.flow.locals.find((p) => p.id === r.n.writeTo)?.label ||
+                    "变量已移除"
+                  }}</span
+                >
+              </div>
+              <small class="num">{{ String(r.number).padStart(2, "0") }}</small>
             </div>
           </div>
         </div>
@@ -132,7 +135,7 @@ const { subtitle } = useNodePreview(() => props.info.flow.nodes);
   background: var(--ground);
 }
 header {
-  padding: 15px 18px;
+  padding: 9px 16px;
   border-bottom: 1px solid var(--edge);
   background: var(--paper);
 }
@@ -147,7 +150,7 @@ header > i,
 }
 .tree {
   overflow: auto;
-  padding: 18px 20px;
+  padding: 12px 16px;
 }
 .end {
   font-weight: 600;
@@ -162,13 +165,13 @@ header > i,
 }
 .step,
 .empty {
-  padding: 5px 0 5px 18px;
+  padding: 2px 0 2px 14px;
   position: relative;
   margin-left: 9px;
   border-left: 1px solid var(--wire);
 }
 .step {
-  padding-left: calc(18px + var(--depth) * 22px);
+  padding-left: calc(14px + var(--depth) * 22px);
 }
 .rail {
   position: absolute;
@@ -182,7 +185,7 @@ header > i,
   position: absolute;
   left: calc(var(--depth) * 22px);
   top: 50%;
-  width: 18px;
+  width: 14px;
   border-top: 1px solid var(--wire);
 }
 .route {
@@ -191,39 +194,52 @@ header > i,
   padding-left: 4px;
 }
 .node {
-  padding: 10px 12px;
+  padding: 5px 9px;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--base);
-  min-width: 222px;
+  min-width: 250px;
 }
 .badge {
   display: grid;
   place-items: center;
-  width: 29px;
-  height: 29px;
+  width: 23px;
+  height: 23px;
   color: white;
-  border-radius: 9px;
+  border-radius: 6px;
   flex: none;
-  font-size: 17px;
+  font-size: 15px;
 }
 .text {
   flex: 1;
   min-width: 0;
   font-size: 13px;
-  margin-left: 3px;
+  margin-left: 1px;
 }
-.text small {
-  display: block;
+.text > .line {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.text > .line:not(:only-child) {
+  max-width: 60%;
+}
+.text .line small {
+  flex: none;
+}
+.text > small {
+  min-width: 0;
 }
 .num {
+  flex: none;
   font: 12px monospace;
 }
 .ports {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 7px 0 0 39px;
+  gap: 3px;
+  justify-content: flex-end;
+  max-width: 44%;
+  min-width: 0;
   font-size: 12px;
   color: var(--sub);
 }
@@ -231,8 +247,13 @@ header > i,
   color: var(--blue);
   background: var(--wash);
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 1px 6px;
+  gap: 4px;
   max-width: 100%;
+}
+.ports > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .port code {
   color: var(--sub);
@@ -250,7 +271,8 @@ header > i,
   padding-block: 30px;
 }
 .node button {
-  max-width: 48%;
+  max-width: 32%;
+  padding: 2px 5px;
   font-size: 12px;
 }
 </style>
