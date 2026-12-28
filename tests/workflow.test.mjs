@@ -1,28 +1,20 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { parseCode } from "../src/js/composer/parseCode.js";
-import { generateFlowsCode } from "../src/js/composer/generateCode.js";
-import { controlCommands } from "../src/js/composer/commands/controlCommands.js";
-import { notifyCommands } from "../src/js/composer/commands/notifyCommands.js";
+import { importScript as parse } from "../src/blueprint/core/importScript.js";
+import { compile as generateFlowsCode } from "../src/blueprint/core/compile.js";
+import { upgrade } from "../src/blueprint/core/legacy.js";
 import {
-  readFlows,
-  writeFlow,
-  flatten,
-  createStep,
-  locate,
-  addArm,
-  remove,
-  move,
-  duplicate,
-  after,
-} from "../src/js/composer/workflow/model.js";
-import { layout } from "../src/js/composer/workflow/layout.js";
-import { variables } from "../src/js/composer/workflow/variables.js";
-const find = (value) =>
-  [...controlCommands.commands, ...notifyCommands.commands].find(
-    (c) => c.value === value
-  );
-const parse = (source) => parseCode(source, find);
+  cloneNode,
+  scope,
+  walk,
+  control,
+  port,
+  reference,
+  literal,
+  node,
+  flow,
+  hostPorts,
+} from "../src/blueprint/core/document.js";
 async function execute(flows) {
   const captured = [];
   const script = generateFlowsCode(flows);
@@ -66,49 +58,48 @@ for (const [source, expected] of [
   ],
 ]) {
   const flows = parse(source);
-  const doc = readFlows(flows);
-  assert.deepEqual(doc.map(writeFlow), flows);
+  const doc = upgrade(JSON.parse(JSON.stringify(flows)));
+  assert.equal(generateFlowsCode(doc), generateFlowsCode(flows));
   assert.deepEqual(await execute(doc), expected);
-  assert.deepEqual(await execute(doc.map(writeFlow)), expected);
-  const graph = layout(doc[0].steps);
-  const ids = new Set(["entry", ...graph.nodes.map((n) => n.action.id)]);
-  assert.ok(graph.edges.every((e) => ids.has(e.source) && ids.has(e.target)));
+  assert.deepEqual(await execute(parse(generateFlowsCode(doc))), expected);
+  const ids = [...walk(doc[0].nodes)].map((n) => n.id);
+  assert.equal(new Set(ids).size, ids.length);
 }
-const [main] = readFlows(
-  parse("if(true){console.log(1)}else{console.log(2)}console.log(result)")
+const [main] = parse(
+  "if(true){console.log(1)}else{console.log(2)}console.log(result)"
 );
-const [block, last] = main.steps;
-for (const [i, arm] of block.arms.entries()) {
-  arm.steps[0].action = {
-    id: "op" + i,
-    code: "Promise.resolve({x:" + (i + 1) + "})",
-    asyncMode: "await",
-    outputVariable: { name: "data", details: { x: "result" } },
-  };
+const [block, last] = main.nodes;
+for (const [i, s] of block.sections.entries()) {
+  s.nodes = upgrade([
+    {
+      commands: [
+        {
+          id: "op" + i,
+          code: "Promise.resolve({x:" + (i + 1) + "})",
+          asyncMode: "await",
+          outputVariable: { name: "data", details: { x: "result" } },
+        },
+      ],
+    },
+  ])[0].nodes;
 }
 assert.deepEqual(await execute([main]), [1]);
-block.action.code = "if(false){";
+block.sections[0].test.left = literal(false);
 assert.deepEqual(await execute([main]), [2]);
-remove(locate(main.steps, block.arms[1].marker.id));
+block.sections.pop();
 assert.deepEqual(await execute([main]), [undefined]);
-const copied = duplicate(block, structuredClone);
-assert.notEqual(copied.action.chainId, block.action.chainId);
-assert.equal(copied.action.chainId, copied.join.chainId);
-assert.equal(move(main.steps, "op0", block.action.id), false);
-assert.equal(move(main.steps, block.action.id, last.action.id), true);
-assert.equal(block.arms[0].steps[0], last);
-const switchStep = createStep(find("switch"));
-assert.equal(
-  after([switchStep], locate([switchStep], switchStep.action.id)).list,
-  switchStep.arms[1].steps
-);
-addArm(switchStep, "default");
-addArm(switchStep, "case");
-assert.equal(switchStep.arms.at(-1).marker.commandType, "default");
-assert.equal(flatten([switchStep])[2].code, "case 1:");
+const copied = cloneNode(block);
+assert.notEqual(copied.id, block.id);
+assert.notEqual(copied.sections[0].nodes[0].id, block.sections[0].nodes[0].id);
+assert.deepEqual(scope(main, [], last.id), []);
 const [loop] = parse("for(let i=0;i<=2;i+=1){console.log(i)}console.log(0)");
-assert.equal(variables(loop, 1)[0].name, "i");
-assert.deepEqual(variables(loop, 3), []);
+const [cycle, end] = loop.nodes;
+assert.equal(
+  scope(loop, [{ node: cycle.id, section: cycle.sections[0].id }], null)[0]
+    .symbol,
+  "i"
+);
+assert.deepEqual(scope(loop, [], end.id), []);
 const callback = {
   name: "main",
   commands: [
@@ -128,30 +119,147 @@ const show = {
     { code: "console.log(key)" },
   ],
 };
-assert.deepEqual(await execute([callback, show]), [43]);
+assert.deepEqual(await execute(upgrade([callback, show])), [43]);
 console.log("新画布控制流、跨分支输出、子流程参数及旧格式往返测试通过");
-import {
-  bindCall,
-  refreshCalls,
-  callable,
-} from "../src/js/composer/workflow/calls.js";
-import { newVarInputVal } from "../src/js/composer/varInputValManager.js";
 const calls = parse(
   "function double(x){return x*2}function main(){console.log(answer)}main()"
 );
-const action = { id: "test", outputVariable: { name: "answer" } };
-bindCall(action, calls[1], [newVarInputVal("var", "21")]);
-calls[0].commands.unshift(action);
+const action = node("call", "翻倍", {
+  target: calls[1].id,
+  bindings: { [calls[1].params[0].id]: literal(21) },
+  output: port("答案", "answer"),
+});
+calls[0].nodes.unshift(action);
 assert.deepEqual(await execute(calls), [42]);
 calls[1].name = "multiply";
-refreshCalls(calls);
-assert.equal(action.code, "multiply(21)");
+assert.match(generateFlowsCode(calls), /multiply\(21\)/);
 assert.deepEqual(await execute(calls), [42]);
-assert.deepEqual(callable(calls, calls[1].id), []);
-assert.equal(callable(calls, "main")[0].name, "multiply");
-const [exclusive] = parse(
-  "if(true){console.log(1)}else{console.log(2)}console.log(3)"
+
+const points = [
+  [494, 432],
+  [848, 347],
+  [848, 347],
+  [848, 378],
+  [848, 378],
+  [848, 422],
+  [848, 422],
+  [848, 465],
+  [848, 465],
+];
+const numeric = (x) => ({
+  __varInputVal__: true,
+  value: String(x),
+  isString: false,
+});
+const click = "quickcomposer.simulate.mouseClick";
+const legacy = [
+  {
+    id: "main",
+    name: "main",
+    label: "主流程",
+    customVariables: [],
+    commands: points.map(([x, y], i) => ({
+      id: "click-" + i,
+      neverHasOutput: true,
+      value: click,
+      subCommand: click,
+      argvs: ["Click", { count: 1, x: numeric(x), y: numeric(y) }],
+      code: click + '("Click",' + JSON.stringify({ count: 1, x, y }) + ")",
+    })),
+  },
+];
+const upgraded = upgrade(legacy);
+function replay(doc) {
+  const actual = [];
+  vm.runInNewContext(
+    generateFlowsCode(doc),
+    {
+      quickcomposer: {
+        simulate: {
+          mouseClick: (button, { x, y, count }) => {
+            assert.equal(button, "Click");
+            assert.equal(count, 1);
+            actual.push([x, y]);
+          },
+        },
+      },
+    },
+    { timeout: 500 }
+  );
+  return actual;
+}
+assert.deepEqual(replay(upgraded), points);
+assert.deepEqual(replay(parse(generateFlowsCode(upgraded))), points);
+upgraded[0].nodes[0].inputs[1].value.x = literal(123);
+assert.deepEqual(replay(upgrade(JSON.parse(JSON.stringify(upgraded)))), [
+  [123, 432],
+  ...points.slice(1),
+]);
+assert.equal(legacy[0].commands[0].argvs[1].x.value, "494");
+
+const doc = flow(),
+  repeat = control("repeat"),
+  branch = control("branch"),
+  log = control("log");
+repeat.mode = "array";
+repeat.source = reference(hostPorts[0].id);
+branch.sections[0].test = {
+  operator: ">",
+  left: reference(repeat.item.id),
+  right: literal(3),
+};
+branch.sections[0].yield = literal("大");
+branch.sections[1].yield = literal("小");
+branch.output = port();
+repeat.sections[0].nodes.push(branch);
+repeat.sections[0].yield = reference(branch.output.id);
+repeat.output = port();
+log.input = reference(repeat.output.id);
+doc.nodes = [repeat, log];
+const events = [];
+for (const data of [[doc], parse(generateFlowsCode([doc]))]) {
+  vm.runInNewContext(
+    generateFlowsCode(data),
+    {
+      quickcommand: { enterData: { payload: [2, 4] } },
+      console: { log: (v) => events.push([...v]) },
+    },
+    { timeout: 500 }
+  );
+}
+assert.deepEqual(events, [
+  ["小", "大"],
+  ["小", "大"],
+]);
+doc.nodes.reverse();
+assert.throws(() => generateFlowsCode([doc]), /上游/);
+const oldControl = (commandType, argvs) => ({
+  commandType,
+  argvs,
+  chainId: "cond",
+});
+const oldIf = upgrade([
+  {
+    commands: [
+      oldControl("if", { condition: "false" }),
+      { code: "console.log(1)" },
+      oldControl("else"),
+      { code: "console.log(2)" },
+      oldControl("end"),
+    ],
+  },
+]);
+assert.equal(oldIf[0].nodes.length, 1);
+assert.deepEqual(await execute(oldIf), [2]);
+assert.throws(
+  () => upgrade([{ commands: [oldControl("if", { condition: "true" })] }]),
+  /缺少结束/
 );
-exclusive.commands[1].outputVariable = { name: "onlyFirst" };
-assert.equal(variables(exclusive, 3).length, 0);
-assert.equal(variables(exclusive, 5)[0].name, "onlyFirst");
+doc.nodes.reverse();
+const [restored] = parse(generateFlowsCode([doc]).replace('"小"', '"低"'));
+const [restoredRepeat, restoredLog] = restored.nodes;
+assert.equal(restoredRepeat.kind, "repeat");
+assert.equal(restoredRepeat.output.id, restoredLog.input.source);
+const restoredBranch = restoredRepeat.sections[0].nodes[0];
+assert.equal(restoredBranch.output.id, restoredRepeat.sections[0].yield.source);
+assert.equal(restoredBranch.sections[1].yield.value, "低");

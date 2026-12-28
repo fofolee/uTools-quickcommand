@@ -1,0 +1,153 @@
+<template>
+  <aside class="palette">
+    <div class="line">
+      <b>添加节点</b><q-space /><button
+        @click="$emit('close')"
+        aria-label="收起节点库"
+      >
+        <q-icon name="first_page" />
+      </button>
+    </div>
+    <input
+      aria-label="搜索节点"
+      ref="box"
+      v-model="query"
+      placeholder="搜索操作或拼音"
+    />
+    <div class="entries">
+      <section v-for="g in groups" :key="g.label">
+        <button class="category line" @click="open[g.label] = !open[g.label]">
+          {{ g.label }}<q-space /><q-icon
+            :name="open[g.label] || query ? 'expand_less' : 'expand_more'"
+          />
+        </button>
+        <template v-if="query || open[g.label]">
+          <button
+            class="op line"
+            v-for="a in g.commands"
+            :key="a.value"
+            draggable="true"
+            @dragstart="$event.dataTransfer.setData('blueprint', a.value)"
+            @click="$emit('insert', a.value)"
+          >
+            <q-icon :name="icons[a.value] || g.icon" size="15px" /><span
+              class="ellipsis"
+              >{{ a.label }}</span
+            ><q-space /><q-icon name="add" class="plus" />
+          </button>
+        </template>
+      </section>
+      <small v-if="!groups.length">未找到匹配操作</small>
+    </div>
+  </aside>
+</template>
+<script setup>
+import { ref, computed, reactive } from "vue";
+import { operations, primitives } from "../catalog";
+const props = defineProps({ targets: Array, loop: Boolean, match: Boolean });
+defineEmits(["insert", "close"]);
+const query = ref(""),
+  box = ref(),
+  open = reactive({ 基础: true, 逻辑: true, 调用子流程: true });
+const icons = {
+  "@log": "chat_bubble_outline",
+  "@set": "data_object",
+  "@return": "keyboard_return",
+  "@code": "code",
+  "@repeat": "repeat",
+  "@guard": "shield",
+  "@switch": "alt_route",
+};
+const groups = computed(() => {
+  const basic = ["@set", "@log", "@return", "@code"];
+  const word = query.value.trim().toLowerCase();
+  const sets = [
+    {
+      label: "基础",
+      icon: "extension",
+      commands: [
+        ...primitives.filter((c) => basic.includes(c.value)),
+        { value: "quickcomposer.invoke", label: "调用已有命令" },
+      ],
+    },
+    {
+      label: "逻辑",
+      icon: "call_split",
+      commands: primitives.filter(
+        (c) =>
+          !basic.includes(c.value) &&
+          (c.value !== "@break" || props.loop || props.match) &&
+          (c.value !== "@continue" || props.loop)
+      ),
+    },
+    {
+      label: "调用子流程",
+      icon: "functions",
+      commands: props.targets.map((f) => ({
+        label: f.label,
+        value: "#" + f.id,
+      })),
+    },
+    ...operations,
+  ];
+  return sets
+    .map((g) => ({
+      ...g,
+      commands: g.commands.filter(
+        (a) =>
+          !(g.label !== "基础" && a.value === "quickcomposer.invoke") &&
+          (!word ||
+            a.label?.toLowerCase().includes(word) ||
+            a.value.toLowerCase().includes(word) ||
+            window.pinyinMatch?.match(a.label, word))
+      ),
+    }))
+    .filter((g) => g.commands.length);
+});
+defineExpose({
+  focus() {
+    query.value = "";
+    box.value.focus();
+  },
+});
+</script>
+<style scoped>
+.palette {
+  background: var(--paper);
+  border-right: 1px solid var(--edge);
+  width: 214px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 12px 0;
+}
+.entries {
+  overflow: auto;
+  flex: 1;
+  padding-bottom: 20px;
+}
+.palette button.category,
+.palette button.op {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.palette button.category {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 550;
+  padding-top: 13px;
+}
+.op i:first-child {
+  color: var(--blue);
+  background: var(--wash);
+  padding: 4px;
+  border-radius: 7px;
+}
+.plus {
+  opacity: 0;
+}
+.op:hover .plus {
+  opacity: 1;
+}
+</style>

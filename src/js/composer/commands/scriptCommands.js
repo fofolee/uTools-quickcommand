@@ -5,7 +5,10 @@ export const scriptCommands = {
     {
       label: "调用已有命令",
       value: "quickcomposer.invoke",
-      component: "InvokeEditor",
+      config: [
+        { component: "CommandPicker", label: "已有命令" },
+        { component: "VariableInput", label: "输入内容" },
+      ],
       asyncMode: "await",
       outputs: {
         label: "命令输出",
@@ -71,12 +74,6 @@ export const scriptCommands = {
         suggestName: "codeSnippet",
         typeName: "字符串",
       },
-    },
-    {
-      value: "return",
-      label: "函数返回",
-      neverHasOutput: true,
-      component: "ReturnEditor",
     },
   ],
 };

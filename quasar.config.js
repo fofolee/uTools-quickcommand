@@ -54,6 +54,7 @@ module.exports = configure(function (ctx) {
 
     // Full list of options: https://v2.quasar.dev/quasar-cli-webpack/quasar-config-js#Property%3A-build
     build: {
+      env: { BABEL_TYPES_8_BREAKING: false },
       vueRouterMode: "hash", // available values: 'hash', 'history'
 
       // 产物里的 development 入口指向 quasar dev 的 8080，uTools 开发者工具加载该目录时会优先连它，
@@ -88,6 +89,10 @@ module.exports = configure(function (ctx) {
       // "chain" is a webpack-chain object https://github.com/neutrinojs/webpack-chain
 
       chainWebpack(chain) {
+        // Babel types also probes process.env itself in browser bundles.
+        chain
+          .plugin("babel-env")
+          .use(require("webpack").DefinePlugin, [{ "process.env": "({})" }]);
         chain.plugin("eslint-webpack-plugin").use(ESLintPlugin, [
           {
             extensions: ["js", "vue"],

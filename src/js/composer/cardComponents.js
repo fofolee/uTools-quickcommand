@@ -52,10 +52,6 @@ export const SelectListEditor = defineAsyncComponent(() =>
 );
 
 // 编程组件
-export const ReturnEditor = defineAsyncComponent(() =>
-  import("components/composer/script/ReturnEditor.vue")
-);
-
 export const ScriptEditor = defineAsyncComponent(() =>
   import("components/composer/script/ScriptEditor.vue")
 );
@@ -63,7 +59,4 @@ export const ScriptEditor = defineAsyncComponent(() =>
 // AI组件
 export const AskAIEditor = defineAsyncComponent(() =>
   import("src/components/composer/ai/AskAIEditor.vue")
-);
-export const InvokeEditor = defineAsyncComponent(() =>
-  import("components/composer/script/InvokeEditor.vue")
 );

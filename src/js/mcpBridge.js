@@ -3,7 +3,7 @@ import { isWidgetCommand } from "./commandRules";
 import { runHtmlHeadless } from "./htmlSandboxRunner";
 import { editorVersionStore as history } from "./editorVersionStore";
 import { aiConversationStore } from "./aiConversationStore";
-import { generateFlowsCode } from "./composer/generateCode";
+import { generateFlowsCode } from "src/blueprint/runtime";
 
 // 定时任务、主框推送和 MCP 均等待脚本返回的 Promise 或外部进程退出。
 export async function executeScript(app, command, logger, input, options = {}) {

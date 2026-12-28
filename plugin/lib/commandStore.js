@@ -58,7 +58,9 @@ function prepare(command, current) {
     if (
       !Array.isArray(command.flows) ||
       !command.flows.length ||
-      command.flows.some((f) => !Array.isArray(f?.commands))
+      command.flows.some(
+        (f) => !Array.isArray(f?.version === 2 ? f.nodes : f?.commands)
+      )
     )
       invalid("flows", "请提供有效编排流程");
   } else if (typeof command.cmd !== "string")
@@ -75,7 +77,9 @@ function prepare(command, current) {
     delete draft.widget;
   } else if (command.widget !== undefined) {
     if (program !== "html") {
-      return { errors: [{ path: "widget", error: "桌面组件仅支持 HTML 运行环境" }] };
+      return {
+        errors: [{ path: "widget", error: "桌面组件仅支持 HTML 运行环境" }],
+      };
     }
     draft.widget =
       command.widget === true
@@ -84,7 +88,8 @@ function prepare(command, current) {
     if (command.output === undefined) draft.output = "html";
   }
   const isWidget = isWidgetCommand(draft);
-  draft.features.icon = features.icon || current?.features.icon || defaults.features.icon;
+  draft.features.icon =
+    features.icon || current?.features.icon || defaults.features.icon;
   if (features.platform === undefined && current?.features.platform?.length)
     draft.features.platform = current.features.platform;
   if (features.cmds !== undefined && !Array.isArray(features.cmds))

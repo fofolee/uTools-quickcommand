@@ -1,0 +1,122 @@
+.bp {
+  --blue: #2865dd;
+  --paper: #fff;
+  --soft: #f2f5f9;
+  --wash: #eaf1ff;
+  --edge: #dfe5ee;
+  --ink: #1c2a40;
+  --sub: #60738d;
+  --ground: #f7f9fc;
+  --dot: #cdd7e5;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+}
+.body--dark .bp {
+  --blue: #90b3ff;
+  --paper: #202734;
+  --soft: #2a3444;
+  --wash: #2b405f;
+  --edge: #38455a;
+  --ink: #ecf2ff;
+  --sub: #a6b8d0;
+  --ground: #161d28;
+  --dot: #354459;
+  color-scheme: dark;
+}
+.bp .line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.bp .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.bp small {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.bp code {
+  color: var(--blue);
+  font-size: 12px;
+}
+:where(.bp) button:where(:not(.q-btn)) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+:where(.bp) button:where(:not(.q-btn)):hover {
+  background: var(--soft);
+}
+.bp button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.bp button.on,
+.bp button.jump {
+  background: var(--wash);
+  color: var(--blue);
+}
+.bp button.primary {
+  background: #346dea;
+  color: white;
+  padding: 9px 14px;
+}
+.bp button .q-icon {
+  font-size: 17px;
+}
+.bp .danger {
+  color: #df4159;
+}
+.bp .switcher {
+  display: flex;
+  background: var(--soft);
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+.bp .switcher button {
+  flex: 1;
+}
+.bp .switcher button.on {
+  background: var(--paper);
+  box-shadow: 0 2px 5px #1d335518;
+}
+.bp label:not(.q-field) {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  width: 100%;
+}
+:where(.bp)
+  :where(input:not(.q-field__native):not([type="checkbox"]), textarea:not(.q-field__native), select) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 8px 10px;
+  min-height: 36px;
+  font-size: 13px;
+  outline-color: var(--blue);
+}
+.bp .q-field--filled .q-field__control {
+  border-radius: 9px;
+}
+.bp .q-field--filled .q-field__control:before {
+  border: 0;
+}

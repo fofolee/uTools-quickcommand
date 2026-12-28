@@ -5,7 +5,6 @@ import { notifyCommands } from "./notifyCommands";
 import { dataCommands } from "./dataCommands";
 import { otherCommands } from "./otherCommands";
 import { simulateCommands } from "./simulateCommands";
-import { controlCommands } from "./controlCommands";
 import { uiCommands } from "./uiCommands";
 import { codingCommands } from "./codingCommand";
 import { mathCommands } from "./mathCommands";
@@ -35,7 +34,6 @@ export const commandCategories = [
   browserCommands,
   dataCommands,
   codingCommands,
-  controlCommands,
   scriptCommands,
   uiCommands,
   simulateCommands,

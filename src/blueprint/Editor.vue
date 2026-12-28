@@ -1,0 +1,261 @@
+<template>
+  <div class="bp editor">
+    <slot name="header" />
+    <div
+      v-if="!dismissed && ($q.screen.width < 1060 || $q.screen.height < 630)"
+      class="notice"
+    >
+      画布空间有限，请分离窗口后最大化使用
+      <button @click="dismissed = true">知道了</button>
+    </div>
+    <div class="top line">
+      <button
+        v-if="visible('close')"
+        aria-label="退出"
+        @click="$emit('action', 'close')"
+      >
+        <q-icon name="close" />
+      </button>
+      <button aria-label="切换节点库" @click="opened = !opened">
+        <q-icon name="view_sidebar" />
+      </button>
+      <div class="tabs line col">
+        <button
+          v-for="f in flows"
+          :key="f.id"
+          :class="{ on: f.id === part }"
+          @click="focus(f.id)"
+          @dblclick="manager = 'edit'"
+        >
+          <q-icon :name="f.id === 'main' ? 'account_tree' : 'functions'" />
+          {{ f.label }}
+        </button>
+        <button aria-label="新建子流程" @click="manager = 'add'">
+          <q-icon name="add" />
+        </button>
+      </div>
+      <button
+        aria-label="撤销结构操作"
+        :disabled="!history.length"
+        @click="undo()"
+      >
+        <q-icon name="undo" />
+      </button>
+      <button aria-label="重做" :disabled="!future.length" @click="undo(true)">
+        <q-icon name="redo" />
+      </button>
+      <RecorderDialog :flow="recorderFlow" @append="append" />
+      <button @click="transfer = true">
+        <q-icon name="code" /> 代码与导入
+      </button>
+      <button v-if="visible('manager')" @click="manager = 'edit'">
+        <q-icon name="tune" /> 流程管理
+      </button>
+      <button @click="help = true" aria-label="画布帮助">
+        <q-icon name="help_outline" />
+      </button>
+      <button v-if="visible('save')" @click="send('save')">保存</button>
+      <button v-if="visible('apply')" @click="send('apply')">插入脚本</button>
+      <button v-if="visible('run')" class="primary" @click="send('run')">
+        <q-icon name="play_arrow" />运行
+      </button>
+    </div>
+    <div v-if="warning" class="notice danger">{{ warning }}</div>
+    <div class="row no-wrap col" style="min-height: 0">
+      <Palette
+        ref="palette"
+        v-show="opened"
+        :targets="targets"
+        :loop="trail.some((g) => g.owner?.kind === 'repeat')"
+        :match="trail.some((g) => g.owner?.kind === 'switch')"
+        @close="opened = false"
+        @insert="insert"
+      />
+      <div class="column col no-wrap" style="min-width: 0">
+        <div v-if="trail.length > 1" class="line crumb">
+          <button @click="up(trail.length - 2)" aria-label="返回上层画布">
+            <q-icon name="arrow_back" />
+          </button>
+          <template v-for="(g, i) in trail" :key="g.id"
+            ><q-icon v-if="i" name="chevron_right" /><button
+              :disabled="i === trail.length - 1"
+              @click="up(i)"
+            >
+              {{ g.owner ? g.owner.label + " / " : "" }}{{ g.label }}
+            </button></template
+          >
+        </div>
+        <Board
+          :key="group.id"
+          :title="group === current ? '开始' : group.label"
+          :nested="trail.length > 1"
+          :list="list"
+          :selected="chosen"
+          @choose="choose"
+          @enter="enter"
+          @position="move"
+          @wire="wire"
+          @drop="insert"
+          @demo="demo"
+          @add="add"
+          @delete="erase"
+          @arrange="move(list.map((n) => [n.id, null]))"
+        />
+      </div>
+      <Inspector
+        v-if="selected"
+        :key="chosen"
+        :flows="flows"
+        :draft="selected"
+        :locals="current.locals"
+        @enter="enter(selected, $event)"
+        @append="add(chosen)"
+        @remove="erase(chosen)"
+        @close="choose(null)"
+        @first="wire('start', chosen)"
+        @copy="duplicate()"
+        @print="duplicate(true)"
+        @test="send('test')"
+      />
+    </div>
+    <Manager
+      v-if="manager"
+      :flows="flows"
+      :active="part"
+      :globals="globals"
+      :creating="manager === 'add'"
+      @close="manager = ''"
+      @apply="replace"
+    />
+    <Transfer
+      v-if="transfer"
+      :flows="flows"
+      @apply="replace"
+      @close="transfer = false"
+    />
+    <q-dialog :model-value="!!pending" @hide="pending = null"
+      ><q-card class="q-pa-lg"
+        >删除此节点和内部所有步骤？<q-card-actions align="right"
+          ><q-btn flat label="取消" v-close-popup /><q-btn
+            color="negative"
+            label="确认删除"
+            @click="erase(pending, true)" /></q-card-actions></q-card
+    ></q-dialog>
+    <q-dialog v-model="help"
+      ><q-card class="bp stack q-pa-lg"
+        ><strong>使用画布</strong>
+        <div>
+          从左侧添加节点。移动卡片只改变位置，拖动端口连线可以调整执行顺序。
+        </div>
+        <div>
+          点击分支或循环体进入内部画布。点击上方路径返回。在「输出」设置汇总结果。
+        </div>
+        <div>
+          输入类型选择「引用」即可选用上游结果。按 Delete 或退格删除选中节点。
+        </div>
+        <button v-if="visible('clear')" class="danger" @click="clear = true">
+          清空所有流程</button
+        ><button class="primary" v-close-popup>知道了</button>
+      </q-card></q-dialog
+    >
+    <q-dialog v-model="clear"
+      ><q-card class="q-pa-lg"
+        >清空所有流程？<q-card-actions
+          ><q-btn flat label="取消" v-close-popup /><q-btn
+            label="清空"
+            color="negative"
+            @click="
+              replace([flow()]);
+              help = false;
+              clear = false;
+            " /></q-card-actions></q-card
+    ></q-dialog>
+  </div>
+</template>
+<script setup>
+import { ref } from "vue";
+import Palette from "./ui/Palette.vue";
+import Manager from "./ui/Manager.vue";
+import Transfer from "./ui/Transfer.vue";
+import Inspector from "./ui/Inspector.vue";
+import Board from "./ui/Board.vue";
+import RecorderDialog from "components/composer/canvas/RecorderDialog.vue";
+import { useDocument } from "./useDocument";
+import { flow } from "./core/document";
+import "./base.css";
+const props = defineProps({
+  modelValue: Object,
+  disabledControlButtons: { type: Array, default: () => [] },
+});
+const emit = defineEmits(["update:modelValue", "action"]);
+const {
+  flows,
+  part,
+  current,
+  trail,
+  selected,
+  chosen,
+  list,
+  group,
+  manager,
+  globals,
+  transfer,
+  targets,
+  history,
+  future,
+  palette,
+  opened,
+  pending,
+  warning,
+  recorderFlow,
+  focus,
+  enter,
+  up,
+  choose,
+  add,
+  insert,
+  wire,
+  move,
+  erase,
+  duplicate,
+  replace,
+  append,
+  demo,
+  send,
+  undo,
+} = useDocument(props, emit);
+const visible = (k) => !props.disabledControlButtons.includes(k),
+  dismissed = ref(false),
+  help = ref(false),
+  clear = ref(false);
+defineExpose({ send });
+</script>
+<style scoped>
+.editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.top {
+  border-block: 1px solid var(--edge);
+  padding: 9px 14px;
+  min-height: 54px;
+}
+.tabs,
+.crumb {
+  overflow: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.crumb {
+  padding: 6px;
+  border-bottom: 1px solid var(--edge);
+}
+.notice {
+  background: var(--wash);
+  text-align: center;
+  font-size: 12px;
+  padding: 4px;
+}
+</style>
