@@ -409,3 +409,49 @@ for (const [argvs, code, expected] of [
   assert.equal(index.get("main").outputs, 0);
   assert.ok(index.get(child.id).callers.has(main));
 }
+
+// A nested asynchronous helper must not turn a synchronous subflow into a Promise.
+{
+  const flows = parse(
+    "function plus(){async function later(){await Promise.resolve()}return 2}function main(){console.log(plus()+1)}main()"
+  );
+  assert.deepEqual(await execute(flows), [3]);
+  const [doc] = parse("console.log(1); let next=2; console.log(next)");
+  assert.equal(doc.nodes[2].input.source, doc.nodes[1].output.id);
+  assert.equal(doc.nodes[2].input.type, "reference");
+  assert.deepEqual(await execute(parse(generateFlowsCode([doc]))), [1, 2]);
+}
+{
+  const flows = parse(`
+    async function child(x){return x+1}
+    async function relay(x){return await child(x)}
+    async function main(){
+      let total=0;
+      for(let i=0;i<3;i++) {total+=await relay(i)}
+      console.log(total);
+    }
+    main()
+  `);
+  const [main, child, relay] = flows;
+  const index = overview(flows);
+  assert.ok(index.get(relay.id).callers.has(main));
+  assert.ok(index.get(child.id).callers.has(relay));
+  assert.equal(index.get(child.id).calledByName, true);
+  assert.deepEqual(await execute(flows), [6]);
+  main.nodes = [
+    node("code", "脚本", {
+      script: 'console.log("relay()"); obj.child(); /* child() */',
+    }),
+  ];
+  assert.equal(overview(flows).get(main.id).targets.size, 0);
+}
+{
+  const [old] = parse('console.log("old");let city="苏州"');
+  old.nodes[1].note = "旧命令说明";
+  old.nodes[0].label = "旧消息";
+  const [replacement] = parse('console.log("new");let price=123', undefined, [
+    old,
+  ]);
+  assert.equal(replacement.nodes[1].note, undefined);
+  assert.equal(replacement.nodes[0].label, "显示消息");
+}

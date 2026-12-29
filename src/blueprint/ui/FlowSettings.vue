@@ -14,7 +14,12 @@
     <template v-if="current.id !== 'main'">
       <div class="stack">
         <label>名称<input v-model="current.label" /></label
-        ><label>函数标识<input v-model.trim="current.name" /></label>
+        ><label
+          >函数标识<input v-model.trim="current.name" :disabled="calledByName"
+        /></label>
+        <small v-if="calledByName"
+          >脚本或表达式通过函数名调用此流程。修改标识前请先调整相关调用。</small
+        >
       </div>
       <div class="line">
         <q-icon name="input" /><b>传入参数</b><q-space /><button
@@ -76,7 +81,12 @@
 <script setup>
 import Binding from "./Binding.vue";
 import { computed } from "vue";
-const props = defineProps({ draft: Object, globals: Array, linked: Boolean });
+const props = defineProps({
+  draft: Object,
+  globals: Array,
+  linked: Boolean,
+  calledByName: Boolean,
+});
 const current = computed(() => props.draft);
 const emit = defineEmits(["create", "remove"]);
 const create = (key) => emit("create", key);

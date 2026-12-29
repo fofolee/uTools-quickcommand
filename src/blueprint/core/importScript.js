@@ -295,7 +295,12 @@ export function importScript(source, lookup = () => {}, previous = []) {
         t.isIdentifier(s.declarations[0].id)
       ) {
         const { id, init } = s.declarations[0];
-        const op = action(init);
+        // Keep initializers after executable steps in place and expose their outputs.
+        const op =
+          action(init) ||
+          (list.length && init
+            ? node("set", "设置变量", { input: read(init) })
+            : null);
         if (op) {
           op.output = port(id.name, id.name);
           list.push(op);

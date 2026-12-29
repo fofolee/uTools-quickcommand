@@ -13,6 +13,17 @@ import {
 import { structure } from "./blocks.js";
 import { hostPorts, walk, results } from "./document.js";
 
+// Await inside a nested function must not change the outer return type.
+function needsAsync(node) {
+  if (!node || t.isFunction(node)) return false;
+  if (t.isAwaitExpression(node) || (t.isForOfStatement(node) && node.await))
+    return true;
+  return t.VISITOR_KEYS[node.type].some((key) => {
+    const child = node[key];
+    return Array.isArray(child) ? child.some(needsAsync) : needsAsync(child);
+  });
+}
+
 function validateBindings(data, read) {
   if (!data || typeof data !== "object") return;
   if (data.__varInputVal__) {
@@ -169,9 +180,7 @@ export function compile(flows) {
     }
     const statements = [...prologue, ...sequence(flow.nodes, ports)];
     const block = t.blockStatement(statements);
-    t.traverseFast(block, (n) => {
-      if (t.isAwaitExpression(n)) async = true;
-    });
+    async ||= needsAsync(block);
     return t.functionDeclaration(
       identifier(flow.name),
       flow.params.map((p) => identifier(p.symbol)),

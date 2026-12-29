@@ -68,6 +68,7 @@
           :draft="current"
           :globals="globals"
           :linked="!!activeInfo.callers.size"
+          :called-by-name="activeInfo.calledByName"
           @remove="remove"
           @create="create"
         />

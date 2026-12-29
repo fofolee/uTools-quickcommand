@@ -73,11 +73,16 @@ export function restorePositions(next, previous) {
   next.forEach((n, i) => {
     const old = previous[i];
     if (!old || old.kind !== n.kind || old.op !== n.op) return;
-    if (old.position) n.position = { ...old.position };
-    if (old.note) n.note = old.note;
-    n.label = old.label;
-    if (n.output && old.output?.symbol === n.output.symbol)
+    // A clipboard import can replace a document with an unrelated sequence.
+    // Only use a matching output symbol as an anchor for display metadata.
+    if (old.output?.symbol !== n.output?.symbol) return;
+    for (const key of ["position", "offset", "verticalOffset"])
+      if (old[key]) n[key] = { ...old[key] };
+    if (n.output) {
+      if (old.note) n.note = old.note;
+      n.label = old.label;
       n.output.label = old.output.label;
+    }
     n.sections?.forEach((s, j) =>
       restorePositions(s.nodes, old.sections[j]?.nodes || [])
     );
