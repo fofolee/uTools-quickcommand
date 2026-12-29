@@ -1,91 +1,45 @@
 <template>
   <div class="ubrowser-run">
-    <div class="row q-col-gutter-sm">
-      <!-- 窗口显示控制 -->
-      <div class="col-12">
-        <div class="row items-center q-gutter-x-md">
-          <q-checkbox v-model="fields.show" label="显示窗口" />
-          <q-checkbox v-model="fields.center" label="居中显示" />
-          <q-checkbox v-model="fields.alwaysOnTop" label="总在最前" />
-          <q-checkbox v-model="fields.fullscreen" label="全屏显示" />
-          <q-checkbox v-model="fields.fullscreenable" label="允许全屏" />
-        </div>
+    <q-toggle dense v-model="fields.show" label="运行时显示窗口" />
+    <details>
+      <summary>
+        <q-icon name="web_asset" />窗口设置
+        <small>{{ fields.width }} × {{ fields.height }}</small
+        ><q-icon name="expand_more" />
+      </summary>
+      <div class="dimensions">
+        <NumberInput
+          v-for="(label, key) in sizes"
+          :key="key"
+          v-model="fields[key]"
+          :label="label"
+          :min="['x', 'y'].includes(key) ? -100000 : 0"
+        />
       </div>
-
-      <!-- 窗口尺寸和位置 -->
-      <div class="col-12">
-        <div class="row q-col-gutter-sm">
-          <div class="col-3">
-            <NumberInput v-model="fields.width" label="窗口宽度" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.height" label="窗口高度" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.x" label="X坐标" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.y" label="Y坐标" />
-          </div>
-        </div>
+      <div class="behaviors">
+        <q-checkbox
+          v-for="(label, key) in switches"
+          :key="key"
+          dense
+          v-model="fields[key]"
+          :label="label"
+        />
       </div>
-
-      <!-- 最大最小尺寸 -->
-      <div class="col-12">
-        <div class="row q-col-gutter-sm">
-          <div class="col-3">
-            <NumberInput v-model="fields.minWidth" label="最小宽度" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.minHeight" label="最小高度" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.maxWidth" label="最大宽度" />
-          </div>
-          <div class="col-3">
-            <NumberInput v-model="fields.maxHeight" label="最大高度" />
-          </div>
-        </div>
+      <div class="opacity">
+        透明度
+        <q-slider
+          v-model="fields.opacity"
+          :min="0"
+          :max="1"
+          :step="0.1"
+          dense
+          aria-label="透明度"
+        />
+        {{ Math.round(fields.opacity * 100) }}%
       </div>
-
-      <!-- 窗口行为控制 -->
-      <div class="col-12">
-        <div class="row items-center q-gutter-x-md">
-          <q-checkbox v-model="fields.resizable" label="可调整大小" />
-          <q-checkbox v-model="fields.movable" label="可移动" />
-          <q-checkbox v-model="fields.minimizable" label="可最小化" />
-          <q-checkbox v-model="fields.maximizable" label="可最大化" />
-          <q-checkbox
-            v-model="fields.enableLargerThanScreen"
-            label="允许超出屏幕"
-          />
-        </div>
-      </div>
-
-      <!-- 透明度控制 -->
-      <div class="col-12">
-        <div class="row items-center q-px-sm" style="height: 36px">
-          <div class="q-mr-md" style="font-size: 12px">透明度</div>
-          <q-slider
-            v-model="fields.opacity"
-            class="col"
-            :min="0"
-            :max="1"
-            :step="0.1"
-            label
-            color="primary"
-            dense
-          >
-            <template v-slot:thumb-label>
-              {{ fields.opacity.toFixed(1) }}
-            </template>
-          </q-slider>
-        </div>
-      </div>
-    </div>
+    </details>
   </div>
 </template>
-
 <script>
 import NumberInput from "components/composer/common/NumberInput.vue";
 
@@ -123,6 +77,31 @@ export default {
     },
   },
   emits: ["update:model-value"],
+  data() {
+    return {
+      sizes: {
+        width: "窗口宽度",
+        height: "窗口高度",
+        x: "X 坐标",
+        y: "Y 坐标",
+        minWidth: "最小宽度",
+        minHeight: "最小高度",
+        maxWidth: "最大宽度",
+        maxHeight: "最大高度",
+      },
+      switches: {
+        center: "居中显示",
+        alwaysOnTop: "总在最前",
+        fullscreen: "全屏显示",
+        fullscreenable: "允许全屏",
+        resizable: "可调整大小",
+        movable: "可移动",
+        minimizable: "可最小化",
+        maximizable: "可最大化",
+        enableLargerThanScreen: "允许超出屏幕",
+      },
+    };
+  },
   computed: {
     fields() {
       return Object.keys(defaultValues).reduce((acc, field) => {
@@ -147,6 +126,23 @@ export default {
 
 <style scoped>
 .ubrowser-run {
-  width: 100%;
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+  font-size: 13px;
+}
+details {
+  margin-top: 6px;
+}
+.dimensions,
+.behaviors,
+.opacity {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 18px;
+  align-items: center;
+}
+.opacity {
+  grid-template-columns: auto 1fr 42px;
 }
 </style>

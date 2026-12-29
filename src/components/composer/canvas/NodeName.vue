@@ -1,7 +1,8 @@
 <template>
-  <div class="line name nodrag" @click.stop="emit('select')">
+  <div class="line name" @click.stop="emit('select')">
     <input
       v-if="editing"
+      class="nodrag"
       ref="field"
       @click.stop
       aria-label="节点名称"
@@ -12,7 +13,12 @@
     />
     <template v-else
       ><strong class="ellipsis" :title="n.label">{{ n.label }}</strong>
-      <button title="修改名称" aria-label="编辑名称" @click="edit">
+      <button
+        class="nodrag"
+        title="修改名称"
+        aria-label="编辑名称"
+        @click.stop="edit"
+      >
         <q-icon name="edit" size="14px" /></button
     ></template>
   </div>
@@ -25,6 +31,7 @@ const editing = ref(false),
   text = ref(""),
   field = ref();
 function edit() {
+  emit("select");
   text.value = props.n.label;
   editing.value = true;
   nextTick(() => field.value?.select());

@@ -188,16 +188,45 @@ async function checkCanvas(browser) {
     .dragTo(page.locator("section.field"), {
       targetPosition: { x: 370, y: 325 },
     });
-  const node = page.locator(".vue-flow__node-block").filter({ hasText: label });
+  const node = page.locator(".vue-flow__node-block");
   await node.waitFor();
   const input = page.getByLabel("网址", { exact: true });
   const url = "https://example.com/composer-test";
   await input.fill(url);
+  const editor = page.locator(".ubrowser-editor");
+  await editor.getByRole("button", { name: "点击", exact: true }).click();
+  const selector = editor.getByLabel("元素选择器", { exact: true });
+  await selector.fill("#login");
+  await editor.getByTitle("复制此步").click();
+  await selector.fill("#submit");
+  await editor.getByLabel("上移", { exact: true }).click();
+  await editor.getByLabel("在此步后插入").click();
+  const search = page.getByLabel("搜索网页操作");
+  await search.fill("等待时间");
+  await search.press("Enter");
+  await editor.locator(".step-body input[type=number]").fill("450");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByText("已保存到此浏览器").waitFor();
   await page.reload();
   await node.click();
   assert.equal(await input.inputValue(), url);
+  assert.deepEqual(await editor.locator(".step-title .preview").allTextContents(), [
+    "#submit",
+    "450 毫秒",
+    "#login",
+  ]);
+  const name = node.locator("strong");
+  const start = await name.boundingBox();
+  await page.mouse.move(start.x + 8, start.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 8, start.y + 68, { steps: 12 });
+  await page.mouse.up();
+  assert.ok((await name.boundingBox()).y > start.y + 40);
+  await node.getByLabel("编辑名称").click();
+  const rename = node.getByLabel("节点名称");
+  await rename.fill(label + "测试");
+  await rename.press("Enter");
+  assert.equal(await name.textContent(), label + "测试");
   assert.deepEqual(errors, []);
   await page.close();
   console.log("独立画布拖入节点、编辑参数、保存并重开通过");

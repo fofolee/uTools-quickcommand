@@ -6,27 +6,43 @@
       placeholder="https://example.com"
       icon="link"
     />
-    <div class="timeout">
-      <span><q-icon name="timer" size="17px" />加载超时</span>
-      <NumberInput
-        v-model="timeout"
-        aria-label="加载超时"
-        :min="0"
-        :step="1000"
-      /><small>毫秒</small>
-    </div>
-    <VariableInput
-      v-model="userAgent"
-      label="User-Agent"
-      placeholder="默认浏览器标识"
-      icon="devices"
-      :options="{ items: userAgentOptions }"
-    />
-    <DictEditor
-      v-model="otherHeaders"
-      label="其他请求头"
-      :options="{ optionKeys: commonHeaders }"
-    />
+    <details>
+      <summary>
+        <q-icon name="tune" />加载与请求头
+        <small
+          v-if="
+            modelValue.timeout != null ||
+            Object.entries(modelValue.headers || {}).some(
+              ([k, v]) => k && v?.value
+            )
+          "
+          >已设置</small
+        ><q-icon name="expand_more" />
+      </summary>
+      <div class="advanced">
+        <div class="timeout">
+          <span><q-icon name="timer" size="17px" />加载超时</span>
+          <NumberInput
+            v-model="timeout"
+            aria-label="加载超时"
+            :min="0"
+            :step="1000"
+          /><small>毫秒</small>
+        </div>
+        <VariableInput
+          v-model="userAgent"
+          label="User-Agent"
+          placeholder="默认浏览器标识"
+          icon="devices"
+          :options="{ items: userAgentOptions }"
+        />
+        <DictEditor
+          v-model="otherHeaders"
+          label="其他请求头"
+          :options="{ optionKeys: commonHeaders }"
+        />
+      </div>
+    </details>
   </div>
 </template>
 <script>
@@ -52,7 +68,6 @@ export default {
   emits: ["update:model-value"],
   data() {
     return {
-      selectedUA: null,
       userAgentOptions: userAgent,
       commonHeaders: commonHeaders,
     };
@@ -86,14 +101,17 @@ export default {
     },
     otherHeaders: {
       get() {
-        if (!this.modelValue.headers) return {};
         const standardHeaders = ["User-Agent"];
-        return Object.entries(this.modelValue.headers)
+        const entries = Object.entries(this.modelValue.headers || {})
           .filter(([key]) => !standardHeaders.includes(key))
           .reduce((acc, [key, value]) => {
             acc[key] = value;
             return acc;
           }, {});
+        // 展示空行，避免打开节点就写入空请求头。
+        return Object.keys(entries).length
+          ? entries
+          : { "": newVarInputVal("str") };
       },
       set(value) {
         const userAgent = this.modelValue.headers?.["User-Agent"];
@@ -119,11 +137,6 @@ export default {
       };
       this.updateField("headers", headers);
     },
-    handleUAChange(value) {
-      if (!value) return;
-      this.updateHeaders("User-Agent", newVarInputVal("str", value));
-      this.selectedUA = null;
-    },
   },
 };
 </script>
@@ -132,8 +145,40 @@ export default {
 .ubrowser-basic {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 4px;
   padding: 6px 1px;
+}
+.advanced {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px 0;
+}
+.advanced :deep(.dict-editor > .row) {
+  display: grid;
+  grid-template-columns: minmax(116px, 34%) minmax(0, 1fr) 26px;
+  gap: 8px;
+  align-items: end;
+}
+.advanced :deep(.dict-editor > .row > div) {
+  min-width: 0;
+  width: auto;
+  padding: 0;
+}
+.advanced :deep(.btn-container) {
+  width: 26px;
+  height: 36px;
+  padding: 0;
+}
+.advanced :deep(.btn-container .q-btn) {
+  width: 26px;
+  color: var(--blue);
+  background: var(--wash);
+  border-radius: 5px;
+}
+.advanced :deep(.btn-container .center-btn) {
+  height: 30px;
 }
 .timeout {
   display: grid;
