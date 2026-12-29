@@ -11,13 +11,10 @@
       ),
     }"
   >
-    <CompactCanvas
-      v-if="compact"
-      :can-close="visible('close') || !!$slots.header"
-      @close="emit('action', 'close')"
-    />
+    <slot name="header" />
+    <div v-if="warning" class="notice danger" role="alert">{{ warning }}</div>
+    <CompactCanvas v-if="compact" />
     <template v-else>
-      <slot name="header" />
       <div class="top line">
         <button
           v-if="visible('close')"
@@ -83,7 +80,6 @@
           <q-icon name="play_arrow" />运行
         </button>
       </div>
-      <div v-if="warning" class="notice danger">{{ warning }}</div>
       <div class="row no-wrap col workspace">
         <Palette
           ref="palette"

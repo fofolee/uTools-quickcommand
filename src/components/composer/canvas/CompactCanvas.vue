@@ -1,8 +1,5 @@
 <template>
   <section class="compact-canvas">
-    <button v-if="canClose" class="back line" @click="$emit('close')">
-      <q-icon name="arrow_back" />返回
-    </button>
     <div>
       <div class="mini" aria-hidden="true">
         <div class="diagram">
@@ -13,31 +10,22 @@
         </div>
       </div>
       <h2>请在独立窗口中打开画布</h2>
-      <p>点击 uTools 右上角的菜单，选择「分离为独立窗口」，再将窗口最大化。</p>
+      <p>打开 uTools 右上角菜单，选择「分离为独立窗口」，再最大化窗口。</p>
       <small>已分离？将窗口放大至 1060 × 630 以上即可继续编辑。</small>
     </div>
   </section>
 </template>
-<script setup>
-defineProps({ canClose: Boolean });
-defineEmits(["close"]);
-</script>
 <style scoped>
 .compact-canvas {
-  position: relative;
   flex: 1;
+  min-height: 0;
   display: grid;
   place-items: center;
-  padding: 36px 20px;
+  padding: clamp(12px, 5vh, 36px) 20px;
   text-align: center;
   overflow: auto;
   background: radial-gradient(ellipse at 50% 35%, var(--wash), transparent 68%),
     var(--base);
-}
-.back {
-  position: absolute;
-  top: 12px;
-  left: 14px;
 }
 .mini {
   display: grid;
@@ -96,12 +84,16 @@ h2 {
 }
 p {
   margin: 0 auto 9px;
-  max-width: 440px;
+  max-width: 500px;
+  text-wrap: balance;
   line-height: 1.75;
 }
-@media (max-height: 390px) {
+@media (max-height: 430px) {
   .mini {
-    display: none;
+    height: 92px;
+  }
+  .diagram {
+    transform: scale(0.75);
   }
 }
 </style>
