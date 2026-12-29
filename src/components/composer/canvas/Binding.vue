@@ -72,8 +72,8 @@
 <script setup>
 import Picker from "./Picker.vue";
 import { computed, inject, ref } from "vue";
-import { literal, reference, expression } from "../core/document";
-import { value, print } from "../core/ast";
+import { literal, reference, expression } from "js/composer/core/document";
+import { value, print } from "js/composer/core/ast";
 const props = defineProps({
   modelValue: Object,
   label: String,

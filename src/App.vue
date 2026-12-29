@@ -35,7 +35,7 @@ import {
   removeTask,
 } from "./js/schedules";
 import QuickCommand from "components/quickcommandUI/QuickCommand";
-import { generateFlowsCode } from "src/blueprint/runtime";
+import { generateFlowsCode } from "js/composer/runtime";
 const { migrateStoredAIConfigs } = require("js/aiConfigUtils.js");
 
 // import autoDetach from "./js/autoDetach.js";

@@ -7,9 +7,10 @@ const components = Object.fromEntries(
 );
 const directives = { ClosePopup, Ripple };
 import "quasar/dist/quasar.css";
+import "css/composer.css";
 import "@quasar/extras/material-icons/material-icons.css";
-import Editor from "src/blueprint/Editor.vue";
-import { compile } from "src/blueprint/core/compile";
+import Editor from "components/composer/CommandComposer.vue";
+import { compile } from "js/composer/core/compile";
 import { useCommandManager } from "js/commandManager";
 const app = createApp({
   setup() {

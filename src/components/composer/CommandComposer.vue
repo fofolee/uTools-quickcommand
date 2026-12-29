@@ -1,6 +1,6 @@
 <template>
   <div
-    class="bp editor"
+    class="composer-canvas editor"
     :class="{ themed: !!$root.activeTheme }"
     :style="{
       '--accent': $root.activeTheme?.accent || $root.accentColor,
@@ -151,7 +151,7 @@
             @click="erase(pending, true)" /></q-card-actions></q-card
     ></q-dialog>
     <q-dialog v-model="help"
-      ><q-card class="bp stack q-pa-lg"
+      ><q-card class="composer-canvas stack q-pa-lg"
         ><strong>使用画布</strong>
         <div>
           从左侧添加节点。移动卡片只改变位置，拖动端口连线可以调整执行顺序。
@@ -184,15 +184,14 @@
 <script setup>
 import { themeBackground } from "js/options/themes";
 import { ref } from "vue";
-import Palette from "./ui/Palette.vue";
-import Manager from "./ui/Manager.vue";
-import Transfer from "./ui/Transfer.vue";
-import Inspector from "./ui/Inspector.vue";
-import Board from "./ui/Board.vue";
-import RecorderDialog from "components/composer/canvas/RecorderDialog.vue";
-import { useDocument } from "./useDocument";
-import { flow } from "./core/document";
-import "./base.css";
+import Palette from "./canvas/Palette.vue";
+import Manager from "./canvas/Manager.vue";
+import Transfer from "./canvas/Transfer.vue";
+import Inspector from "./canvas/Inspector.vue";
+import Board from "./canvas/Board.vue";
+import RecorderDialog from "./canvas/RecorderDialog.vue";
+import { useDocument } from "js/composer/canvas/useDocument";
+import { flow } from "js/composer/core/document";
 const props = defineProps({
   modelValue: Object,
   disabledControlButtons: { type: Array, default: () => [] },

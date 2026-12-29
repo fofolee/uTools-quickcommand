@@ -101,7 +101,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { Notify } from "quasar";
-import { generateFlowsCode } from "src/blueprint/runtime";
+import { generateFlowsCode } from "js/composer/runtime";
 import { useCommandManager } from "js/commandManager";
 import apiIndex from "../../../plugin/lib/mcp/apiIndex.json";
 const props = defineProps({ router: Object, root: Object });

@@ -23,15 +23,6 @@ export const isVarInputVal = (val) => {
 };
 
 /**
- * 创建一个空的 VariableInput 对象
- * @param {string} type - 变量类型，默认为 "str"
- * @returns {Object} 空的 VariableInput 对象
- */
-export const newEmptyVarInputVal = (type = "str") => {
-  return newVarInputVal(type, "");
-};
-
-/**
  * 处理带有 __varInputVal__ 属性的对象
  * @param {Object} argv 要处理的对象
  * @returns {string} 处理后的字符串

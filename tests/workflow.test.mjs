@@ -1,12 +1,12 @@
-import { overview } from "../src/blueprint/core/overview.js";
-import { describeNode, outputNames } from "../src/blueprint/core/summary.js";
-import { layout } from "../src/blueprint/core/layout.js";
-import { connectInput } from "../src/blueprint/core/connect.js";
+import { overview } from "../src/js/composer/core/overview.js";
+import { describeNode, outputNames } from "../src/js/composer/core/summary.js";
+import { layout } from "../src/js/composer/core/layout.js";
+import { connectInput } from "../src/js/composer/core/connect.js";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { importScript as parse } from "../src/blueprint/core/importScript.js";
-import { compile as generateFlowsCode } from "../src/blueprint/core/compile.js";
-import { upgrade } from "../src/blueprint/core/legacy.js";
+import { importScript as parse } from "../src/js/composer/core/importScript.js";
+import { compile as generateFlowsCode } from "../src/js/composer/core/compile.js";
+import { upgrade } from "../src/js/composer/core/legacy.js";
 import {
   cloneNode,
   scope,
@@ -18,7 +18,7 @@ import {
   node,
   flow,
   hostPorts,
-} from "../src/blueprint/core/document.js";
+} from "../src/js/composer/core/document.js";
 async function execute(flows) {
   const captured = [];
   const script = generateFlowsCode(flows);
@@ -457,7 +457,7 @@ for (const [argvs, code, expected] of [
 }
 
 {
-  const { member, expr, print } = await import("../src/blueprint/core/ast.js");
+  const { member, expr, print } = await import("../src/js/composer/core/ast.js");
   const read = (path, rows) =>
     vm.runInNewContext(print(member(expr("rows"), path)), { rows });
   assert.equal(read("[0]?.handle", [{ handle: 123 }]), 123);

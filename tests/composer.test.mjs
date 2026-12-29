@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { importScript as parseCode } from "../src/blueprint/core/importScript.js";
-import { compile as generateFlowsCode } from "../src/blueprint/core/compile.js";
+import { importScript as parseCode } from "../src/js/composer/core/importScript.js";
+import { compile as generateFlowsCode } from "../src/js/composer/core/compile.js";
 import { otherCommands } from "../src/js/composer/commands/otherCommands.js";
 import { notifyCommands } from "../src/js/composer/commands/notifyCommands.js";
 import lodash from "lodash";

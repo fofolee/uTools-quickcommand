@@ -1,7 +1,7 @@
 <template>
   <q-dialog :model-value="true" @hide="$emit('close')">
     <q-card
-      class="bp manager"
+      class="composer-canvas manager"
       :style="{ '--accent': $root.activeTheme?.accent || $root.accentColor }"
     >
       <header class="line">
@@ -89,11 +89,11 @@
 </template>
 <script setup>
 import { computed, ref } from "vue";
-import { flow, port, copy, literal } from "../core/document";
-import { identifier } from "../core/ast";
+import { flow, port, copy, literal } from "js/composer/core/document";
+import { identifier } from "js/composer/core/ast";
 import FlowSettings from "./FlowSettings.vue";
 import FlowOutline from "./FlowOutline.vue";
-import { overview } from "../core/overview";
+import { overview } from "js/composer/core/overview";
 const props = defineProps({
   flows: Array,
   active: String,
@@ -151,7 +151,7 @@ const error = computed(() => {
 });
 </script>
 <style scoped>
-.bp.manager {
+.composer-canvas.manager {
   display: flex;
   flex-direction: column;
   width: 1190px;

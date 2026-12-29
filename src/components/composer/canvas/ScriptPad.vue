@@ -33,9 +33,9 @@ onMounted(async () => {
     if (!host.value) return;
     // Tokenize previews without starting project-wide TypeScript diagnostics.
     const language =
-      props.language === "javascript" ? "blueprint-js" : props.language;
+      props.language === "javascript" ? "composer-js" : props.language;
     if (
-      language === "blueprint-js" &&
+      language === "composer-js" &&
       !api.languages.getLanguages().some((l) => l.id === language)
     ) {
       api.languages.register({ id: language });

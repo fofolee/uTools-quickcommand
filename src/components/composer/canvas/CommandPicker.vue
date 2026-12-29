@@ -22,7 +22,7 @@
 import Picker from "./Picker.vue";
 import { computed } from "vue";
 import { useCommandManager } from "js/commandManager";
-import { literal } from "../core/document";
+import { literal } from "js/composer/core/document";
 defineProps({ modelValue: Object });
 defineEmits(["update:modelValue"]);
 const { state, getAllQuickCommands } = useCommandManager();

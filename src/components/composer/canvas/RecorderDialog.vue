@@ -173,7 +173,7 @@ import { computed, ref, onBeforeUnmount } from "vue";
 import { appendAction, buildSteps, suggest } from "js/composer/recording/steps";
 import { utoolsFull } from "js/utools";
 import { startBrowser } from "js/composer/recording/browser";
-import { findCommandByValue } from "js/composer/composerConfig";
+import { lookup } from "js/composer/catalog";
 import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 const props = defineProps({ flow: Object });
 const emit = defineEmits(["append"]);
@@ -287,7 +287,7 @@ function apply() {
       events.value,
       mode.value === "web" ? url.value.trim() : "",
       props.flow,
-      findCommandByValue,
+      lookup,
       generateUBrowserCode
     );
     emit("append", result);

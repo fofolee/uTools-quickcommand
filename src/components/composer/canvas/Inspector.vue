@@ -148,14 +148,14 @@
   </aside>
 </template>
 <script setup>
-import { outputIcon } from "./nodePreview";
+import { outputIcon } from "js/composer/canvas/nodePreview";
 import Picker from "./Picker.vue";
 import ScriptPad from "./ScriptPad.vue";
 import NodeName from "./NodeName.vue";
 import Actions from "./Actions.vue";
 import { ref, computed } from "vue";
-import { port, literal } from "../core/document";
-import { lookup } from "../catalog";
+import { port, literal } from "js/composer/core/document";
+import { lookup } from "js/composer/catalog";
 import Structure from "./Structure.vue";
 import Operation from "./Operation.vue";
 import Binding from "./Binding.vue";

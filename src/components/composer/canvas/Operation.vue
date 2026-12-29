@@ -37,7 +37,7 @@ import ScriptPad from "./ScriptPad.vue";
 import { computed } from "vue";
 import * as editors from "js/composer/cardComponents";
 import Field from "./Field.vue";
-import { fields, lookup, defaults } from "../catalog";
+import { fields, lookup, defaults } from "js/composer/catalog";
 
 const props = defineProps({ draft: Object });
 const n = computed(() => props.draft);

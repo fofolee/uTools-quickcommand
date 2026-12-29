@@ -120,7 +120,7 @@
 </template>
 <script setup>
 import { ref } from "vue";
-import { nodeIcon, outputIcon, color, useNodePreview } from "./nodePreview";
+import { nodeIcon, outputIcon, color, useNodePreview } from "js/composer/canvas/nodePreview";
 const props = defineProps({ info: Object });
 defineEmits(["select"]);
 const only = ref(false);

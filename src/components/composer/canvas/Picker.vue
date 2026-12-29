@@ -10,7 +10,7 @@
       active?.label || placeholder
     }}</span
     ><q-space /><q-icon name="expand_more" />
-    <q-menu class="bp action-menu" :offset="[0, 6]" @before-show="query = ''">
+    <q-menu class="composer-canvas action-menu" :offset="[0, 6]" @before-show="query = ''">
       <input
         v-if="options.length > 8"
         v-model="query"

@@ -23,7 +23,7 @@
 
 <script>
 import CommandConfig from "components/editor/CommandConfig.vue";
-import CommandComposer from "src/blueprint/Editor.vue";
+import CommandComposer from "components/composer/CommandComposer.vue";
 import CommandRunResult from "components/CommandRunResult";
 import { useCommandManager } from "js/commandManager.js";
 

@@ -28,7 +28,7 @@
             v-for="a in g.commands"
             :key="a.value"
             draggable="true"
-            @dragstart="$event.dataTransfer.setData('blueprint', a.value)"
+            @dragstart="$event.dataTransfer.setData('application/x-quickcommand-action', a.value)"
             @click="$emit('insert', a.value)"
           >
             <q-icon
@@ -45,7 +45,7 @@
 </template>
 <script setup>
 import { ref, computed, reactive } from "vue";
-import { operations, primitives } from "../catalog";
+import { operations, primitives } from "js/composer/catalog";
 const props = defineProps({ targets: Array, loop: Boolean, match: Boolean });
 defineEmits(["insert", "close"]);
 const query = ref(""),

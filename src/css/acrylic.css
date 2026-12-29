@@ -21,7 +21,7 @@
   .host-acrylic
     #q-app
     :is(.footer-bar, .config-page-container
-      > .editor-container, .command-editor, .command-composer, .composer-list) {
+      > .editor-container, .command-editor) {
     background: transparent;
   }
 

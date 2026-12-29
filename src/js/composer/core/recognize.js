@@ -1,8 +1,8 @@
 import * as t from "@babel/types";
 import { print } from "./ast.js";
 import { control, node } from "./document.js";
-import { parseAction } from "../../js/composer/recording/parseActions.js";
-import { newVarInputVal } from "../../js/composer/varInputValManager.js";
+import { parseAction } from "../recording/parseActions.js";
+import { newVarInputVal } from "../varInputValManager.js";
 
 export function recorded(call, wait, inputs) {
   const adapter = parseAction(

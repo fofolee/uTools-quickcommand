@@ -51,7 +51,7 @@ async function main() {
     const nav = (label) =>
       page.locator(".web-bar button").filter({ hasText: label }).click();
     await nav("可视化编排");
-    await page.waitForSelector(".bp.editor");
+    await page.waitForSelector(".composer-canvas.editor");
     await page
       .locator("button")
       .filter({ hasText: "试用循环" })

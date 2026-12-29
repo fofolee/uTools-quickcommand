@@ -1,4 +1,4 @@
-import { fileActionName } from "../../js/composer/fileActions.js";
+import { fileActionName } from "../fileActions.js";
 import { walk, results } from "./document.js";
 
 export function outputNames(list) {

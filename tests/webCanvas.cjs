@@ -40,7 +40,7 @@ async function test() {
       page.locator("button").filter({ hasText: s }).first().click();
   try {
     await page.goto(origin + "/?scratch");
-    await page.waitForSelector(".bp.editor");
+    await page.waitForSelector(".composer-canvas.editor");
     console.log(await page.locator(".editor strong").first().innerText());
     const shot = async (name) => {
       if (!shots) return;
@@ -97,7 +97,7 @@ async function test() {
         qcWeb.call("scratch.get").then((c) => c.flows)
       );
       await page.reload();
-      await page.waitForSelector(".bp.editor");
+      await page.waitForSelector(".composer-canvas.editor");
       return data;
     };
     const check = async (expected) => {

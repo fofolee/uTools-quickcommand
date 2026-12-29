@@ -205,9 +205,9 @@
 <script setup>
 import Actions from "./Actions.vue";
 import NodeName from "./NodeName.vue";
-import { layout } from "../core/layout";
+import { layout } from "js/composer/core/layout";
 
-import { useNodePreview, nodeIcon, color, outputIcon } from "./nodePreview";
+import { useNodePreview, nodeIcon, color, outputIcon } from "js/composer/canvas/nodePreview";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
@@ -289,7 +289,7 @@ function keypress(e) {
   }
 }
 function drop(e) {
-  const key = e.dataTransfer.getData("blueprint");
+  const key = e.dataTransfer.getData("application/x-quickcommand-action");
   if (key) {
     const r = area.value.getBoundingClientRect(),
       p = project({ x: e.clientX - r.left, y: e.clientY - r.top });

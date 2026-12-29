@@ -1,26 +1,218 @@
-/* 滚动美化 */
-.command-composer .q-scrollarea__thumb {
-  width: 2px;
-  opacity: 0.4;
-  transition: opacity 0.3s ease;
+.composer-canvas {
+  --base: #fff;
+  --ink: var(--utools-font-color, #20304a);
+  --accent: var(--q-primary, #3266d4);
+  --blue: var(--accent);
+  --paper: color-mix(in srgb, var(--base) 97%, var(--accent));
+  --edge: color-mix(in srgb, var(--ink) 13%, transparent);
+  --wire: color-mix(in srgb, var(--blue) 40%, #93a2b6);
+  --dot: color-mix(in srgb, var(--ink) 18%, transparent);
+  --ground: color-mix(in srgb, var(--base) 94%, var(--accent));
+  --sub: color-mix(in srgb, var(--ink) 70%, var(--base));
+  --wash: color-mix(in srgb, var(--blue) 11%, var(--base));
+  --soft: color-mix(in srgb, var(--ink) 5%, var(--base));
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
 }
-
-.command-composer .q-scrollarea__thumb:hover {
-  opacity: 0.8;
+.body--dark .composer-canvas {
+  --base: #1c222d;
+  --ink: var(--utools-font-color, #edf3ff);
+  --blue: color-mix(in srgb, var(--accent) 50%, white);
+  color-scheme: dark;
 }
-
-/* checkbox/toggle大小及字体 */
-.command-composer .q-checkbox__label,
-.command-composer .q-toggle__label {
+.composer-canvas.editor.themed {
+  --ground: transparent;
+  --paper: color-mix(in srgb, var(--base) 82%, transparent);
+}
+.composer-canvas.editor .top,
+.composer-canvas.editor .crumb {
+  background: var(--paper);
+}
+.composer-canvas.editor :is(.config, .palette, .dock, article) {
+  backdrop-filter: blur(18px) saturate(125%);
+}
+@media not (prefers-reduced-transparency: reduce) {
+  .host-acrylic .composer-canvas.editor {
+    background-color: transparent;
+    --ground: transparent;
+    --paper: color-mix(in srgb, var(--base) 69%, transparent);
+  }
+}
+.composer-canvas.editor.themed article,
+.host-acrylic .composer-canvas.editor article {
+  background: color-mix(in srgb, var(--base) 91%, transparent);
+}
+.composer-canvas.action-menu {
+  padding: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  box-shadow: 0 8px 36px #14203824;
+  min-width: 150px;
+  max-height: 360px;
+}
+.composer-canvas.action-menu .q-item {
+  border-radius: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.composer-canvas.action-menu .q-item__section--avatar {
+  min-width: 29px;
+  padding-right: 7px;
+  color: var(--blue);
+}
+.composer-canvas.action-menu .q-item__section--avatar i {
+  font-size: 17px;
+}
+.composer-canvas.action-menu .q-item--active {
+  background: var(--wash);
+  color: var(--blue);
+}
+.composer-canvas .config .q-tabs {
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 12px;
+}
+.composer-canvas .config .q-tab {
+  border-radius: 9px;
+  padding-inline: 8px;
+  min-height: 34px;
+}
+.composer-canvas .config .q-tab--active {
+  background: var(--paper);
+  color: var(--blue) !important;
+  box-shadow: 0 2px 4px #17355512;
+}
+.composer-canvas .config .q-tab__indicator {
+  display: none;
+}
+.composer-canvas .config .q-tab__label {
   font-size: 12px;
 }
-
-.command-composer .q-checkbox__inner,
-.command-composer .q-toggle__inner {
-  font-size: 28px;
-  margin: 4px 0px;
+.composer-canvas .config .q-tab__icon {
+  font-size: 17px;
 }
-
-.body--dark .command-composer .q-tab--inactive {
-  opacity: 2;
+.composer-canvas .config .q-tab-panels {
+  background: transparent;
+}
+.composer-canvas .config .q-field--filled .q-field__control {
+  background: var(--soft);
+}
+.composer-canvas .config .q-field__native {
+  color: var(--ink);
+}
+.composer-canvas .config .binding {
+  width: 100%;
+  flex-basis: 100%;
+}
+.composer-canvas .config main > .stack > div,
+.composer-canvas .config main .stack {
+  min-width: 0;
+}
+.composer-canvas .config main {
+  scrollbar-gutter: stable;
+}
+.composer-canvas .stack > button.jump {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.composer-canvas .line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.composer-canvas .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.composer-canvas small {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.composer-canvas code {
+  color: var(--blue);
+  font-size: 12px;
+}
+:where(.composer-canvas) button:where(:not(.q-btn)) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+:where(.composer-canvas) button:where(:not(.q-btn)):hover {
+  background: var(--soft);
+}
+.composer-canvas button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.composer-canvas button.on,
+.composer-canvas button.jump {
+  background: var(--wash);
+  color: var(--blue);
+}
+.composer-canvas button.primary {
+  background: var(--accent);
+  color: white;
+  padding: 9px 14px;
+}
+.composer-canvas button .q-icon {
+  font-size: 17px;
+}
+.composer-canvas .danger {
+  color: #df4159;
+}
+.composer-canvas .switcher {
+  display: flex;
+  background: var(--soft);
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+.composer-canvas .switcher button {
+  flex: 1;
+}
+.composer-canvas .switcher button.on {
+  background: var(--paper);
+  box-shadow: 0 2px 5px #1d335518;
+}
+.composer-canvas label:not(.q-field) {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  width: 100%;
+}
+:where(.composer-canvas)
+  :where(input:not(.q-field__native):not([type="checkbox"]):not(.monaco-editor
+      input), textarea:not(.q-field__native):not(.inputarea), select) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 8px 10px;
+  min-height: 36px;
+  font-size: 13px;
+  outline-color: var(--blue);
+}
+.composer-canvas .q-field--filled .q-field__control {
+  border-radius: 9px;
+}
+.composer-canvas .q-field--filled .q-field__control:before {
+  border: 0;
 }

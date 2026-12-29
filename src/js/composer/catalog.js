@@ -1,4 +1,4 @@
-import { commandCategories } from "js/composer/composerConfig";
+import { commandCategories } from "./commands";
 import { control, node, port, literal, reference, copy } from "./core/document";
 import { fromOption } from "./core/legacy";
 const registry = new Map(),

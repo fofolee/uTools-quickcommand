@@ -108,7 +108,7 @@
 </template>
 <script setup>
 import { ref, inject, computed } from "vue";
-import { literal, condition, section, results } from "../core/document";
+import { literal, condition, section, results } from "js/composer/core/document";
 import Binding from "./Binding.vue";
 import Rule from "./Rule.vue";
 const props = defineProps({ draft: Object });

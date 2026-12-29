@@ -25,7 +25,7 @@
     </button>
     <button aria-label="更多操作" title="更多">
       <q-icon name="more_horiz" />
-      <q-menu class="bp action-menu" auto-close :offset="[0, 6]"
+      <q-menu class="composer-canvas action-menu" auto-close :offset="[0, 6]"
         ><q-list dense>
           <q-item
             clickable

@@ -11,12 +11,12 @@ import {
   namePorts,
   hostPorts,
   results,
-} from "./core/document";
-import { upgrade } from "./core/legacy";
-import { connectInput } from "./core/connect";
-import { layout } from "./core/layout";
-import { create, sample, lookup, fields } from "./catalog";
-import { compile } from "./core/compile";
+} from "../core/document";
+import { upgrade } from "../core/legacy";
+import { connectInput } from "../core/connect";
+import { layout } from "../core/layout";
+import { create, sample, lookup, fields } from "../catalog";
+import { compile } from "../core/compile";
 export function useDocument(props, emit) {
   const flows = ref([]);
   let migrationError = "";
@@ -59,7 +59,6 @@ export function useDocument(props, emit) {
     scope(current.value, path.value, chosen.value, globals.value)
   );
   provide("upstream", sources);
-  provide("blueprintInput", true);
   provide("getCurrentVariables", () =>
     sources.value.map((p) => ({
       name: p.symbol,

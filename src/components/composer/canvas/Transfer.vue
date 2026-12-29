@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="true" @show="start" @hide="$emit('close')">
-    <q-card class="bp transfer stack">
+    <q-card class="composer-canvas transfer stack">
       <div class="line">
         <strong>脚本与编排</strong><q-space /><button
           aria-label="关闭"
@@ -44,12 +44,12 @@
 </template>
 <script setup>
 import ScriptPad from "./ScriptPad.vue";
-import { useScriptPreview } from "./useScriptPreview";
+import { useScriptPreview } from "js/composer/canvas/useScriptPreview";
 import { copyToClipboard } from "quasar";
-import { importScript } from "../core/importScript";
-import { compile } from "../core/compile";
-import { upgrade } from "../core/legacy";
-import { lookup } from "../catalog";
+import { importScript } from "js/composer/core/importScript";
+import { compile } from "js/composer/core/compile";
+import { upgrade } from "js/composer/core/legacy";
+import { lookup } from "js/composer/catalog";
 const props = defineProps({ flows: Array });
 const emit = defineEmits(["apply", "close"]);
 const { json, texts, error, start, openJSON, ready } = useScriptPreview(
