@@ -1,3 +1,4 @@
+import { repairInputs } from "js/composer/core/legacy";
 import { getUniqueId } from "js/common/uuid";
 import { dbManager } from "js/utools.js";
 
@@ -57,7 +58,15 @@ function loadConversation(sessionKey) {
 // 画布可能含请求头、脚本等敏感配置，快照只保留在本机，不写入同步对话。
 const saveCanvas = (id, snapshot) =>
   localAgent.saveDraft("canvas", id, snapshot);
-const loadCanvas = (id) => localAgent.loadDraft("canvas", id);
+function loadCanvas(id) {
+  const saved = localAgent.loadDraft("canvas", id);
+  if (saved) {
+    repairInputs(saved.flows);
+    saved.history.forEach(repairInputs);
+    if (saved.base) repairInputs(saved.base);
+  }
+  return saved;
+}
 function deleteMessages(sessionKey) {
   localAgent.drop(sessionKey);
   const id = getDocumentId(sessionKey);

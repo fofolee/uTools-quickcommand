@@ -7,7 +7,7 @@
     label="AI 绘制"
     @click="start"
   />
-  <q-dialog v-model="open" :persistent="busy || changed">
+  <q-dialog v-model="open" :persistent="busy || execution || changed">
     <q-card
       class="composer-canvas ai-flow"
       :style="{ '--accent': $root.activeTheme?.accent || $root.accentColor }"
@@ -33,7 +33,7 @@
         </button>
       </header>
       <div class="workspace">
-        <div class="chat">
+        <div class="chat" :inert="!!execution && !busy">
           <AIAssistantSideBar
             ref="assistant"
             :canvas-adapter="adapter"
@@ -66,6 +66,15 @@
               {{ tab }}
             </button>
             <button
+              v-if="execution"
+              class="stop-draft"
+              aria-label="终止草稿"
+              @click="stop"
+            >
+              <q-icon name="stop_circle" size="21px" />终止
+            </button>
+            <button
+              v-else
               class="run-draft"
               aria-label="运行草稿"
               :disabled="busy || !draft[0]?.nodes.length"
@@ -80,13 +89,18 @@
             v-else-if="info"
             :key="active + mode"
             :info="info"
+            :step="mode === '草稿预览' ? step : null"
+            :status="status"
             @select="active = $event"
           />
           <small v-else class="q-pa-md">原画布中没有该子流程</small>
         </div>
       </div>
       <footer class="line">
-        <button :disabled="!history.length || busy" @click="undo">
+        <button
+          :disabled="!history.length || busy || !!execution"
+          @click="undo"
+        >
           <q-icon name="undo" />撤销草稿修改
         </button>
         <small>{{
@@ -98,7 +112,7 @@
           unelevated
           color="primary"
           label="应用到画布"
-          :disable="busy || !changed"
+          :disable="busy || !!execution || !changed"
           @click="apply"
         />
       </footer>
@@ -113,6 +127,8 @@ import FlowOutline from "./FlowOutline.vue";
 import { aiConversationStore } from "js/aiConversationStore";
 import { copy, flow } from "js/composer/core/document";
 import { overview } from "js/composer/core/overview";
+import { runDiagnostics } from "js/composer/runDiagnostics";
+import { editorRun } from "js/composer/core/trace";
 import { compile } from "js/composer/core/compile";
 
 const props = defineProps({
@@ -142,6 +158,44 @@ const open = ref(false),
   mode = ref("草稿预览"),
   assistant = ref();
 const blank = ref(false);
+const execution = shallowRef(null),
+  step = shallowRef(null),
+  status = ref("");
+function startRun(context) {
+  if (!open.value || execution.value) throw Error("草稿已关闭或正在运行");
+  execution.value = context;
+  step.value = null;
+  status.value = "执行中";
+  mode.value = "草稿预览";
+  active.value = "main";
+  context.trackDisposer(() => {
+    execution.value = null;
+    status.value = context.isAborted
+      ? "已终止"
+      : context.status === "error"
+      ? "运行失败"
+      : "已结束";
+  });
+  return (next) => {
+    step.value = next;
+    active.value = next.flow;
+  };
+}
+function stopRun() {
+  execution.value?.abort("已手动终止");
+}
+function stop() {
+  if (busy.value) assistant.value?.stopStreaming();
+  stopRun();
+}
+watch(
+  draft,
+  () => {
+    step.value = null;
+  },
+  { flush: "sync" }
+);
+onUnmounted(stopRun);
 const hasOriginal = computed(
   () => props.flows.length > 1 || props.flows[0]?.nodes.length
 );
@@ -166,7 +220,9 @@ function clearLocalDraft({ detail }) {
   if (open.value && detail.includes("drafts")) restore(thread, blank.value);
 }
 window.addEventListener("qc-agent-cleared", clearLocalDraft);
-onUnmounted(() => window.removeEventListener("qc-agent-cleared", clearLocalDraft));
+onUnmounted(() =>
+  window.removeEventListener("qc-agent-cleared", clearLocalDraft)
+);
 
 let version = 0;
 const adapter = shallowRef();
@@ -257,6 +313,8 @@ function start() {
       if (blank.value && id && !thread && !history.value.length) checkpoint(id);
       thread = id;
     },
+    startRun,
+    stopRun,
     globals: props.globals,
     get active() {
       return blank.value ? active.value : props.parent;
@@ -285,7 +343,7 @@ function undo() {
   checkpoint();
 }
 function close() {
-  if (busy.value) assistant.value?.stopStreaming();
+  stop();
   if (thread && (history.value.length || changed.value) && checkpoint()) {
     open.value = false;
     return;
@@ -307,8 +365,17 @@ function run() {
   if (busy.value || !draft.value[0]?.nodes.length) return;
   try {
     const flows = copy(draft.value);
-    compile(flows);
-    emit("run", flows);
+    const trace = runDiagnostics(flows);
+    emit("run", {
+      flows,
+      [editorRun]: {
+        code: compile(flows, trace),
+        start(entry, context) {
+          trace.bind(context, startRun);
+          return { [trace.name]: trace.probe };
+        },
+      },
+    });
   } catch (e) {
     $q.notify({ type: "negative", message: e.message });
   }
@@ -378,6 +445,10 @@ footer {
 .tabs {
   padding: 4px 16px;
   border-bottom: 1px solid var(--edge);
+}
+.tabs .stop-draft {
+  color: var(--q-negative);
+  white-space: nowrap;
 }
 .tabs .run-draft {
   color: var(--accent);

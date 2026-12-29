@@ -133,13 +133,13 @@ function validate(command) {
   };
 }
 
-async function run(command, { input, timeout = 60000, renderHtml = false }) {
+async function run(command, { input, timeout = 60000, renderHtml = false }, onStart) {
   if (typeof renderHtml !== "boolean") throw Error("renderHtml 必须是布尔值");
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300000)
     throw Error("timeout 需为 1 到 300000 毫秒的整数");
   if (input !== undefined && typeof input !== "string")
     throw Error("input 必须是字符串");
-  return bridge().runCommand(command, input, timeout, "mcp", renderHtml);
+  return bridge().runCommand(command, input, timeout, "mcp", renderHtml, onStart);
 }
 
 function update(params) {
@@ -174,7 +174,7 @@ function update(params) {
   return save(command, code, revision);
 }
 
-function execute(params) {
+function execute(params, permissions, onStart) {
   const { code, command, validateOnly = false } = params;
   if (typeof validateOnly !== "boolean")
     throw Error("validateOnly 必须是布尔值");
@@ -185,7 +185,7 @@ function execute(params) {
   if (code !== undefined) return run(store.get(code), params);
   const result = validate(command);
   if (validateOnly || !result.ok) return result;
-  return run(result.command, params);
+  return run(result.command, params, onStart);
 }
 
 function environment({ includeSchema }, permissions) {
@@ -263,7 +263,7 @@ const handlers = {
 const groupOf = (name) =>
   Object.keys(TOOL_GROUPS).find((group) => TOOL_GROUPS[group].includes(name));
 const withPermissionCheck =
-  (name, internal = false, approve) =>
+  (name, internal = false, approve, onStart) =>
   async (params = {}) => {
     const probing = name === "qc_get_environment" && params?.probe !== undefined;
     const group = probing ? "run" :
@@ -293,7 +293,10 @@ const withPermissionCheck =
       const creating = name === "qc_create_command";
       const saving = creating || name === "qc_update_command";
       if (saving) params = await prepareIcon(params, creating);
-      const result = await handlers[name](params, permissions);
+      const result = await handlers[name](params, permissions, onStart);
+      // 内置助手的系统消息已包含面向 run_snippet 的版本。
+      if (!internal && name === "qc_script_guide")
+        result.scriptGuide.usage.push(require("../ai/workflowGuide").workflowGuide({ external: true }));
       if (saving && result.command)
         scheduleIcon(params, result, creating, store, () => getPermissions().write === true);
       if (!permissions.read && group !== "public") delete result.command;
@@ -323,6 +326,7 @@ module.exports = {
         function: { name, description, parameters: inputSchema },
       })
     ),
-    call: (name, args, approve) => withPermissionCheck(name, true, approve)(args),
+    call: (name, args, approve, onStart) =>
+      withPermissionCheck(name, true, approve, onStart)(args),
   },
 };

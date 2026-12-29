@@ -182,6 +182,11 @@ async function test() {
   assert.match((await tools.qc_get_environment({probe:"python"})).error,/权限/);
   const env = await tools.qc_script_guide({ includeSchema: true });
   assert.ok(env.schema && env.permissions);
+  const workflow = env.scriptGuide.usage.join("\n");
+  assert.match(workflow, /qc_run_command.*临时/);
+  assert.match(workflow, /AppleScript.*UIA/);
+  assert.match(workflow, /uBrowser.*CDP/);
+  assert(!workflow.includes("run_snippet"));
   assert.equal((await tools.qc_get_environment({ includeScriptGuide: true })).scriptGuide, undefined);
   assert.ok(env.scriptGuide.signatures.includes(index["quickcommand.payload"].signatures[0]));
   assert.ok(!env.scriptGuide.signatures.some((s) => s.includes("showInputBox")));

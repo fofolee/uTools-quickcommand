@@ -1,4 +1,10 @@
 import {
+  publicValue,
+  describeValue,
+  unwrap,
+  validateField,
+} from "./aiValues.js";
+import {
   copy,
   flow,
   hostPorts,
@@ -29,39 +35,6 @@ function visit(flows) {
   flows.forEach((f) => scan(f, f));
   return { lists, nodes };
 }
-// read_canvas 的参数可以直接用于 edit_canvas，避免把模板和引用写成普通对象。
-function describeValue(v) {
-  if (!v) return v;
-  switch (v.type) {
-    case "literal":
-      return v.value;
-    case "reference":
-      return {
-        $ref: v.source,
-        ...(v.path ? { path: v.path } : {}),
-        safe: v.safe,
-        fallback: v.fallback,
-      };
-    case "template":
-      return {
-        $parts: v.parts.map((p) =>
-          typeof p === "string" ? p : describeValue(p)
-        ),
-      };
-    case "expression":
-      return { $expr: v.value };
-    case "array":
-      return v.value.map(describeValue);
-    case "object":
-      return Object.fromEntries(
-        Object.entries(v.value).map(([k, x]) => [k, describeValue(x)])
-      );
-    case "omit":
-      return { $omit: true };
-    default:
-      return v;
-  }
-}
 function describeTest(rule) {
   return (
     rule && [describeValue(rule.left), rule.operator, describeValue(rule.right)]
@@ -87,8 +60,7 @@ function input(v, all) {
     if (v.fallback !== undefined) ref.fallback = v.fallback;
     return ref;
   }
-  if (v.$expr !== undefined)
-    return { type: "expression", value: String(v.$expr) };
+  if (v.$expr !== undefined) return { type: "expression", value: v.$expr };
   if (v.$parts)
     return {
       type: "template",
@@ -103,22 +75,42 @@ function input(v, all) {
 }
 
 // 专用编辑器同时保存可编辑的表单和由它生成的表达式。模型只能提供表单值。
-function mergeForm(base, patch, all) {
-  if (patch?.$ref || patch?.$expr !== undefined || patch?.$parts) {
+function mergeForm(base, patch, all, path = "argvs") {
+  if (
+    patch?.$ref ||
+    patch?.$expr !== undefined ||
+    patch?.$parts ||
+    (base?.__varInputVal__ &&
+      patch &&
+      typeof patch === "object" &&
+      !patch.$omit)
+  ) {
     const binding = input(patch, all);
     const code = print(value(binding, new Map(all.map((p) => [p.id, p]))));
     return { ...newVarInputVal("var", code), binding };
   }
-  if (base?.__varInputVal__ && !patch?.__varInputVal__)
+  if (patch?.$omit === true) return newVarInputVal("var", "");
+  if (base?.__varInputVal__)
     return newVarInputVal(typeof patch === "string" ? "str" : "var", patch);
+  if (
+    ["boolean", "number"].includes(typeof base) &&
+    typeof patch !== typeof base
+  )
+    throw Error(
+      path + " 应为" + (typeof base === "boolean" ? "布尔值" : "数字")
+    );
+  if (Array.isArray(base) && !Array.isArray(patch))
+    throw Error(path + " 应为数组");
   if (Array.isArray(patch))
-    return patch.map((x, i) => mergeForm(base?.[i], x, all));
+    return patch.map((x, i) =>
+      mergeForm(base?.[i], x, all, path + "[" + i + "]")
+    );
   if (!patch || typeof patch !== "object") return patch;
-  const result = patch.__varInputVal__ ? {} : { ...base };
+  const result = base && typeof base === "object" ? { ...base } : {};
   for (const [k, v] of Object.entries(patch)) {
     if (["__proto__", "prototype", "constructor"].includes(k))
       throw Error("无效参数名");
-    result[k] = mergeForm(result[k], v, all);
+    result[k] = mergeForm(result[k], v, all, path + "." + k);
   }
   return result;
 }
@@ -162,7 +154,7 @@ export async function editFlows(
     if (++count > 300 || depth > 20) throw Error("本次修改过大，请分步编辑");
     const { path } = visit([f]).nodes.get(n.id);
     const all = scope(f, path, n.id, globals),
-      read = (v) => input(v, all);
+      read = (v) => input(unwrap(v), all);
     const allowed = [
       "op",
       "label",
@@ -197,23 +189,32 @@ export async function editFlows(
       n.output ||= port();
       n.output.label = String(spec.as);
     }
-    if (n.kind === "task" && spec.args !== undefined) {
+    if (spec.args !== undefined && !["task", "call"].includes(n.kind))
+      throw Error(n.label + " 不使用 args，请查询定义");
+    if (
+      spec.argvs !== undefined &&
+      (!spec.argvs ||
+        typeof spec.argvs !== "object" ||
+        Array.isArray(spec.argvs))
+    )
+      throw Error(n.label + " 的 argvs 应为对象");
+    if (n.kind === "task" && (spec.args !== undefined || spec.op)) {
       const schema = catalog.fields(n);
-      if (!Array.isArray(spec.args) || spec.args.length > schema.length)
+      const args = spec.args === undefined ? [] : spec.args;
+      if (!Array.isArray(args) || args.length > schema.length)
         throw Error(n.label + " 的参数数量不正确");
-      delete n.original;
-      spec.args.forEach((arg, i) => {
-        const field = schema[i];
-        if (
-          field.component === "QSelect" &&
-          !arg?.$ref &&
-          Array.isArray(field.options) &&
-          !field.options.some(
-            (o) => (o && typeof o === "object" ? o.value : o) === arg
-          )
-        )
-          throw Error("选项无效：" + arg);
-        const v = read(arg);
+      if (spec.args !== undefined) delete n.original;
+      schema.forEach((field, i) => {
+        if (i >= args.length && !field.required) return;
+        const raw =
+          i < args.length ? unwrap(args[i]) : describeValue(n.inputs[i]);
+        validateField(
+          field,
+          raw,
+          n.label + " args[" + i + "] " + (field.label || "")
+        );
+        if (i >= args.length) return;
+        const v = input(raw, all);
         if (field.component === "VariableInput" && v.type === "literal")
           v.wrapped = true;
         n.inputs[i] = v;
@@ -223,7 +224,7 @@ export async function editFlows(
       if (!target || target === f)
         throw Error("子流程不存在或不能调用当前流程");
       if (
-        spec.args &&
+        spec.args !== undefined &&
         (!Array.isArray(spec.args) || spec.args.length > target.params.length)
       )
         throw Error("子流程参数数量错误");
@@ -237,7 +238,7 @@ export async function editFlows(
       const defaults = (await catalog.form(n)).defaultArgvs;
       const argvs = mergeForm(
         { ...defaults, ...n.settings.argvs },
-        spec.argvs || {},
+        unwrap(spec.argvs || {}),
         all
       );
       const form = await catalog.form(n, argvs);
@@ -246,8 +247,7 @@ export async function editFlows(
       n.settings = { ...n.settings, argvs, summary: form.getSummary?.(argvs) };
       n.expression = code;
       normalizeAINode(n);
-    } else if (spec.args !== undefined)
-      throw Error(n.label + " 不使用 args，请查询定义");
+    }
     if (spec.test && n.kind !== "repeat")
       throw Error("分支条件请写在 sections 内");
     if (spec.argvs !== undefined && n.kind !== "extension")
@@ -318,7 +318,7 @@ export async function editFlows(
           throw Error(n.label + " 使用 yield 时，请在节点上设置 as 命名输出");
         if (part.yield !== undefined)
           s.yield = input(
-            part.yield,
+            unwrap(part.yield),
             scope(f, [...path, { node: n.id, section: s.id }], null, globals)
           );
       }
@@ -359,10 +359,20 @@ export async function editFlows(
       throw Error("节点不存在，请重新读取画布");
     if (action === "patch_script") {
       const { oldText, newText } = change;
-      if (found.n.kind !== "code" || typeof oldText !== "string" || !oldText || typeof newText !== "string")
-        throw Error("patch_script 需要 @code 节点及非空 oldText、字符串 newText");
+      if (
+        found.n.kind !== "code" ||
+        typeof oldText !== "string" ||
+        !oldText ||
+        typeof newText !== "string"
+      )
+        throw Error(
+          "patch_script 需要 @code 节点及非空 oldText、字符串 newText"
+        );
       const script = found.n.script || "";
-      if (!script.includes(oldText) || script.indexOf(oldText) !== script.lastIndexOf(oldText))
+      if (
+        !script.includes(oldText) ||
+        script.indexOf(oldText) !== script.lastIndexOf(oldText)
+      )
         throw Error("脚本原文不存在或不唯一，请按 id 读取该节点，扩大匹配片段");
       found.n.script = script.replace(oldText, () => newText);
     } else if (action === "update") {
@@ -445,7 +455,7 @@ export function readCanvas(flows, { id } = {}) {
       data.args = flows
         .find((f) => f.id === n.target)
         ?.params.map((p) => describeValue(n.bindings?.[p.id]));
-    if (n.settings) data.argvs = n.settings.argvs;
+    if (n.settings) data.argvs = publicValue(n.settings.argvs);
     if (n.sections)
       data.sections = n.sections.map((s) => ({
         id: s.id,

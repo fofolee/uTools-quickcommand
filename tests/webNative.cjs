@@ -30,7 +30,22 @@ async function checkCookie() {
         .split("\n")[0]
     );
     const client = require("../plugin/lib/quickcomposer/browser/client");
+    await assert.rejects(client.switchClientByPort({ value: port }), /整数/);
     await client.switchClientByPort(port);
+    const tabs = require("../plugin/lib/quickcomposer/browser/tabs");
+    const actions = require("../plugin/lib/quickcomposer/browser/execScript");
+    const target = (await tabs.getTabs()).find(t => t.url === url);
+    const tab = { by: "id", searchValue: target.id };
+    await tabs.activateTab(tab);
+    await page.evaluate(() => {
+      const el = document.createElement("div");
+      el.id = "usage";
+      el.textContent = "近5小时用量 12%";
+      document.body.appendChild(el);
+    });
+    const selector = "[id='usage']";
+    await actions.waitForElement(tab, selector, 3000);
+    assert.equal(await actions.getText(tab, selector), "近5小时用量 12%");
     const {
       deleteCookie,
     } = require("../plugin/lib/quickcomposer/browser/cookie");

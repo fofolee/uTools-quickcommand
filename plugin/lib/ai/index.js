@@ -1179,11 +1179,26 @@ async function chatAgent(content, apiConfig, options = {}) {
         }),
       });
       const handler = batchNodeReads(round.toolCalls, tracked);
+      const defer = runtime?.deferAfterProbe(round.toolCalls);
       for (const toolCall of round.toolCalls) {
         if (controller.cancelled)
           return { success: false, cancelled: true, error: "请求已取消" };
-        const fingerprint =
-          toolCall.function.name + stable(toolCall.function.arguments);
+        const name = toolCall.function.name;
+        // 每个 tool_call 都要配对返回。推迟的操作不执行、不计失败，也不自动重放。
+        if (defer?.(name)) {
+          messages.push({
+            role: "tool",
+            ...(apiConfig.apiType === API_TYPES.OPENAI
+              ? { tool_call_id: toolCall.id }
+              : { tool_name: name }),
+            content: JSON.stringify({
+              deferred: true,
+              description: "本次调用未执行。先看同轮片段的结果，再按实际情况单独发起下一步，不要重复探测。",
+            }),
+          });
+          continue;
+        }
+        const fingerprint = name + stable(toolCall.function.arguments);
         if (fingerprint === lastFingerprint) {
           consecutiveRepeats += 1;
         } else {

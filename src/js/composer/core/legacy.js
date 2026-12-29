@@ -255,6 +255,52 @@ export function legacyNodes(commands, find = () => {}, known = new Map()) {
   if (stack.length) throw Error("旧编排缺少结束标记，已保留原数据");
   return root;
 }
+// 旧版 AI 将表单包装当成普通 JSON 写入了 v2 输入树。只拆解明确的包装，
+// 保留内部引用和路径，不把存量字符串解释为可执行脚本。
+export function repairInputs(flows) {
+  function repair(input) {
+    if (!input || typeof input !== "object") return input;
+    if (input.type === "array") input.value = input.value.map(repair);
+    if (input.type === "template") input.parts = input.parts.map(repair);
+    if (input.type === "object") {
+      const data = input.value;
+      for (const key of Object.keys(data)) data[key] = repair(data[key]);
+      if (
+        data.__varInputVal__?.type === "literal" &&
+        data.__varInputVal__.value === true &&
+        data.value &&
+        Object.keys(data).every((k) =>
+          ["__varInputVal__", "value", "isString"].includes(k)
+        )
+      ) {
+        return data.value.type === "literal"
+          ? { ...data.value, wrapped: true }
+          : data.value;
+      }
+    }
+    return input;
+  }
+  for (const f of flows) {
+    for (const n of walk(f.nodes || [])) {
+      if (n.inputs) n.inputs = n.inputs.map(repair);
+      if (n.bindings)
+        for (const key of Object.keys(n.bindings))
+          n.bindings[key] = repair(n.bindings[key]);
+      for (const key of ["input", "count", "source", "start", "end", "step"])
+        if (n[key]) n[key] = repair(n[key]);
+      for (const part of [n, ...(n.sections || [])]) {
+        if (part.test) {
+          part.test.left = repair(part.test.left);
+          part.test.right = repair(part.test.right);
+        }
+        if (part.match) part.match = repair(part.match);
+        if (part.yield) part.yield = repair(part.yield);
+      }
+    }
+  }
+  return flows;
+}
+
 export function upgrade(flows, find) {
   if (!flows?.length) return [flow()];
   const result = flows.map((f, i) => {
@@ -302,5 +348,5 @@ export function upgrade(flows, find) {
         }
       }
     }
-  return result;
+  return repairInputs(result);
 }

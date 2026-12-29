@@ -1,3 +1,4 @@
+import { publicValue } from "./core/aiValues";
 import { create, fields, operations, primitives } from "./catalog";
 import { editorForm } from "./cardComponents";
 import { copy } from "./core/document";
@@ -40,6 +41,8 @@ function fieldSpec(f) {
   return {
     label: f.label || f.placeholder,
     type: f.component,
+    valueType: f.valueType,
+    required: f.required,
     layout: f.layout,
     default: f.defaultValue,
     options: Array.isArray(f.options)
@@ -47,6 +50,7 @@ function fieldSpec(f) {
           typeof o === "object" && o ? { label: o.label, value: o.value } : o
         )
       : f.options,
+    multiple: f.multiple,
     min: f.min,
     max: f.max,
     hint: f.hint || f.placeholder,
@@ -157,7 +161,7 @@ async function describeNode(index, op, flows) {
       })
     );
   }
-  return copy(detail);
+  return copy(publicValue(detail));
 }
 
 export function canvasCatalog(flows) {

@@ -143,7 +143,8 @@ export function createMcpBridge(app) {
       input,
       timeout,
       trigger = "mcp",
-      renderHtml = false
+      renderHtml = false,
+      onStart
     ) {
       const start = Date.now();
       const trace =
@@ -212,15 +213,20 @@ export function createMcpBridge(app) {
         htmlCheck = { render };
       }
       try {
+        trace?.bind(runContext, onStart);
         await Promise.race([
-          execute(),
           new Promise((_, reject) => {
+            // 清理定时器后，被等待的 Promise 可能永远不会返回。
+            runContext?.trackDisposer((reason) => {
+              if (runContext.isAborted) reject(Error(reason));
+            });
             timer = setTimeout(() => {
               const timeoutMsg = `超过${timeout}ms未响应，已终止`;
               runContext?.abort(timeoutMsg, "timeout");
               reject(Error(timeoutMsg));
             }, timeout);
           }),
+          execute(),
         ]);
         if (runContext && !runContext.isFinished) {
           runContext.finish({

@@ -12,7 +12,7 @@
         <q-icon name="output" />节点输出 · {{ info.outputs }}
       </button>
     </header>
-    <div class="tree">
+    <div class="tree" ref="tree">
       <div class="line end">
         <q-icon name="play_circle" class="start" />开始
         <small v-if="info.flow.params.length"
@@ -22,6 +22,7 @@
       <template v-for="r in info.rows" :key="r.id">
         <div
           v-if="
+            r.id === step?.id ||
             !only ||
             r.ports?.length ||
             r.section ||
@@ -30,7 +31,13 @@
             r.n?.kind === 'return'
           "
           class="step"
-          :class="{ muted: r.disabled }"
+          :class="{
+            muted: r.disabled,
+            current: r.id === step?.id,
+            executing:
+              status === '执行中' &&
+              (r.id === step?.id || step?.sections.includes(r.id)),
+          }"
           :style="{ '--depth': r.depth }"
         >
           <span
@@ -104,6 +111,9 @@
                   }}</span
                 >
               </div>
+              <span v-if="r.id === step?.id" class="line state" role="status">
+                <q-spinner v-if="status === '执行中'" size="14px" />{{ status }}
+              </span>
               <small class="num">{{ String(r.number).padStart(2, "0") }}</small>
             </div>
           </div>
@@ -121,14 +131,19 @@
   </div>
 </template>
 <script setup>
-import { ref } from "vue";
+import { ref, watchPostEffect } from "vue";
 import {
   nodeIcon,
   outputIcon,
   color,
   useNodePreview,
 } from "js/composer/canvas/nodePreview";
-const props = defineProps({ info: Object });
+const props = defineProps({ info: Object, step: Object, status: String });
+const tree = ref();
+watchPostEffect(() => {
+  if (props.step)
+    tree.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+});
 defineEmits(["select"]);
 const only = ref(false);
 const { subtitle } = useNodePreview(() => props.info.flow.nodes);
@@ -206,6 +221,20 @@ header > i,
   border-radius: 8px;
   background: var(--base);
   min-width: 250px;
+}
+.state {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--sub);
+}
+.executing .state,
+.executing .route {
+  color: #d98711;
+}
+.executing .node,
+.executing .route {
+  box-shadow: inset 0 0 0 2px #e59018;
+  border-radius: 8px;
 }
 .badge {
   display: grid;

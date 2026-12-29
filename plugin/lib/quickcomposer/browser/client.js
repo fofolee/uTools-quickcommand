@@ -212,11 +212,17 @@ const killRunningBrowser = (browserType = "msedge") => {
   });
 };
 
+// CDP 的异步请求在端口类型错误时可能永远不回调。
+function checkedPort(port) {
+  if (typeof port === "string" && /^\d+$/.test(port)) port = Number(port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw Error("浏览器实例端口应为 1 到 65535 的整数");
+  return port;
+}
+
 const destroyClientByPort = async (port) => {
   const currentPort = await getCurrentClientPort();
-  if (!port) {
-    port = currentPort;
-  }
+  port = checkedPort(port == null || port === "" ? currentPort : port);
   try {
     const client = await CDP({ port });
     await client.Browser.close();
@@ -230,6 +236,7 @@ const destroyClientByPort = async (port) => {
 };
 
 const switchClientByPort = async (port) => {
+  port = checkedPort(port);
   try {
     const versionInfo = await CDP.Version({ port });
     if (!versionInfo) {

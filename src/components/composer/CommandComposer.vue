@@ -289,9 +289,14 @@ const q = useQuasar();
 const compact = computed(() => q.screen.width < 1060 || q.screen.height < 630);
 const pick = shallowRef(null),
   quickPalette = ref();
-function runDraft(flows) {
+function runDraft(command) {
   // 试运行固定在结果窗口显示，不触发正式命令的自动粘贴、退出等输出动作。
-  emit("action", "run", { ...props.modelValue, program: "quickcomposer", flows, output: "text" });
+  emit("action", "run", {
+    ...props.modelValue,
+    ...command,
+    program: "quickcomposer",
+    output: "text",
+  });
 }
 function openInsert(id, route, element) {
   const owners = [...walk(current.value.nodes)].filter((n) =>

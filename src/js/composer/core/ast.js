@@ -89,6 +89,8 @@ export function value(input, ports) {
       t.stringLiteral("")
     );
   if (input?.type === "expression") return expr(input.value);
+  if (input?.type === "object" && input.value.__varInputVal__?.value === true)
+    throw Error("输入仍包含内部变量包装，请直接填写值或引用");
   if (input?.type === "object")
     return t.objectExpression(
       Object.entries(input.value)

@@ -310,6 +310,7 @@ export default defineComponent({
     stopStreaming() {
       this.$refs.approval.reset();
       this.currentRequest?.abort?.();
+      this.canvasAdapter?.stopRun?.();
     },
     undoLastEdit() {
       const result = this.editorAdapter.undoLastEdit();

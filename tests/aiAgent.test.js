@@ -759,6 +759,64 @@ async function runAll() {
       global.fetch = orig;
     }
   });
+  test("片段与写入同轮时，三个入口都等结果返回再决定下一步", async () => {
+    const orig = global.fetch;
+    const { runGuide } = require("../src/js/ai/agentRun");
+    assert.match(runGuide, /run_snippet/);
+    assert.match(runGuide, /AppleScript.*UIA/);
+    assert.match(runGuide, /uBrowser.*CDP/);
+    try {
+      for (const [scope, edit] of [
+        ["canvas", "edit_canvas"],
+        ["editor", "write_code"],
+        ["management", "qc_run_command"],
+      ]) {
+        const executed = [];
+        let round = 0;
+        const call = (index, name, args) => ({
+          index, id: "id-" + round + "-" + index,
+          function: { name, arguments: JSON.stringify(args) },
+        });
+        global.fetch = async (_, init) => {
+          round++;
+          if (round === 1) return makeSseResponse({ tool_calls: [
+            call(0, edit, { guessed: true }),
+            call(1, "run_snippet", { reason: "检查应用" }),
+            call(2, "qc_create_command", {}),
+          ] });
+          if (round === 2) {
+            const messages = JSON.parse(init.body).messages.slice(-3);
+            assert.deepEqual(messages.map(m => m.tool_call_id), ["id-1-0", "id-1-1", "id-1-2"]);
+            assert(JSON.parse(messages[0].content).deferred);
+            assert.match(messages[1].content, /EdgeRunning/);
+            assert(JSON.parse(messages[2].content).deferred);
+            assert.deepEqual(executed, ["run_snippet"]);
+            return makeSseResponse({ tool_calls: [
+              call(0, edit, { validateOnly: true }),
+            ] });
+          }
+          return makeSseResponse({ content: "完成" });
+        };
+        const result = await chatAgent({
+          prompt: "为已打开的 Edge 编写查询",
+          tools: [edit, "run_snippet", "qc_create_command"].map(name => ({
+            type: "function", function: { name },
+          })),
+        }, { apiType: "openai", apiUrl: "https://example.test", model: "test" }, {
+          runtime: true, scope,
+          executeTool: async (name, args) => {
+            executed.push(name);
+            assert(!args.guessed);
+            return { ok: true, output: [{ EdgeRunning: true }] };
+          },
+        });
+        assert(result.success, result.error);
+        assert.deepEqual(executed, ["run_snippet", edit]);
+      }
+    } finally {
+      global.fetch = orig;
+    }
+  });
   test("用户禁止保存或执行时，即使模型仍然调用也无法写入或运行", async () => {
     const { createRuntime } = require("../plugin/lib/ai/agentRuntime");
     let calls = 0;

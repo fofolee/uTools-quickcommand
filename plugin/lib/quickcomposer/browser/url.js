@@ -5,10 +5,13 @@ const CDP = require("chrome-remote-interface");
 
 const getUrl = async (tab) => {
   const target = await searchTarget(tab);
-  const { Page } = await initCDP(target.id);
-  const { frameTree } = await Page.getFrameTree();
-  await cleanupCDP(target.id);
-  return frameTree.frame.url;
+  const connection = await initCDP(target.id);
+  try {
+    const { frameTree } = await connection.Page.getFrameTree();
+    return frameTree.frame.url;
+  } finally {
+    await cleanupCDP(connection);
+  }
 };
 
 const setUrl = async (tab, url) => {

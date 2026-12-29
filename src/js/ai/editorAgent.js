@@ -209,7 +209,7 @@ export function buildEditorAgentSystemPrompt(language, scriptGuide) {
 工作规则：
 1. 自主使用工具读取和修改代码，不要要求用户手动复制粘贴。
 2. 已有代码优先使用 replace_code 做最小、精确的局部替换，禁止为小改动重写全文。
-3. 空白编辑器生成脚本时使用 write_code。用户明确针对选区时可使用 replace_selection。
+3. 空白编辑器用 write_code 写入已确认的最小实现，后续用 replace_code 分段补全。用户明确针对选区时可使用 replace_selection。
 4. 工具报告冲突或文本不唯一时，重新 read_code 后缩小 old_text，不能猜测行号。
 5. 修改后调用 get_diagnostics；若有本次引入的明显语法错误，继续修复。
 6. 根据 read_code 返回的 command 配置定制脚本；用户需求涉及触发方式、输出、平台、图标或搜索面板推送时，调用 update_command_config 修改草稿，不能修改无关属性。

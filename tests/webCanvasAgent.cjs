@@ -32,7 +32,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   async function install() {
     await page.evaluate(() => {
       delete window.callTool;
-      window.askAIAgent = async ({ tools }, config, options) => {
+      window.askAIAgent = async ({ tools, context }, config, options) => {
+        window.systemGuide = context.filter(m => m.role === "system").map(m => m.content).join("\n");
         window.toolNames = tools.map((t) => t.function.name);
         window.callTool = options.executeTool;
         options.onStream("测试助手已就绪");
@@ -45,6 +46,11 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     await page.waitForFunction(() => !!window.callTool, null, {
       timeout: 5000,
     });
+    const guide = await page.evaluate(() => window.systemGuide);
+    assert.match(guide, /run_snippet/);
+    assert.match(guide, /AppleScript.*UIA/);
+    assert.match(guide, /uBrowser.*CDP/);
+    assert.doesNotMatch(guide, /新建流程直接 edit_canvas/);
   }
   await page.goto(origin + "/?offline#/composer");
   await page
@@ -122,6 +128,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const batch = await call("query_nodes", { ops: ["@repeat", "axios", "unknown", "axios"] });
     if (batch.length !== 3 || !batch[0].template || !batch[1].argvs || !batch[2].error)
       throw Error("批量节点定义查询异常");
+    const failures = [];
     let previous;
     let offset = 0,
       page;
@@ -133,13 +140,53 @@ module.exports = async function checkCanvasAgent(browser, origin) {
         const node = ["@break", "@continue"].includes(op)
           ? { op: "@repeat", sections: [{ nodes: [{ op }] }] }
           : { op, ...samples[op.split("::")[0]] };
+        if (detail.kind === "task" && detail.args.some(f => f.required) && !node.args)
+          node.args = detail.args.map(f => f.required
+            ? f.valueType === "port" ? 9222 : f.default || "test"
+            : f.default ?? { $omit: true });
         const changes = previous ? [{ action: "remove", id: previous }] : [];
         changes.push({ action: "insert", node });
         const r = await call("edit_canvas", { changes });
         previous = r.canvas[0].nodes.at(-1).id;
+        const data = (await call("read_canvas", { id: previous })).canvas;
+        if (JSON.stringify([detail, data]).includes("__varInputVal__"))
+          failures.push(op + " 泄漏表单包装");
+        const { args, argvs } = data;
+        if (args || argvs) {
+          try {
+            await call("edit_canvas", {
+              changes: [{ action: "update", id: previous, node: args ? { args } : { argvs } }],
+            });
+          } catch (e) {
+            failures.push(op + " " + e.message.split("。").at(-1));
+          }
+        }
       }
       offset += page.nodes.length;
     } while (offset < page.total);
+    if (failures.length) throw Error(JSON.stringify(failures));
+    const rejected = [
+      { op: "quickcommand.asyncSleep", args: [-1] },
+      { op: "quickcommand.asyncSleep", args: ["100"] },
+      { op: "quickcomposer.browser.startClient", args: [{ headless: "false" }] },
+      { op: "quickcomposer.browser.activateTab", args: [{ by: "invalid" }] },
+      { op: "quickcomposer.browser.switchClientByPort", args: [{ port: 9222 }] },
+      { op: "quickcomposer.browser.switchClientByPort", args: [65536] },
+      { op: "quickcomposer.browser.switchClientByPort" },
+      { op: "axios", argvs: [] },
+      { op: "axios", argvs: { timeout: "invalid" } },
+      { op: "@set", input: { __varInputVal__: true } },
+      { op: "@log", input: { $ref: "输入", $expr: "1" } },
+    ];
+    for (const node of rejected) {
+      let rejectedEdit = false;
+      try {
+        await call("edit_canvas", { changes: [{ action: "insert", node }] });
+      } catch (e) {
+        rejectedEdit = e.message.includes("整批修改");
+      }
+      if (!rejectedEdit) throw Error("未拒绝错误参数 " + JSON.stringify(node));
+    }
     await call("edit_canvas", {
       changes: [{ action: "remove", id: previous }],
     });
@@ -193,6 +240,61 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   assert.equal(await page.locator(".ai-flow .outline .node").count(), 2);
   await button("草稿预览").click();
   assert.equal(await page.locator(".ai-flow .outline .node").count(), 1);
+  await page.evaluate(async () => {
+    const result = await window.callTool("edit_canvas", {
+      changes: [
+        { action: "insert", node: { op: "quickcommand.asyncSleep", args: [10000] } },
+        { action: "insert", node: { op: "@log", input: "不应执行" } },
+      ],
+    });
+    if (!result.success) throw Error(JSON.stringify(result));
+  });
+  await button("代码").click();
+  await button("运行草稿").click();
+  const current = page.locator(".ai-flow .executing .node");
+  await current.waitFor({ timeout: 3000 });
+  assert.match(await current.innerText(), /添加延时/);
+  await page.locator(".command-run-result .stop-pill-btn").click();
+  const stopped = page.locator(".ai-flow .state").getByText("已终止");
+  await stopped.waitFor({ timeout: 2000 });
+  await page.keyboard.press("Escape");
+  // 模拟浏览器控制接口一直不返回，聊天停止仍应立即解除等待。
+  await button("撤销草稿修改").click();
+  await install();
+  await page.evaluate(async () => {
+    const result = await window.callTool("edit_canvas", {
+      changes: [{
+        action: "insert",
+        node: {
+          op: "@branch",
+          sections: [
+            { test: [true], nodes: [{ op: "@code", script: "await new Promise(() => {});" }] },
+            { nodes: [] },
+          ],
+        },
+      }],
+    });
+    if (!result.success) throw Error(JSON.stringify(result));
+    window.askAIAgent = async (_, config, options) => {
+      let cancelled = false;
+      options.onFetch({ abort() { cancelled = true; } });
+      const run = await options.executeTool("run_canvas", {});
+      window.cancelledRun = { cancelled, error: run.error };
+      return { cancelled };
+    };
+  });
+  const input = page.locator(".ai-assistant textarea").first();
+  await input.fill("试运行");
+  await input.press("Enter");
+  await current.waitFor({ timeout: 3000 });
+  assert.match(await current.innerText(), /JavaScript/);
+  assert.equal(await page.locator(".ai-flow .executing .route").count(), 1);
+  await page.locator(".ai-assistant [aria-label=停止]").click();
+  await stopped.waitFor({ timeout: 2000 });
+  await page.waitForFunction(() => !!window.cancelledRun, null, { timeout: 2000 });
+  assert.deepEqual(await page.evaluate(() => window.cancelledRun), {
+    cancelled: true, error: "已手动终止",
+  });
   await page.close();
   page = await offlinePage();
   await page.goto(origin + "/?offline");
@@ -277,6 +379,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const call = window.qcMcp.call;
     const a = await call("read_canvas", {});
     const b = await call("read_canvas", {});
+    if (!a.guide?.includes("AppleScript") || !a.guide.includes("qc_run_command") ||
+        a.guide.includes("run_snippet")) throw Error("外部编排指南工具不匹配");
     if (!a.draftId || !b.draftId || a.draftId === b.draftId)
       throw Error("MCP 草稿未隔离");
     const draftId = a.draftId;
@@ -305,6 +409,11 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   assert.equal(result.command.cmd, undefined);
   assert.equal(result.script.program, "quickcommand");
   assert.equal(result.script.flows, undefined);
+  await page.close();
+  page = await offlinePage();
+  await page.goto(origin + "/?offline#/code");
+  await install();
+  assert(await page.evaluate(() => window.toolNames.includes("write_code")));
   assert.deepEqual(errors, []);
   await page.close();
   console.log(

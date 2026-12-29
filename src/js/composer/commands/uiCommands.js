@@ -576,7 +576,10 @@ export const uiCommands = {
             {
               label: "选项",
               component: "OptionEditor",
-              defaultValue: DIALOG_CONFIG.defaultValue,
+              defaultValue: {
+                ...DIALOG_CONFIG.defaultValue,
+                properties: ["showHiddenFiles"],
+              },
               options: {
                 ...DIALOG_CONFIG.options,
                 properties: SAVE_DIALOG_PROPERTIES,

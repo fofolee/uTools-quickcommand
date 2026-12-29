@@ -1,4 +1,5 @@
 import { canvasGuide, canvasSession, createFlowCommand } from "./canvasAgent";
+import { workflowGuide } from "../../../plugin/lib/ai/workflowGuide";
 import { id } from "js/composer/core/document";
 
 // 不依赖 MCP 客户端的会话状态。只接受外部客户端持有的随机草稿 ID，
@@ -25,7 +26,7 @@ export async function callCanvas(name, params) {
     return {
       draftId: key,
       guide:
-        canvasGuide +
+        workflowGuide({ external: true }) + "\n" + canvasGuide +
         "\n后续调用携带 draftId，用 qc_create_flow_command 传 name 和 icon 保存。草稿闲置 30 分钟或插件退出后失效。",
       ...(await session.call(name, {})),
     };

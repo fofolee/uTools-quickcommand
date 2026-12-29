@@ -180,7 +180,7 @@ function constraints(text = "") {
     );
   const test =
     !noRun &&
-    /(?:实测|试跑|实际(?:跑|运行|执行)|跑一下|运行测试|运行验证|执行验证|调试一下|test it)/i.test(
+    /(?:实测|试跑|实际(?:跑|运行|执行)|跑一下|运行测试|运行验证|执行验证|(?:动态)?调试(?:一下|下)|动态调试|test it)/i.test(
       text
     );
   return { noSave, noRun, test };
@@ -383,6 +383,14 @@ function createRuntime(options, tools, messages) {
     }
     return options.executeTool(name, args);
   }
+  // 同一条模型回复里的写入参数是在看到片段输出之前生成的。
+  // 保留只读查询，编辑、完整运行和保存交给模型读过结果后重新决定。
+  function deferAfterProbe(calls) {
+    if (noRun || denied || !tools.some(t => t.function.name === "run_snippet") ||
+        !calls.some(c => c.function.name === "run_snippet")) return;
+    return (name) => edits.includes(name) || name === "edit_canvas" ||
+      runs.includes(name) || writes.has(name);
+  }
   function observe({ name, args, result, success, id }) {
     const check = state.checks;
     stats.tools++;
@@ -411,7 +419,9 @@ function createRuntime(options, tools, messages) {
       issue = hint;
     }
     stats.trace.push(entry);
-    if (edits.includes(name) && success) {
+    if (name === "run_snippet") {
+      check.snippet = success ? "片段已运行" : "片段未通过";
+    } else if (edits.includes(name) && success) {
       dirty = true;
       state.checks = { validation: "待校验" };
       issue = "";
@@ -534,6 +544,7 @@ function createRuntime(options, tools, messages) {
   }
   return {
     dispatch,
+    deferAfterProbe,
     visible,
     pins,
     request,

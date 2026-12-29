@@ -44,6 +44,7 @@ export const browserCommands = {
         {
           value: "quickcomposer.browser.startClient",
           label: "启动浏览器实例",
+          hint: "独立实例不共享日常浏览器的登录状态或标签。查找已有标签时先检查可控实例，不要自动关闭日常浏览器。",
           icon: "launch",
           config: [
             {
@@ -144,6 +145,7 @@ export const browserCommands = {
           config: [
             {
               label: "浏览器实例端口",
+              valueType: "port",
               component: "VariableInput",
               disableToggleType: true,
               defaultValue: newVarInputVal("var"),
@@ -156,6 +158,7 @@ export const browserCommands = {
         {
           value: "quickcomposer.browser.getClientPorts",
           label: "获取所有浏览器实例端口",
+          hint: "仅返回已开启远程调试的实例端口，不能访问普通窗口。不要默认第一个实例就是目标浏览器。",
           icon: "list",
           outputs: {
             label: "实例端口列表",
@@ -184,6 +187,8 @@ export const browserCommands = {
           config: [
             {
               label: "浏览器实例端口",
+              valueType: "port",
+              required: true,
               component: "VariableInput",
               icon: "label",
               width: 12,

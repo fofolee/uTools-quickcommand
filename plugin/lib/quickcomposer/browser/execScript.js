@@ -4,8 +4,9 @@ const { searchTarget } = require("./tabs");
 
 const executeScript = async (tab, script, args = {}) => {
   const target = await searchTarget(tab);
+  const connection = await initCDP(target.id);
   try {
-    const { Runtime } = await initCDP(target.id);
+    const { Runtime } = connection;
     const argNames = Object.keys(args);
     const argValues = Object.values(args).map((v) => JSON.stringify(v));
 
@@ -21,11 +22,12 @@ const executeScript = async (tab, script, args = {}) => {
       awaitPromise: true,
     });
 
-    await cleanupCDP(target.id);
     return result.value;
   } catch (e) {
     console.log(e);
     throw new Error("执行脚本失败");
+  } finally {
+    await cleanupCDP(connection);
   }
 };
 
@@ -72,8 +74,9 @@ const submitForm = async (tab, buttonSelector, inputSelectors) => {
 const getText = async (tab, selector) => {
   return await executeScript(
     tab,
-    `const element = document.querySelector('${selector}');
-      return element?.textContent || element?.innerText || '';`
+    `const element = document.querySelector(selector);
+      return element?.textContent || element?.innerText || '';`,
+    { selector }
   );
 };
 
@@ -147,7 +150,8 @@ const waitForElement = async (tab, selector, timeout = 5000) => {
   while (Date.now() - startTime < timeout) {
     const result = await executeScript(
       tab,
-      `!!document.querySelector('${selector}')`
+      "return !!document.querySelector(selector);",
+      { selector }
     );
     if (result) return;
     await new Promise((resolve) => setTimeout(resolve, 100));

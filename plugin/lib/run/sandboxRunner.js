@@ -372,6 +372,7 @@ function runSandboxCode({
             Promise.resolve().then(settleIfIdle);
           },
           (err) => {
+            if (ctx.isAborted) return;
             ctx.recordError(err);
             emitCallbackError(err);
             ctx.finish({ status: "error", error: err });

@@ -926,3 +926,45 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   assert.equal(added[1].nodes[0].input.source, child[1].params[0].id);
   console.log("画布 AI 生成、局部编辑、作用域和原子回退通过");
 }
+
+{
+  // 同一组输入覆盖旧 AI 草稿、嵌套引用及新工具的读写往返。
+  const catalog = () => ({
+    create(op) {
+      if (op.startsWith("@")) return doc.control(op.slice(1));
+      return doc.node("task", op, { op, inputs: [], wait: "await" });
+    },
+    fields() {
+      return [{ component: "VariableInput" }, { component: "DictEditor" }];
+    },
+  });
+  const wrap = (value) => ({ __varInputVal__: true, value });
+  const insert = (node) => ({ action: "insert", node });
+  const draft = await editFlows([doc.flow()], [
+    insert({ op: "@set", as: "实例", input: { port: 9222, id: "tab" } }),
+    insert({ op: "checkArgs", args: [
+      wrap({ $ref: "实例", path: "port" }),
+      { searchValue: wrap({ $ref: "实例", path: "id" }), selectors: [wrap("body")] },
+    ] }),
+  ], catalog);
+  const step = draft[0].nodes[1];
+  const { args } = readCanvas(draft, { id: step.id });
+  const roundtrip = await editFlows(draft, [
+    { action: "update", id: step.id, node: { args } },
+  ], catalog);
+  const code = generateFlowsCode(roundtrip);
+  assert.doesNotMatch(code, /__varInputVal__/);
+  let actual;
+  await vm.runInNewContext(code, { checkArgs: (...x) => { actual = JSON.stringify(x); } });
+  assert.equal(actual, JSON.stringify([9222, { searchValue: "tab", selectors: ["body"] }]));
+  step.inputs[0] = {
+    type: "object",
+    value: { __varInputVal__: doc.literal(true), value: step.inputs[0] },
+  };
+  assert.throws(() => generateFlowsCode(draft), /内部变量包装/);
+  assert.equal(generateFlowsCode(upgrade(draft, find)), code);
+  assert.equal(step.inputs[0].type, "object");
+  await assert.rejects(editFlows(draft, [
+    insert({ op: "@log", input: { ...wrap("arbitrary()"), isString: false } }),
+  ], catalog), /显式/);
+}
