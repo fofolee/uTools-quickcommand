@@ -5,6 +5,9 @@ const guide =
 // 这里只选高频入口，不复制签名。新增 API 请补充类型声明并运行
 // scripts/buildApiIndex.cjs；普通接口自动进入 qc_api，无需加入此列表。
 const commonApis = [
+  "quickcommand.runCode",
+  "quickcommand.downloadFile",
+  "quickcommand.showSelectList",
   "quickcommand.payload",
   "quickcommand.enterData",
   "quickcommand.readClipboard",
@@ -34,7 +37,7 @@ function scriptGuide() {
     constraints: guide,
     usage: [
       "仅适用于 program=quickcommand。以下签名已按当前宿主核实，直接使用，不要重复查询。普通 JS 运算无需查 API。",
-      "按触发规则读取 quickcommand.payload，先检查类型。异步代码用 (async () => { ... })() 作为最终表达式，await 异步接口；不要使用顶层 return。",
+      "按触发规则读取 quickcommand.payload，先检查类型。异步代码用 (async () => { ... })() 作为最终表达式，await 异步接口；禁止顶层 await 和 return。可用 fs、path、os、axios、require；用 os.platform()、os.arch()，不要依赖 process。HTML 里没有 require，外部脚本请用 await quickcommand.runCode(code,{language:\"javascript\",args:[...]})。",
       "用 console.log 输出结果。output 为 clip/send/notice 时宿主会处理输出，避免重复操作。额外系统通知用 utools.showNotification。",
       "用户数据 put 的值在前、键在后，结构化数据用 JSON.stringify 写入，读取时处理空值。不要访问插件数据库。",
     ],

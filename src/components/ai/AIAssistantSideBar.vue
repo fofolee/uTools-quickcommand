@@ -19,6 +19,9 @@
       @select="selectThread"
       @suggest="suggest"
     />
+    <div v-if="progress" role="status" class="q-px-md q-py-xs text-caption text-primary">{{ progress }}</div>
+    <ContextStatus v-if="chatHistory.length"
+      :usage="contextUsage" :summary="contextSummary" />
     <RunApproval ref="approval" :mode="$root.nativeProfile.mcpPermissions?.run" />
     <ChatComposer
       ref="composer"
@@ -44,6 +47,8 @@
 </template>
 <script>
 import { defineComponent } from "vue";
+import ContextStatus from "./chat/ContextStatus.vue";
+const { checkpointContext } = require("js/aiConversationUtils.js");
 import RunApproval from "./chat/RunApproval.vue";
 import ChatComposer from "./chat/ChatComposer.vue";
 import AssistantWelcome from "./chat/AssistantWelcome.vue";
@@ -71,6 +76,7 @@ export default defineComponent({
     ChatComposer,
     AssistantWelcome,
     AIChatHistory,
+    ContextStatus,
   },
   props: {
     management: Boolean,
@@ -100,6 +106,8 @@ export default defineComponent({
   data() {
     return {
       prompt: "",
+      progress: "",
+      contextUsage: null,
       selectedApi: {},
 
       threads: [],
@@ -113,6 +121,9 @@ export default defineComponent({
     };
   },
   computed: {
+    contextSummary() {
+      return this.chatHistory.findLast(m => m.contextSummary)?.contextSummary || "";
+    },
     recentConversation() {
       return this.management ? aiConversationStore.recentConversations(this.threads, 1)[0] : null;
     },
@@ -169,13 +180,34 @@ export default defineComponent({
       this.$refs.composer.reset();
       this.prompt = "";
       this.streamingResponse = true;
+      this.progress = "";
       const timeline = createTimeline(this.chatHistory);
+      // 首页对话只在打开画布工具后读草稿，不把节点配置附加到普通脚本请求。
+      let homeId = this.threadId;
+      const homeDraft = this.management ? {
+        pending: aiConversationStore.hasCanvas(homeId),
+        read: () => homeId ? aiConversationStore.loadCanvas(homeId)?.flows : undefined,
+        preview: (flows) => {
+          if (!homeId) {
+            this.saveChatHistory();
+            homeId = this.threadId;
+          }
+          aiConversationStore.saveCanvas(homeId, {flows, history:[]});
+          if (!this.progress.includes("仅余")) this.progress = "编排草稿已保存在本机，可在本对话继续";
+        },
+        clear: () => {
+          this.progress = "";
+          try { aiConversationStore.saveCanvas(homeId, null); }
+          catch { this.progress = "已创建命令，本机旧草稿清理失败"; }
+        },
+      } : undefined;
       const run = this.canvasAdapter ? runCanvasAgent : this.management ? runManagementAgent : runEditorAgent;
       const response = await run({
         prompt: attachDocuments(userPrompt, documents),
         images,
         language: this.language,
         history,
+        homeDraft,
         apiConfig: this.selectedApi,
         editorAdapter: this.editorAdapter,
         canvasAdapter: this.canvasAdapter,
@@ -187,13 +219,25 @@ export default defineComponent({
             this.currentRequest = controller;
           },
           ...timeline,
+          onContext: (event) => {
+            this.contextUsage = event;
+            if (event.state !== "compressed") return;
+            checkpointContext(this.chatHistory, event);
+            try {
+              this.saveChatHistory();
+              if (this.management) homeId = this.threadId;
+            } catch {
+              this.$q.notify({type:"warning", message:"摘要仅在本次会话有效，对话保存失败"});
+            }
+          },
+          onProgress: (message) => { this.progress = message; },
           onToolEnd: (event) => {
             timeline.onToolEnd(event);
-            if (this.canvasAdapter && event.success && event.name === "edit_canvas") {
+            if ((this.canvasAdapter || this.management) && event.success && event.name === "edit_canvas") {
               // 保存记录出错时也不能让模型重放已经成功的编辑。
               try {
                 this.saveChatHistory();
-                this.canvasAdapter.checkpoint(this.threadId);
+                this.canvasAdapter?.checkpoint(this.threadId);
               } catch {
                 this.$q.notify({ type: "warning", message: "对话保存失败，请先应用并保存画布" });
               }
@@ -207,12 +251,14 @@ export default defineComponent({
 
       this.streamingResponse = false;
       this.currentRequest = null;
+      if (this.progress.includes("仅余")) this.progress = "";
       if (response.cancelled) {
+        if (this.contextUsage?.state === "compressing") this.contextUsage = null;
         timeline.finish("已停止本次任务。");
       } else if (!response.success) {
         timeline.finish(`Agent 执行失败：${response.error}`);
       } else {
-        timeline.finish();
+        timeline.finish(response.reachedMaxSteps ? "已达到本轮步骤上限，可在本对话继续。" : undefined);
       }
       this.saveChatHistory();
     },
@@ -268,7 +314,10 @@ export default defineComponent({
     loadThread(id, fresh = false) {
       this.$refs.approval?.reset();
       this.$refs.composer?.reset();
+      this.contextUsage = null;
       this.threadId = id;
+      this.progress = this.management && aiConversationStore.hasCanvas(id)
+        ? "已找到本机编排草稿，可继续编辑" : "";
       this.canvasAdapter?.restore(id, fresh);
       this.prompt = this.threads.find((t) => t.id === id)?.draft || "";
       this.chatHistory = id ? aiConversationStore.loadConversation(id) : [];
@@ -305,6 +354,7 @@ export default defineComponent({
     },
   },
   watch: {
+    selectedApi() { this.contextUsage = null; },
     streamingResponse(value) { this.canvasAdapter?.busy(value); },
     scopeKey(key, oldKey) {
       this.$refs.approval?.reset();

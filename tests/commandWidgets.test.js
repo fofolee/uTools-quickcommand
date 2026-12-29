@@ -484,6 +484,23 @@ assert.deepEqual(widgetQc.userData, udA);
   // getQuickcommandTempFile 优先使用 utools.getPluginTempPath，缺失或异常时回退 os.tmpdir()
   const os = require("node:os");
   const path = require("node:path");
+  if (process.platform !== "win32") {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qc-env-"));
+    const profileKey = "cfg_device-store_profile";
+    const saved = storeDb.get(profileKey);
+    try {
+      fs.symlinkSync(process.execPath, path.join(dir, "node"));
+      storeDb.set(profileKey, {envPath: " " + dir + " ", alias: "export QC_ENV_TEST=custom"});
+      const actual = await runCode("console.log(JSON.stringify([process.env.PATH,process.env.QC_ENV_TEST,process.versions.node]))", {language:"javascript"});
+      assert.deepEqual(JSON.parse(actual),[dir,"custom",process.versions.node]);
+      assert.equal(require("../plugin/lib/mcp/interpreters").describe(window.utools).interpreters.javascript.onPath,true);
+    } finally {
+      if (saved) storeDb.set(profileKey,saved);
+      else storeDb.delete(profileKey);
+      fs.unlinkSync(path.join(dir,"node"));
+      fs.rmdirSync(dir);
+    }
+  }
   const { getQuickcommandTempFile } = require("../plugin/lib/files/paths");
   const origUtools = global.window.utools;
   const customTmp = path.join(os.tmpdir(), "qc-plugin-temp-test");

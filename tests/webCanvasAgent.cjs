@@ -9,6 +9,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(() => {
+      if (window !== window.top) return;
+      if (localStorage.getItem("qc:store:cfg_aiConfigs")) return;
       localStorage.setItem(
         "qc:store:cfg_aiConfigs",
         JSON.stringify([
@@ -23,9 +25,11 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     return page;
   }
+  await require("./webAgentContext.cjs")(await offlinePage(), origin);
   let page = await offlinePage();
   async function install() {
     await page.evaluate(() => {
+      delete window.callTool;
       window.askAIAgent = async ({ tools }, config, options) => {
         window.toolNames = tools.map((t) => t.function.name);
         window.callTool = options.executeTool;
@@ -73,6 +77,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const failed = await call("run_canvas", {});
     await update("修正后");
     const fixed = await call("run_canvas", {});
+    if (failed.lastNode?.id !== selection || fixed.lastNode?.inputs?.[0] !== "string")
+      throw Error("缺少运行节点位置或输入类型 " + JSON.stringify(failed));
     return [check.success, denied.success, snippet.output, failed.success, fixed.output];
   });
   assert.deepEqual(probe, [true, false, [5], false, ["修正后"]]);
@@ -193,13 +199,41 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     .locator(".workbench-dialog:not(.workbench-enter-active)")
     .waitFor();
   await install();
+  await page.evaluate(async () => {
+    const call = window.callTool;
+    if (window.toolNames.includes("edit_canvas")) throw Error("首页预加载了编辑工具");
+    await call("read_canvas", {});
+    await call("edit_canvas", {changes:[{action:"insert",node:{op:"@log",input:"跨轮恢复"}}]});
+    const cmd = "const html = `<script>const nl = '\\n';</script>`; console.log(html)";
+    const command = {program:"quickcommand",features:{explain:"校验内嵌脚本"},output:"html",cmd};
+    const check = await window.qcMcp.call("qc_run_command",{command,validateOnly:true});
+    if (check.ok || !check.errors[0].line) throw Error("未识别换行转义错误");
+    command.cmd = "console.log('<script>'+String.fromCharCode(41)+'</script>')";
+    const key = "qc:doc:cfg_web-local_profile";
+    localStorage.setItem(key,JSON.stringify({_id:"cfg_web-local_profile",data:{mcpPermissions:{run:"allow"}}}));
+    const live = await window.qcMcp.call("qc_run_command",{command});
+    if (live.ok || !live.htmlCheck?.errors?.length) throw Error("未检查动态 HTML");
+    command.cmd = "console.log('<div>HTML 测试</div><script>throw Error(\"render-check\")</script>')";
+    const syntaxOnly = await window.qcMcp.call("qc_run_command",{command});
+    if (!syntaxOnly.ok) throw Error("未授权渲染不能执行生成页脚本");
+    const rendered = await window.qcMcp.call("qc_run_command",{command,renderHtml:true});
+    if (rendered.ok || !rendered.error.includes("render-check")) throw Error("生成页错误丢失 "+JSON.stringify(rendered));
+    command.program="html";
+    command.cmd='<script type="application/json">{}</script><script type="module">export const a = 1;</script>';
+    const valid = await window.qcMcp.call("qc_run_command",{command,validateOnly:true});
+    if (!valid.ok) throw Error("合法模块校验失败");
+  });
+  await install();
   const result = await page.evaluate(async () => {
     const call = window.callTool;
     if (window.toolNames.includes("edit_canvas")) throw Error("首页预加载了编辑工具");
     const opened = await call("read_canvas", {});
     if (!opened.guide?.includes("@repeat")) throw Error("编排指南未按需加载");
+    const restored = opened.canvas[0].nodes[0];
+    if (!restored || (await call("read_canvas",{id:restored.id})).canvas.input!=="跨轮恢复")
+      throw Error("首页草稿未恢复");
     await call("edit_canvas", {
-      changes: [{ action: "insert", node: { op: "@log", input: "测试" } }],
+      changes: [{ action: "update", id:restored.id, node: { input: "测试" } }],
     });
     const params = { name: "测试编排", icon: { type: "default" } };
     const key = "cfg_web-local_profile";
@@ -232,6 +266,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
       },
       icon: params.icon,
     });
+    if (Object.keys(localStorage).some(k=>k.startsWith("qc_canvas_draft:")))
+      throw Error("保存成功后首页临时草稿未清理");
     return { denied: denied.ok, blocked, command, script: script.command };
   });
   // 注册的 MCP 工具只能访问自己创建的临时草稿，不能复用首页或编辑器的会话。

@@ -95,6 +95,17 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "range": {
+            "type":"object",
+            "description":"按行读取脚本片段，query 定位关键词，按 next 续读。片段不能用于全文覆盖。",
+            "additionalProperties":false,
+            "properties":{
+              "query":{"type":"string"},
+              "startLine":{"type":"integer","minimum":1},
+              "column":{"type":"integer","minimum":1},
+              "count":{"type":"integer","minimum":1,"maximum":250}
+            }
+          },
           "code": { "type": "string", "description": "命令的唯一标识，由 qc_list_commands 返回" }
         },
         "required": ["code"]
@@ -198,18 +209,20 @@
         "properties": {
           "code": {"type": "string", "description": "要运行的命令的 code"},
           "input": {"type": "string", "description": "quickcommand 脚本优先通过 quickcommand.payload 读取；兼容 {{input}} 源码替换，请勿将不可信数据拼入源码"},
-          "timeout": {"type": "number", "description": "等待输出的毫秒数，默认 10000"},
+          "renderHtml": {"type":"boolean","description":"仅调试可信的 HTML 输出时开启，在隐藏沙箱执行生成页的内嵌脚本并返回诊断，可能产生副作用。默认只检查生成页语法。"},
+          "timeout": {"type": "number", "description": "等待输出的毫秒数，默认 60000"},
           "command": {"type": "object", "description": "完整草稿，包含 program、features.explain 和 cmd（编排用 flows），详见 qc_get_environment(includeSchema=true)"},
           "validateOnly": {"type": "boolean", "description": "仅校验草稿配置和支持的脚本语法，不需要运行权限"}
         }
       }
     },
     "qc_get_environment": {
-      "description": "获取平台、版本和权限。includeSchema=true 附带命令格式。QuickCommand 脚本用 qc_script_guide，编排用 read_canvas。",
+      "description": "获取平台、脚本解释器、PATH 配置来源和权限。includeSchema=true 附带命令格式。QuickCommand 脚本用 qc_script_guide，编排用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "probe": {"type":"string","enum":["python","javascript"],"description":"按本机配置实际运行并获取解释器版本，需要运行权限"},
           "includeSchema": {"type": "boolean", "description": "附带命令结构说明，默认关闭"}
         }
       }
@@ -269,6 +282,17 @@
             "description": "read_canvas 返回的临时草稿 ID"
           },
           "id": {"type":"string"},
+          "range": {
+            "type":"object",
+            "description":"按行读取脚本片段，query 定位关键词，按 next 续读。片段不能用于全文覆盖。",
+            "additionalProperties":false,
+            "properties":{
+              "query":{"type":"string"},
+              "startLine":{"type":"integer","minimum":1},
+              "column":{"type":"integer","minimum":1},
+              "count":{"type":"integer","minimum":1,"maximum":250}
+            }
+          },
           "ids": {
             "type": "array",
             "items": {"type":"string"},
@@ -288,7 +312,7 @@
         "properties": {
           "draftId": {"type":"string", "description":"read_canvas 返回的草稿 ID"},
           "input": {"type":"string", "description":"传给主流程的文本输入"},
-          "timeout": {"type":"integer", "minimum":1, "maximum":300000, "description":"毫秒，默认 10000"},
+          "timeout": {"type":"integer", "minimum":1, "maximum":300000, "description":"毫秒，默认 60000"},
           "validateOnly": {"type":"boolean", "description":"仅静态编译，不执行"}
         }
       }
@@ -312,11 +336,14 @@
                   "enum": [
                     "insert",
                     "update",
+                    "patch_script",
                     "remove",
                     "move",
                     "add_flow"
                   ]
                 },
+                "oldText": {"type":"string","description":"patch_script 用，@code 节点脚本中唯一的原文"},
+                "newText": {"type":"string","description":"patch_script 替换片段"},
                 "id": {"type":"string"},
                 "parent": {"type":"string"},
                 "index": {

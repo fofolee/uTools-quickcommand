@@ -1,6 +1,8 @@
 // uTools、开发服务和内置 AI 共用声明、处理器和本机权限。
 const { prepareIcon, scheduleIcon, withIconStatus } = require("./icon");
 const store = require("../command/store");
+const { readRange } = require("../ai/readRange");
+const interpreters = require("./interpreters");
 const api = require("./api");
 const schema = require("../command/schema");
 const { tools } = require("../../plugin.json");
@@ -106,7 +108,9 @@ function validate(command) {
   const scripts = [];
   if (["quickcommand", "javascript"].includes(command.program))
     scripts.push(command.cmd);
-  if (command.program === "html") {
+  const html = window.qcBridge?.checkHtml?.(command);
+  if (html?.errors.length) return checked({errors:html.errors});
+  if (command.program === "html" && !html) {
     const doc = new DOMParser().parseFromString(command.cmd, "text/html");
     for (const script of doc.scripts)
       if (
@@ -123,18 +127,19 @@ function validate(command) {
   }
   return {
     ...result,
-    syntax: scripts.length
+    syntax: html?.syntax || (scripts.length
       ? "已检查 JS 语法（不含模块和外部脚本）"
-      : "仅检查命令配置",
+      : "仅检查命令配置"),
   };
 }
 
-async function run(command, { input, timeout = 10000 }) {
+async function run(command, { input, timeout = 60000, renderHtml = false }) {
+  if (typeof renderHtml !== "boolean") throw Error("renderHtml 必须是布尔值");
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300000)
     throw Error("timeout 需为 1 到 300000 毫秒的整数");
   if (input !== undefined && typeof input !== "string")
     throw Error("input 必须是字符串");
-  return bridge().runCommand(command, input, timeout);
+  return bridge().runCommand(command, input, timeout, "mcp", renderHtml);
 }
 
 function update(params) {
@@ -186,6 +191,7 @@ function execute(params) {
 function environment({ includeSchema }, permissions) {
   return {
     ...api.environment(),
+    scriptEnvironment: interpreters.describe(host),
     permissions,
     uiReady: !!window.qcBridge,
     ...(includeSchema === true ? { schema } : {}),
@@ -201,7 +207,16 @@ async function canvasCall(name, params) {
 }
 
 const handlers = {
-  qc_get_environment: environment,
+  async qc_get_environment(params, permissions) {
+    const info = environment(params, permissions);
+    if (params.probe !== undefined) {
+      const result = await run(interpreters.versionCommand(params.probe), {timeout:10000});
+      const version = (Array.isArray(result.output) ? result.output.join("") : String(result.output || "")).trim().match(/(?:^|\n)(\d+\.\d+\.\d+)$/)?.[1];
+      info.probe = {program:params.probe, version:result.ok && version || null};
+      if (!info.probe.version) info.probe.error = "解释器未返回有效版本，请检查环境配置";
+    }
+    return info;
+  },
   qc_script_guide: (params, permissions) => ({
     ...(params.includeSchema === true ? environment(params, permissions) : {}),
     scriptGuide: api.scriptGuide(),
@@ -214,7 +229,14 @@ const handlers = {
   qc_api: api.lookup,
   qc_run_command: execute,
   qc_list_commands: store.list,
-  qc_get_command: ({ code }) => withIconStatus(store.read(code)),
+  qc_get_command: ({ code, range }) => {
+    const result = withIconStatus(store.read(code));
+    if (range && typeof result.command.cmd === "string") {
+      const {code:part, ...info} = readRange(result.command.cmd, range);
+      return {...result, range:info, command:{...result.command, cmd:part}};
+    }
+    return result;
+  },
   qc_create_command: ({ command }) => save(command),
   qc_update_command: update,
   qc_get_versions: ({ code, versionId }) => {
@@ -243,7 +265,8 @@ const groupOf = (name) =>
 const withPermissionCheck =
   (name, internal = false, approve) =>
   async (params = {}) => {
-    const group =
+    const probing = name === "qc_get_environment" && params?.probe !== undefined;
+    const group = probing ? "run" :
       (name === "qc_run_command" || name === "run_canvas") && params?.validateOnly === true
         ? "public"
         : groupOf(name);
@@ -264,7 +287,7 @@ const withPermissionCheck =
     try {
       // 确认回调只由内置助手传入，MCP 请求参数不能标记为已授权。
       if (group === "run" && runMode === "ask") {
-        if ((await approve?.(params)) !== true || getPermissions().run === "deny")
+        if ((await approve?.(probing ? {command: interpreters.versionCommand(params.probe)} : params)) !== true || getPermissions().run === "deny")
           return { ok: false, error: "未获准执行，请停止运行并说明未验证的部分" };
       }
       const creating = name === "qc_create_command";

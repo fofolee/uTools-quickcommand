@@ -735,6 +735,8 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const catalog = () => ({
     create(op) {
       if (!op.startsWith("@")) throw Error("未知节点");
+      if (op === "@code")
+        return doc.node("code", "JavaScript", {input:doc.literal(""), output:doc.port("结果"), script:""});
       return doc.control(op.slice(1));
     },
   });
@@ -759,6 +761,15 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
       },
     ],
   };
+  const scriptDraft = await editFlows(original, [
+    insert({op:"@set", input:"a", as:"甲"}),
+    insert({op:"@code", input:[{$ref:"甲"}, "b"],script:"return input.join('-')", as:"输出"}),
+    insert(show({$ref:"输出"})),
+  ],catalog);
+  const patch = {action:"patch_script", id:scriptDraft[0].nodes[1].id, oldText:"'-'",newText:"'/'"};
+  const patched = await editFlows(scriptDraft,[patch],catalog);
+  await assert.rejects(editFlows(patched,[patch],catalog),/不存在或不唯一/);
+  await assert.rejects(editFlows(scriptDraft,[patch,{...patch,oldText:"'/'",newText:"("}],catalog));
   const generated = await editFlows(
     original,
     [insert({ op: "@set", input: [85, 48, 98], as: "成绩" }), insert(loop)],
@@ -772,6 +783,8 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     });
     return messages;
   };
+  assert.deepEqual(await run(scriptDraft), ["a-b"]);
+  assert.deepEqual(await run(patched), ["a/b"]);
   assert.deepEqual(await run(generated), ["通过", "继续练习", "通过"]);
   const collect = {
     op: "@repeat",

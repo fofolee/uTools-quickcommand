@@ -74,6 +74,57 @@
       :model-value="config.name"
       @update:model-value="change('name', $event)"
     />
+    <q-input
+      outlined
+      dense
+      clearable
+      type="number"
+      min="4"
+      max="10000"
+      step="1"
+      label="Agent 上下文窗口（可选）"
+      placeholder="默认 256"
+      suffix="K tokens"
+      :model-value="config.contextK"
+      @update:model-value="emit('patch', { contextK: $event ?? '' })"
+    >
+      <template #append>
+        <q-btn
+          flat
+          round
+          dense
+          size="sm"
+          icon="expand_more"
+          aria-label="选择上下文窗口"
+        >
+          <q-menu>
+            <q-list dense>
+              <q-item
+                v-for="k in [8, 16, 32, 64, 128, 256, 512, 1000, 2000]"
+                :key="k"
+                clickable
+                v-close-popup
+                @click="emit('patch', { contextK: k })"
+              >
+                <q-item-section>{{
+                  k >= 1000 ? k / 1000 + "M" : k + "K"
+                }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
+      </template>
+    </q-input>
+    <small
+      >留空默认 256K，1M 填 1000。请按服务实际限制填写。约占用 80%
+      时调用当前模型生成摘要，会消耗额外 tokens。</small
+    >
+    <small v-if="config.apiType === 'utools'"
+      >仅管理发送给 uTools 的上下文，内部工具轮次由宿主管理。</small
+    >
+    <small v-if="config.apiType === 'ollama'"
+      >填写后将同步设置 num_ctx，较大的窗口需要更多内存。</small
+    >
     <ModelList
       v-if="config.apiType === 'utools' && supportsUTools"
       :config="config"

@@ -18,8 +18,13 @@ function sanitizeConversationMessage(message) {
   if (["user", "assistant"].includes(message.role)) {
     return {
       role: message.role,
+      ...(message.contextSummary
+        ? { contextSummary: message.contextSummary }
+        : {}),
       content: message.content || "",
-      ...(message.fileNames?.length ? { fileNames: [...message.fileNames] } : {}),
+      ...(message.fileNames?.length
+        ? { fileNames: [...message.fileNames] }
+        : {}),
       ...(message.imageCount ? { imageCount: message.imageCount } : {}),
     };
   }
@@ -35,7 +40,9 @@ function sanitizeConversationMessage(message) {
       : undefined,
     result: {
       success: result.success,
-      ...(["qc_create_command", "qc_create_flow_command"].includes(message.toolName) && result.code
+      ...(["qc_create_command", "qc_create_flow_command"].includes(
+        message.toolName
+      ) && result.code
         ? { code: result.code }
         : {}),
       error: result.error,
@@ -91,7 +98,30 @@ function createTimeline(messages) {
   };
 }
 
+function checkpointContext(messages, { summary, users }) {
+  const anchor = messages.filter((m) => m.role === "user").at(-users);
+  if (!anchor || !summary) return;
+  for (const m of messages) if (m.contextSummary) delete m.contextSummary;
+  anchor.contextSummary = summary;
+}
+
+function storedHistory(messages) {
+  const clean = messages.map(sanitizeConversationMessage).filter(Boolean);
+  // 最近 60 条保留原有展示细节。更早的消息仅保存尚未归入摘要的正文，
+  // 避免大量工具卡片把摘要锚点和未压缩的对话挤出存档。
+  const start = Math.max(
+    0,
+    clean.findLastIndex((m) => m.contextSummary)
+  );
+  const cutoff = clean.length - 60;
+  return clean.filter(
+    (m, i) => i >= cutoff || (i >= start && m.role !== "tool")
+  );
+}
+
 module.exports = {
+  checkpointContext,
+  storedHistory,
   createTimeline,
   sanitizeConversationMessage,
 };

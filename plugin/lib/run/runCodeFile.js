@@ -1,3 +1,4 @@
+const { localEnvironment } = require("./environment");
 const fs = require("fs");
 const child_process = require("child_process");
 const iconv = require("iconv-lite");
@@ -241,7 +242,7 @@ function runCodeFile(
 
   child.terminate = (opts) => killProcessTree(child.pid, opts);
 
-  console.log("Running: " + cmdline);
+  console.log("Running: " + bin);
   const cleanup = terminalOptions
     ? null
     : () => tempFiles.forEach(safeUnlink);
@@ -289,6 +290,7 @@ function runCode(code, options = {}) {
       code,
       {
         ...programs[language],
+        ...localEnvironment(host),
         charset: { scriptCode, outputCode },
         scptarg: argsStr,
       },

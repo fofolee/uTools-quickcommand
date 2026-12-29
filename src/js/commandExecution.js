@@ -1,3 +1,4 @@
+import { scriptEnvironment } from "../../plugin/lib/run/environment";
 import { editorRun } from "js/composer/core/trace";
 import { generateFlowsCode } from "js/composer/runtime";
 import { dbManager } from "js/utools.js";
@@ -100,9 +101,7 @@ function getCommandOpt(command, profile) {
       : { ...programs[command.program] };
   option.scptarg = command.scptarg || "";
   option.charset = command.charset || {};
-  option.envPath = profile.envPath.trim() || "";
-  option.alias = profile.alias.trim() || "";
-  return option;
+  return Object.assign(option, scriptEnvironment(profile));
 }
 
 function escapeItem(item) {

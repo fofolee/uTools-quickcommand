@@ -9,6 +9,7 @@
       <div class="q-mt-xs">
         {{ request.command?.features?.explain || request.code }}
       </div>
+      <div v-if="request.renderHtml" class="text-warning">还将执行命令生成的 HTML 页面脚本，请确认内容可信。</div>
       <pre
         v-if="
           request.command || request.input != null

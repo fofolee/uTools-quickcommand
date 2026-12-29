@@ -72,6 +72,8 @@ async function testAgentScopes() {
     );
   const editor = invoke("editor");
   const management = invoke("management");
+  // 发送前异步检查上下文，等两次请求都完成预处理。
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(requests.length, 2);
   assert.equal((await tools[requests[0].name]({})).scope, "editor");
   requests[0].resolve();
@@ -88,6 +90,23 @@ async function testAgentScopes() {
   const reply = await chatAgent({ prompt:"识图", images:[image] },{ apiType:"utools",model:"test" });
   assert.equal(received[1].image_url.url, image);
   assert.equal(reply.result, "图片响应");
+  const rounds = [];
+  window.utools.ai = async ({ messages, tools }) => {
+    rounds.push({ messages, tools });
+    return { content: rounds.length === 1 ? "已完成清洗" : "输出结果" };
+  };
+  const resumed = await chatAgent(
+    {
+      prompt: "继续",
+      context: [{ role: "user", content: "旧".repeat(5000) }],
+      tools: internal.tools.filter((t) => t.function.name === "qc_api"),
+    },
+    { apiType: "utools", model: "test", contextK: 8 }
+  );
+  assert.equal(resumed.result, "输出结果");
+  assert.equal(rounds[0].tools.length, 0);
+  assert.equal(rounds[1].tools.length, 1);
+  assert(rounds[1].messages[0].content.includes("已完成清洗"));
   console.log("主界面与编辑器 AI 工具并发隔离和图片传入通过");
 }
 
@@ -154,6 +173,13 @@ async function test() {
   window.quickcomposer = {};
   assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);
   assert.equal((await internal.call("qc_get_environment")).scriptGuide, undefined);
+  const profile = { envPath: "  /test-secret-do-not-send  ", alias: "alias python=hidden" };
+  const info = require("../plugin/lib/mcp/interpreters").describe({db:{get:()=>({data:profile})},getNativeId:()=>"test"});
+  assert.equal(info.aliasConfigured,true);
+  assert.equal(info.interpreters.python.onPath,false);
+  assert(!JSON.stringify(info).includes("test-secret"));
+  assert(!JSON.stringify(info).includes("hidden"));
+  assert.match((await tools.qc_get_environment({probe:"python"})).error,/权限/);
   const env = await tools.qc_script_guide({ includeSchema: true });
   assert.ok(env.schema && env.permissions);
   assert.equal((await tools.qc_get_environment({ includeScriptGuide: true })).scriptGuide, undefined);
@@ -192,6 +218,9 @@ async function test() {
       return { ok: true, output: output.toString().trim() };
     },
   };
+  assert.match((await tools.qc_get_environment({probe:"javascript"})).error,/禁止执行/);
+  const version = await agentCall(internal,"qc_get_environment",{probe:"javascript"},({command})=>command.program==="javascript");
+  assert.equal(version.probe.version, process.versions.node);
   assert.equal((await run(() => true)).output, "42");
   assert.equal((await internal.call("qc_run_command", params, () => true)).output, "1");
   permissions.run = true;

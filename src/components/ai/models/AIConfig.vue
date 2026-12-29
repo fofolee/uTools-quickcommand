@@ -223,6 +223,19 @@ export default {
         name: c.name?.trim() || c.model,
       }));
       for (const [i, c] of configs.entries()) {
+        if (c.contextK == null || c.contextK === "") delete c.contextK;
+        else {
+          c.contextK = Number(c.contextK);
+          if (
+            !Number.isInteger(c.contextK) ||
+            c.contextK < 4 ||
+            c.contextK > 10000
+          ) {
+            this.page = c.id;
+            this.error = "上下文窗口请填写 4 到 10000 的整数，或留空使用默认值";
+            return;
+          }
+        }
         if (!this.valid(c) || matchModel(configs.slice(0, i), c)) {
           this.page = c.id;
           this.error = !this.valid(c)

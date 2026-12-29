@@ -1,3 +1,6 @@
+import { checkHtml } from "./ai/htmlDiagnostics";
+import { runDiagnostics } from "./composer/runDiagnostics";
+import { scriptEnvironment } from "../../plugin/lib/run/environment";
 import { iconBridge } from "./commandIcon";
 import { isWidgetCommand } from "./commandRules";
 import { runHtmlHeadless } from "./htmlSandboxRunner";
@@ -9,7 +12,7 @@ import { generateFlowsCode } from "js/composer/runtime";
 export async function executeScript(app, command, logger, input, options = {}) {
   const source =
     command.program === "quickcomposer"
-      ? generateFlowsCode(command.flows)
+      ? generateFlowsCode(command.flows, options.trace)
       : command.cmd;
   const code =
     input === undefined
@@ -41,6 +44,9 @@ export async function executeScript(app, command, logger, input, options = {}) {
         code,
         {
           console: logger,
+          ...(options.trace
+            ? { [options.trace.name]: options.trace.probe }
+            : {}),
           ...(input === undefined
             ? {}
             : {
@@ -87,8 +93,7 @@ export async function executeScript(app, command, logger, input, options = {}) {
         ...option,
         charset: command.charset || {},
         scptarg: command.scptarg || "",
-        envPath: app.nativeProfile.envPath,
-        alias: app.nativeProfile.alias,
+        ...scriptEnvironment(app.nativeProfile),
       },
       false,
       (stdout, stderr) => {
@@ -122,6 +127,7 @@ function serializable(value) {
 export function createMcpBridge(app) {
   return {
     history,
+    checkHtml,
     icons: iconBridge,
     async canvas(name, params) {
       const { callCanvas } = await import("./ai/mcpCanvas");
@@ -132,8 +138,19 @@ export function createMcpBridge(app) {
       aiConversationStore.clearConversation(code);
       aiConversationStore.clearConversation("canvas:" + code);
     },
-    async runCommand(command, input, timeout, trigger = "mcp") {
+    async runCommand(
+      command,
+      input,
+      timeout,
+      trigger = "mcp",
+      renderHtml = false
+    ) {
       const start = Date.now();
+      const trace =
+        command.program === "quickcomposer" && trigger === "mcp"
+          ? runDiagnostics(command.flows)
+          : null;
+      let htmlCheck;
       const logs = [],
         output = [];
       let timer,
@@ -156,7 +173,7 @@ export function createMcpBridge(app) {
           const args = values.map(serializable);
           logs.push({ level, args });
           if (level === "log") output.push(...args);
-          if (level === "error") error = args.join(" ") || "脚本报告错误";
+          if (level === "error") error ||= args.join(" ") || "脚本报告错误";
           if (command.program === "html") {
             runContext?.appendLog({ level, stream: "console", args });
           }
@@ -168,17 +185,31 @@ export function createMcpBridge(app) {
         ])
       );
       async function execute() {
-        if (command.program !== "html")
-          return executeScript(app, command, logger, input ?? "", {
+        if (command.program !== "html") {
+          await executeScript(app, command, logger, input ?? "", {
+            trace,
             trigger,
             runContext,
           });
+          if (command.output !== "html" || finished) return;
+          htmlCheck = checkHtml(command, output);
+          if (htmlCheck.errors.length) error ||= htmlCheck.errors[0].error;
+          if (error || !renderHtml) return;
+          const page = output.filter((v) => typeof v === "string").join("\n");
+          if (!page.trim()) throw Error("没有可渲染的 HTML 输出");
+          htmlCheck.render = await runHtmlHeadless(page, {
+            timeout: Math.max(1, timeout - (Date.now() - start)),
+            logger: { ...logger, log: logger.info },
+          });
+          return;
+        }
         const cmd = command.cmd.replace(/\{\{input\}\}/g, () => input ?? "");
-        await runHtmlHeadless(cmd, {
+        const render = await runHtmlHeadless(cmd, {
           isWidget: isWidgetCommand(command),
           logger,
           timeout,
         });
+        htmlCheck = { render };
       }
       try {
         await Promise.race([
@@ -212,6 +243,11 @@ export function createMcpBridge(app) {
         output,
         logs,
         durationMs: Date.now() - start,
+        ...(htmlCheck && { htmlCheck }),
+        ...(trace && {
+          recentNodes: trace.recent,
+          lastNode: trace.recent.at(-1),
+        }),
         ...(error !== undefined ? { error } : {}),
       };
     },

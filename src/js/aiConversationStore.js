@@ -2,15 +2,12 @@ import { getUniqueId } from "js/common/uuid";
 import { dbManager } from "js/utools.js";
 
 const PREFIX = "qca_";
-const { sanitizeConversationMessage } = require("js/aiConversationUtils.js");
+const { storedHistory } = require("js/aiConversationUtils.js");
 const getDocumentId = (sessionKey) =>
   `${PREFIX}${encodeURIComponent(sessionKey)}`;
 
 function saveConversation(sessionKey, messages) {
-  const sanitized = messages
-    .map(sanitizeConversationMessage)
-    .filter(Boolean)
-    .slice(-60);
+  const sanitized = storedHistory(messages);
   if (!sanitized.length) {
     deleteMessages(sessionKey);
     return;
@@ -189,6 +186,7 @@ function recentConversations(items, limit = 3) {
 }
 export const aiConversationStore = {
   moveCanvasThread,
+  hasCanvas: (id) => !!id && !!localStorage.getItem(snapshotKey(id)),
   saveCanvas,
   loadCanvas,
   recentConversations,

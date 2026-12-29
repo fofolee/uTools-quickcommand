@@ -357,7 +357,15 @@ export async function editFlows(
     const catalog = catalogFor(flows);
     if (action !== "insert" && !found)
       throw Error("节点不存在，请重新读取画布");
-    if (action === "update") {
+    if (action === "patch_script") {
+      const { oldText, newText } = change;
+      if (found.n.kind !== "code" || typeof oldText !== "string" || !oldText || typeof newText !== "string")
+        throw Error("patch_script 需要 @code 节点及非空 oldText、字符串 newText");
+      const script = found.n.script || "";
+      if (!script.includes(oldText) || script.indexOf(oldText) !== script.lastIndexOf(oldText))
+        throw Error("脚本原文不存在或不唯一，请按 id 读取该节点，扩大匹配片段");
+      found.n.script = script.replace(oldText, () => newText);
+    } else if (action === "update") {
       if (!node || typeof node !== "object" || Array.isArray(node))
         throw Error(
           '更新节点需要 node 对象，例如 {"action":"update","id":"...","node":{"label":"新名称"}}'

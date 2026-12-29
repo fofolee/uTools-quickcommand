@@ -3,6 +3,47 @@ import {
   omitQuickcommandApis,
 } from "../../plugin/lib/quickcommand/profile";
 
+// 标准浏览器无法访问 sandbox 的不透明源。只监听本次 iframe 的输出，
+// 不放开 allow-same-origin，不向页面透传宿主 API 或提供反向调用入口。
+function isolatedPreview(frame, html, log, settleMs, timeout) {
+  return new Promise((resolve, reject) => {
+    let timer;
+    function finish(err, text) {
+      window.removeEventListener("message", receive);
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve({ text, hostApis: false });
+    }
+    function receive({ source, data }) {
+      if (source !== frame.contentWindow || !data?.qcPreview) return;
+      if (data.kind === "ready") {
+        const text = String(data.text || "").slice(0, 300);
+        if (text) log("info", text);
+        finish(null, text);
+      } else if (
+        ["log", "info", "warn", "error", "debug"].includes(data.kind)
+      ) {
+        log(data.kind, String(data.text).slice(0, 4000));
+      }
+    }
+    window.addEventListener("message", receive);
+    timer = setTimeout(() => finish(Error("隔离页面加载超时")), timeout);
+    frame.srcdoc =
+      `<!doctype html><script>
+      (() => {
+        const send = (kind,text) => parent.postMessage({qcPreview:true,kind,text},"*");
+        for (const k of ["log","info","warn","error","debug"])
+          console[k] = (...args) => send(k,args.map(String).join(" "));
+        addEventListener("error",e=>{e.preventDefault();send("error",e.message+" ("+e.lineno+":"+e.colno+")")});
+        addEventListener("unhandledrejection",e=>{e.preventDefault();send("error",String(e.reason))});
+        addEventListener("load",()=>setTimeout(()=>send("ready",document.body?.innerText.slice(0,300)),${Number(
+          settleMs
+        )}));
+      })();
+    <\/script>` + html;
+  });
+}
+
 function formatError(err) {
   if (!err) return "未知错误";
   if (typeof err === "string") return err;
@@ -16,7 +57,7 @@ function formatError(err) {
  */
 export async function runHtmlHeadless(
   html,
-  { isWidget = false, logger, settleMs = 350, timeout = 10000 } = {}
+  { isWidget = false, logger, settleMs = 350, timeout = 60000 } = {}
 ) {
   const frame = document.createElement("iframe");
   frame.sandbox = "allow-scripts allow-forms";
@@ -39,7 +80,7 @@ export async function runHtmlHeadless(
   try {
     const win = frame.contentWindow;
     if (!frame.contentDocument || !win) {
-      throw new Error("当前环境限制跨窗口访问，无法在隐藏沙箱中执行 HTML");
+      return await isolatedPreview(frame, html, wrapLogger, settleMs, timeout);
     }
 
     const baseQuickcommand = {
@@ -47,10 +88,8 @@ export async function runHtmlHeadless(
       showMessageBox: (...args) => wrapLogger("log", ...args),
     };
     const injectedQuickcommand = isWidget
-      ? omitQuickcommandApis(
-          baseQuickcommand,
-          WIDGET_BLOCKED_APIS,
-          (value) => window.lodashM.cloneDeep(value)
+      ? omitQuickcommandApis(baseQuickcommand, WIDGET_BLOCKED_APIS, (value) =>
+          window.lodashM.cloneDeep(value)
         )
       : window.lodashM.cloneDeep(baseQuickcommand);
 
@@ -59,7 +98,8 @@ export async function runHtmlHeadless(
       injectedQuickcommand.runCode = (...args) => {
         const promise = Promise.resolve().then(() => originalRunCode(...args));
         pendingRuns.add(promise);
-        promise.finally(() => pendingRuns.delete(promise));
+        const done = () => pendingRuns.delete(promise);
+        promise.then(done, done);
         return promise;
       };
     }
@@ -76,7 +116,11 @@ export async function runHtmlHeadless(
         debug: (...args) => wrapLogger("debug", ...args),
         clear: () => wrapLogger("clear"),
       },
-      onerror: (message) => wrapLogger("error", formatError(message)),
+      onerror: (message, source, line, column) =>
+        wrapLogger(
+          "error",
+          formatError(message) + (line ? " (" + line + ":" + column + ")" : "")
+        ),
     });
     win.addEventListener("unhandledrejection", (event) => {
       wrapLogger("error", formatError(event?.reason));
@@ -96,6 +140,9 @@ export async function runHtmlHeadless(
       const onerror = window.onerror;
       document.open();
       window.onerror = onerror;
+      window.addEventListener("unhandledrejection", event => {
+        console.error("异步执行失败", String(event.reason?.message || event.reason));
+      });
       document.write(${JSON.stringify(String(html || ""))});
       document.close();
     })();`;
@@ -122,7 +169,10 @@ export async function runHtmlHeadless(
       ]);
       clearTimeout(drainTimer);
       if (pendingRuns.size === 0) {
-        const tailMs = Math.max(0, Math.min(80, timeout - (Date.now() - startedAt)));
+        const tailMs = Math.max(
+          0,
+          Math.min(80, timeout - (Date.now() - startedAt))
+        );
         if (tailMs > 0) {
           await new Promise((resolve) => {
             settleTimer = setTimeout(resolve, tailMs);
@@ -131,15 +181,18 @@ export async function runHtmlHeadless(
       }
     }
 
+    const text = (frame.contentDocument?.body?.innerText || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300);
     if (!hasActivity) {
-      const text = (frame.contentDocument?.body?.innerText || "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 300);
       logger?.log(
-        text ? `HTML 已在隐藏沙箱中执行，文本摘要：${text}` : "HTML 已在隐藏沙箱中加载执行"
+        text
+          ? `HTML 已在隐藏沙箱中执行，文本摘要：${text}`
+          : "HTML 已在隐藏沙箱中加载执行"
       );
     }
+    return { text, pending: pendingRuns.size };
   } finally {
     clearTimeout(loadTimer);
     clearTimeout(settleTimer);

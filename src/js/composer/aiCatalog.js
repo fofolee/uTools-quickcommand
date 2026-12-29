@@ -53,15 +53,36 @@ function fieldSpec(f) {
     columns: f.columns,
   };
 }
-export async function queryNodes({ query = "", op, ops, offset = 0 }, flows) {
-  const index = registry(flows);
+export async function queryNodes(
+  { query = "", op, ops, offset = 0 },
+  flows,
+  cache = {}
+) {
+  // 普通编辑不改变节点定义。子流程及其参数的增删会改变可调用节点，需重新建索引。
+  const signature = JSON.stringify(flows.map((f) => [f.id, f.label, f.params]));
+  if (cache.signature !== signature) {
+    cache.signature = signature;
+    cache.index = registry(flows);
+    cache.definitions = new Map();
+  }
+  const index = cache.index;
+  async function describe(key) {
+    if (!cache.definitions.has(key))
+      cache.definitions.set(key, describeNode(index, key, flows));
+    try {
+      return copy(await cache.definitions.get(key));
+    } catch (e) {
+      cache.definitions.delete(key);
+      throw e;
+    }
+  }
   if (ops?.length) {
     if (!Array.isArray(ops) || ops.length > 12)
       throw Error("ops 每批最多 12 个节点");
     return Promise.all(
       [...new Set(ops)].map(async (key) => {
         try {
-          return await describeNode(index, key, flows);
+          return await describe(key);
         } catch (e) {
           return { op: key, error: e.message };
         }
@@ -94,7 +115,7 @@ export async function queryNodes({ query = "", op, ops, offset = 0 }, flows) {
       .map(({ op, label, category }) => ({ op, label, category }));
     return { total: results.length, nodes: results.slice(offset, offset + 40) };
   }
-  return describeNode(index, op, flows);
+  return describe(op);
 }
 
 async function describeNode(index, op, flows) {

@@ -133,7 +133,7 @@ test("侧栏提供片段与当前草稿运行工具，复用 MCP 运行参数", 
   assert.deepStrictEqual(available.map(t=>t.function.name).sort(),
     ["qc_api", "qc_get_environment", "run_current_command", "run_snippet"]);
   const run = available.find(t=>t.function.name==="run_current_command");
-  assert.deepStrictEqual(Object.keys(run.function.parameters.properties).sort(),["input","timeout","validateOnly"]);
+  assert.deepStrictEqual(Object.keys(run.function.parameters.properties).sort(),["input","renderHtml","timeout","validateOnly"]);
   assert.equal(editorTools(tools,false).length,3);
 });
 
@@ -413,6 +413,41 @@ test("模型引用跟随设置、失效时回退默认模型、完整地址不�
   }
 });
 
+test("长行定位、续读和原文替换", () => {
+  const {readRange} = require("../plugin/lib/ai/readRange");
+  const source = "a".repeat(19000)+"needle\nline 2";
+  const first = readRange(source);
+  assert.equal(first.code.length,8000);
+  assert.equal(readRange(source,first.next).column,8001);
+  assert.deepStrictEqual(readRange(source,{query:"needle"}).matches,[1]);
+  assert(readRange(source,{query:"needle"}).code.includes("needle"));
+  assert.throws(()=>readRange(source,{startLine:0}));
+});
+test("相邻节点查询合批且不跨越编辑",async()=>{
+  const {batchNodeReads} = require("../plugin/lib/ai/agentContext");
+  const calls = ["a","b",null,"a"].map(op=>({function:{name:op?"query_nodes":"edit_canvas",arguments:{op}}}));
+  const inputs=[];
+  const pick=batchNodeReads(calls,async(name,args)=>{
+    inputs.push(args);
+    return args.ops?.map(op=>({op})) || args;
+  });
+  for (const c of calls)
+    assert.deepStrictEqual(await pick(c)(c.function.name,c.function.arguments),c.function.arguments);
+  assert.deepStrictEqual(inputs,[{ops:["a","b"]},{op:null},{op:"a"}]);
+});
+
+test("按会话缓存查询，截断不污染原始日志", async () => {
+  const {trackCalls,toolContent} = require("../plugin/lib/ai/agentContext");
+  let calls = 0;
+  const execute = trackCalls(async()=>({success:true,n:++calls}));
+  await execute("qc_api",{limit:1,query:"test"});
+  await execute("qc_api",{query:"test",limit:1});
+  assert.equal(calls,1);
+  const raw = {output:["x".repeat(90000)],logs:[{level:"log",args:["x"]}],lastNode:{id:"node"}};
+  const data = JSON.parse(toolContent("run_canvas",raw));
+  assert(data.truncated && data.lastNode.id==="node");
+  assert.equal(raw.logs.length,1);
+});
 let failed = 0;
 async function runAll() {
   const { chatAgent } = require("../plugin/lib/ai/index.js");
@@ -434,6 +469,262 @@ async function runAll() {
       },
     };
   };
+
+  const {
+    contextLimit,
+    createContextWindow,
+    estimate,
+  } = require("../plugin/lib/ai/contextWindow");
+  const {
+    checkpointContext,
+    storedHistory,
+  } = require("../src/js/aiConversationUtils");
+  test("按模型计算窗口，旧配置默认 256K，图片不按 base64 长度计入", () => {
+    assert.equal(contextLimit(), 256000);
+    assert.equal(contextLimit(""), 256000);
+    assert.equal(contextLimit("1000"), 1000000);
+    assert.equal(contextLimit(-1), 256000);
+    assert(
+      estimate({ role: "user", images: ["a".repeat(100000)], content: "ok" }) <
+        2000
+    );
+    assert.equal(
+      trimHistory([{ role: "user", content: "a".repeat(30000) }]).length,
+      1
+    );
+  });
+  test("摘要按对话持久化，恢复后只发送未覆盖正文，长工具记录不挤掉边界", () => {
+    const history = [
+      { role: "user", content: "old" },
+      { role: "assistant", content: "answer" },
+      { role: "user", content: "task" },
+    ];
+    checkpointContext(history, { users: 1, summary: "memo" });
+    history.push(
+      ...Array.from({ length: 65 }, () => ({
+        role: "tool",
+        status: "success",
+      })),
+      { role: "assistant", content: "result" }
+    );
+    const saved = storedHistory(history);
+    assert.deepEqual(
+      trimHistory(saved).map((m) => m.content.split("\n").pop()),
+      ["memo", "task", "result"]
+    );
+    assert.equal(history[0].content, "old");
+    assert.deepEqual(trimHistory([]), []);
+  });
+  test("长对话分段生成摘要，保留系统、最新图片和近轮原文，摘要过程不执行工具", async () => {
+    const orig = global.fetch,
+      requests = [],
+      events = [],
+      stream = [];
+    const image = "data:image/png;base64,AAAA";
+    const api = {
+      model: "test",
+      apiType: "openai",
+      apiUrl: "https://example.test",
+      contextK: 16,
+    };
+    global.fetch = async (_, init) => {
+      const body = JSON.parse(init.body);
+      requests.push(body);
+      if (body.max_tokens) {
+        assert(!body.tools);
+        assert(body.messages.reduce((n, m) => n + estimate(m), 0) < 16000);
+        return makeSseResponse({
+          content: "<think>secret</think>memo" + requests.length,
+        });
+      }
+      return makeSseResponse({ content: "done" });
+    };
+    try {
+      const context = [
+        { role: "system", content: "rules" },
+        { role: "user", content: "旧".repeat(18000) },
+        { role: "user", content: "recent" },
+        { role: "assistant", content: "okay" },
+      ];
+      const r = await chatAgent(
+        {
+          prompt: "now",
+          images: [image],
+          context,
+          tools: [{ type: "function", function: { name: "ping" } }],
+        },
+        api,
+        { onStream: (t) => stream.push(t), onContext: (e) => events.push(e) }
+      );
+      assert(r.success, r.error);
+      assert.equal(requests.length, 3);
+      assert(requests[1].messages[1].content.includes("memo1"));
+      const messages = requests.at(-1).messages;
+      assert.equal(messages[0].content, "rules");
+      assert(messages[1].content.endsWith("memo2"));
+      assert.equal(messages[2].content, "recent");
+      assert.equal(messages.at(-1).content[1].image_url.url, image);
+      assert.equal(stream.join(""), "done");
+      assert.equal(events.at(-1).users, 2);
+      assert.equal(events.at(-1).state, "compressed");
+      assert.equal(context[1].content.length, 18000);
+    } finally {
+      global.fetch = orig;
+    }
+  });
+  test("服务端超限只重试一次，已执行的工具不会重放", async () => {
+    const orig = global.fetch;
+    let executed = 0,
+      requests = 0;
+    global.fetch = async (_, init) => {
+      const body = JSON.parse(init.body);
+      requests++;
+      if (requests === 1)
+        return makeSseResponse({
+          tool_calls: [
+            { index: 0, id: "a", function: { name: "read", arguments: "{}" } },
+          ],
+        });
+      if (requests === 2)
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({ error: { code: "context_length_exceeded" } }),
+        };
+      if (body.max_tokens) return makeSseResponse({ content: "已读" });
+      assert(!body.messages.some((m) => m.role === "tool" || m.tool_calls));
+      return makeSseResponse({ content: "done" });
+    };
+    try {
+      const r = await chatAgent(
+        { prompt: "now" },
+        { model: "test", apiType: "openai", apiUrl: "https://example.test" },
+        {
+          executeTool: async () => {
+            executed++;
+            return "abc".repeat(400);
+          },
+        }
+      );
+      assert(r.success, r.error);
+      assert.equal(requests, 4);
+      assert.equal(executed, 1);
+    } finally {
+      global.fetch = orig;
+    }
+  });
+  test("按实际 usage 触发压缩，保留最近完整工具组，摘要失败不修改原请求", async () => {
+    const messages = [
+      { role: "user", content: "abc".repeat(1000) },
+      { role: "user", content: "now" },
+    ];
+    const events = [];
+    let result = "";
+    const ctx = createContextWindow(
+      messages,
+      { contextK: 8 },
+      async () => ({ content: result }),
+      (e) => events.push(e)
+    );
+    await ctx.prepare([]);
+    ctx.record(6550);
+    messages.push(
+      { role: "assistant", tool_calls: [{ id: "1" }] },
+      { role: "tool", tool_call_id: "1", content: "ok" }
+    );
+    await assert.rejects(ctx.prepare([]), /压缩失败/);
+    assert.equal(events.at(-1).state, "failed");
+    assert.equal(messages.length, 4);
+    result = "memo";
+    ctx.record(7000);
+    await ctx.prepare([]);
+    assert.equal(
+      messages.at(-2).tool_calls[0].id,
+      messages.at(-1).tool_call_id
+    );
+    assert(messages[0].content.includes("memo"));
+  });
+  test("压缩可停止，当前输入自身超限不发送请求", async () => {
+    let controller,
+      count = 0;
+    const orig = global.fetch;
+    global.fetch = async (_, init) => {
+      count++;
+      controller.abort();
+      assert(init.signal.aborted);
+      throw Object.assign(Error("abort"), { name: "AbortError" });
+    };
+    try {
+      const api = {
+        model: "test",
+        apiType: "openai",
+        apiUrl: "https://example.test",
+        contextK: 8,
+      };
+      const big = "大".repeat(6000);
+      const r = await chatAgent(
+        { prompt: "now", context: [{ role: "user", content: big }] },
+        api,
+        { onFetch: (c) => (controller = c) }
+      );
+      assert(r.cancelled);
+      const fail = await chatAgent({ prompt: big }, api);
+      assert.match(fail.error, /缩短输入/);
+      assert.equal(count, 1);
+    } finally {
+      global.fetch = orig;
+    }
+  });
+  test("长任务保留工具配对和指南，提前提醒收尾，连续失败停止", async () => {
+    const before = global.fetch;
+    const requests = [];
+    let notice = "";
+    const api = {
+      apiType: "openai",
+      apiUrl: "https://example.com/v1",
+      model: "test",
+    };
+    global.fetch = async (_, init) => {
+      requests.push(JSON.parse(init.body));
+      const i = requests.length;
+      if (i === 10) return makeSseResponse({ content: "done" });
+      return makeSseResponse({
+        tool_calls: [
+          {
+            index: 0,
+            id: "id" + i,
+            function: { name: "read_canvas", arguments: JSON.stringify({ i }) },
+          },
+        ],
+      });
+    };
+    try {
+      const result = await chatAgent({ prompt: "test" }, api, {
+        maxSteps: 10,
+        onProgress: (m) => (notice = m),
+        executeTool: async (_, a) =>
+          a.i === 1 ? { guide: "guide content" } : { n: a.i },
+      });
+      assert(result.success && notice);
+      const messages = requests.at(-1).messages;
+      assert.equal(messages.filter((m) => m.role === "tool").length, 9);
+      assert(messages.some((m) => m.content?.includes("guide content")));
+      messages.forEach((m, i) => {
+        if (m.role === "tool")
+          assert.equal(messages[i - 1].tool_calls[0].id, m.tool_call_id);
+      });
+      requests.length = 0;
+      const failure = await chatAgent({ prompt: "test" }, api, {
+        executeTool: async () => {
+          throw Error("no progress");
+        },
+      });
+      assert.match(failure.error, /连续 5 次/);
+      assert.equal(requests.length, 5);
+    } finally {
+      global.fetch = before;
+    }
+  });
 
   test("达到 maxSteps 时软着陆总结且末轮不传 tools", async () => {
     const origFetch = global.fetch;
