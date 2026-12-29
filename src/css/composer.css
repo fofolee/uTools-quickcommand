@@ -29,7 +29,7 @@
 .composer-canvas.editor .crumb {
   background: var(--paper);
 }
-.composer-canvas.editor :is(.config, .palette, .dock, article) {
+.composer-canvas.editor :is(.config, .palette, .dock) {
   backdrop-filter: blur(18px) saturate(125%);
 }
 @media not (prefers-reduced-transparency: reduce) {
@@ -39,6 +39,7 @@
     --paper: color-mix(in srgb, var(--base) 69%, transparent);
   }
 }
+/* 缩放时让文字随画布重绘，避免对每个节点的模糊滤镜图层做位图缩放。 */
 .composer-canvas.editor.themed article,
 .host-acrylic .composer-canvas.editor article {
   background: color-mix(in srgb, var(--base) 91%, transparent);

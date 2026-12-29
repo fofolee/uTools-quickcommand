@@ -8,7 +8,7 @@
       @update:model-value="updateExtension"
     />
     <template v-else-if="n.kind === 'extension'"
-      ><ScriptPad v-model="n.expression"
+      ><ScriptField v-model="n.expression"
     /></template>
     <template v-else>
       <Picker
@@ -42,7 +42,7 @@
 </template>
 <script setup>
 import Picker from "./Picker.vue";
-import ScriptPad from "./ScriptPad.vue";
+import ScriptField from "./ScriptField.vue";
 import { computed } from "vue";
 import * as editors from "js/composer/cardComponents";
 import ListField from "./ListField.vue";

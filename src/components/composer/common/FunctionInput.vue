@@ -2,7 +2,7 @@
   <div class="row q-col-gutter-sm function-input">
     <div class="col-12">
       <div class="row q-col-gutter-sm">
-        <div class="col-3">
+        <div class="col-12">
           <q-select
             :model-value="params"
             use-input
@@ -28,7 +28,7 @@
             </template>
           </q-select>
         </div>
-        <div class="col-9">
+        <div class="col-12">
           <q-input
             :model-value="funcContent"
             :label="label"

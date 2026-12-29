@@ -10,7 +10,15 @@
         v-for="([key, config], index) in Object.entries(options)"
         :key="`${key}-${index}`"
         class="option-item"
-        :style="getColumnStyle(config.width)"
+        :style="
+          getColumnStyle(
+            ['ArrayEditor', 'DictEditor', 'FunctionInput'].includes(
+              config.component
+            )
+              ? 12
+              : config.width
+          )
+        "
       >
         <ParamImporter
           :config="config"

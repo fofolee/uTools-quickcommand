@@ -1,17 +1,19 @@
 <template>
-  <aside class="palette">
+  <aside class="palette" :class="{ popup }">
     <div class="line">
-      <b>添加节点</b><q-space /><button
+      <b>{{ popup ? "在此插入节点" : "添加节点" }}</b
+      ><q-space /><button
         @click="$emit('close')"
-        aria-label="收起节点库"
+        :aria-label="popup ? '关闭选择器' : '收起节点库'"
       >
-        <q-icon name="first_page" />
+        <q-icon :name="popup ? 'close' : 'first_page'" />
       </button>
     </div>
     <input
       aria-label="搜索节点"
       ref="box"
       v-model="query"
+      @keydown.enter.prevent="firstMatch"
       placeholder="搜索操作或拼音"
     />
     <div class="entries">
@@ -27,7 +29,7 @@
             class="op line"
             v-for="a in g.commands"
             :key="a.value"
-            draggable="true"
+            :draggable="!popup"
             @dragstart="
               $event.dataTransfer.setData(
                 'application/x-quickcommand-action',
@@ -51,8 +53,18 @@
 <script setup>
 import { ref, computed, reactive } from "vue";
 import { operations, primitives } from "js/composer/catalog";
-const props = defineProps({ targets: Array, loop: Boolean, match: Boolean });
-defineEmits(["insert", "close"]);
+const props = defineProps({
+  popup: Boolean,
+  targets: Array,
+  loop: Boolean,
+  match: Boolean,
+});
+const emit = defineEmits(["insert", "close"]);
+function firstMatch(event) {
+  const first = groups.value[0]?.commands[0];
+  if (!event.isComposing && query.value.trim() && first)
+    emit("insert", first.value);
+}
 const query = ref(""),
   box = ref(),
   open = reactive({ 基础: true, 逻辑: true, 调用子流程: true });
@@ -143,6 +155,18 @@ defineExpose({
   flex-direction: column;
   gap: 9px;
   padding: 10px 12px 0;
+}
+.palette.popup {
+  width: 286px;
+  height: min(346px, 65vh);
+  border: none;
+  padding: 6px 8px 0;
+}
+.popup .op {
+  cursor: pointer;
+}
+.popup .plus {
+  opacity: 0.55;
 }
 .entries {
   overflow: auto;

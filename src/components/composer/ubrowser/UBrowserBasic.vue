@@ -155,31 +155,6 @@ export default {
   gap: 14px;
   padding: 10px 0;
 }
-.advanced :deep(.dict-editor > .row) {
-  display: grid;
-  grid-template-columns: minmax(116px, 34%) minmax(0, 1fr) 26px;
-  gap: 8px;
-  align-items: end;
-}
-.advanced :deep(.dict-editor > .row > div) {
-  min-width: 0;
-  width: auto;
-  padding: 0;
-}
-.advanced :deep(.btn-container) {
-  width: 26px;
-  height: 36px;
-  padding: 0;
-}
-.advanced :deep(.btn-container .q-btn) {
-  width: 26px;
-  color: var(--blue);
-  background: var(--wash);
-  border-radius: 5px;
-}
-.advanced :deep(.btn-container .center-btn) {
-  height: 30px;
-}
 .timeout {
   display: grid;
   grid-template-columns: 1fr minmax(110px, 40%) auto;

@@ -13,28 +13,52 @@
     </div>
 
     <!-- AI助手侧边栏 -->
-    <AssistantPane
+    <Teleport
       v-if="hasAIAssistant && (showAIAssistant || assistantMounted)"
-      v-show="showAIAssistant"
-      :default-width="aiAssistantWidth"
+      :to="composerAssistant?.target.value || 'body'"
+      :disabled="!composerAssistant"
     >
-      <AIAssistantSideBar
-        :language="language"
-        :editor-adapter="editorAdapter"
-        :command-context="commandContext"
-        :command-adapter="commandAdapter"
-        :session-key="sessionKey"
-        @close="toggleAIAssistant(false)"
-      />
-    </AssistantPane>
+      <AssistantPane
+        :storage-key="composerAssistant ? 'qc.composer.agentWidth' : undefined"
+        v-show="showAIAssistant"
+        :default-width="aiAssistantWidth"
+      >
+        <AIAssistantSideBar
+          :language="language"
+          :editor-adapter="editorAdapter"
+          :command-context="commandContext"
+          :command-adapter="commandAdapter"
+          :session-key="sessionKey || composerAssistant?.sessionKey"
+          @close="toggleAIAssistant(false)"
+        />
+      </AssistantPane>
+    </Teleport>
 
     <!-- AI助手按钮 -->
-    <div class="ai-button-wrapper" v-if="hasAIAssistant && assistantOpen === undefined">
+    <Teleport
+      v-if="composerAssistant?.tools.value && hasAIAssistant && assistantOpen === undefined"
+      :to="composerAssistant.tools.value"
+    >
+      <button
+        type="button"
+        class="assistant-toggle line"
+        :aria-expanded="showAIAssistant"
+        :aria-label="showAIAssistant ? '收起 AI 助手' : '打开 AI 助手'"
+        @click="toggleAIAssistant(!showAIAssistant)"
+      >
+        <q-icon name="smart_toy" /> AI 助手
+      </button>
+    </Teleport>
+    <div
+      v-else-if="!composerAssistant && hasAIAssistant && assistantOpen === undefined"
+      class="ai-button-wrapper"
+    >
       <q-btn
         round
         dense
         color="primary"
         icon="smart_toy"
+        aria-label="打开 AI 助手"
         @click="toggleAIAssistant(true)"
         v-if="!showAIAssistant"
       >
@@ -80,6 +104,7 @@ export default defineComponent({
     AssistantPane,
     AIAssistantSideBar,
   },
+  inject: { composerAssistant: { default: null } },
   props: {
     // v-model 绑定值
     modelValue: {
@@ -149,7 +174,7 @@ export default defineComponent({
       resizeTimeout: null,
       localAssistantOpen: false,
       assistantMounted: false,
-      wordWrap: this.options.wordWrap || "off",
+      wordWrap: this.options.wordWrap || (this.composerAssistant ? "on" : "off"),
       assistantWrap: "on",
       agentTaskSnapshot: null,
       agentEditSnapshots: [],
@@ -705,6 +730,17 @@ export default defineComponent({
   height: 100%;
 }
 
+.assistant-toggle {
+  background: var(--wash);
+  color: var(--blue);
+  font-size: 12px;
+  padding: 5px 9px;
+  gap: 5px;
+}
+.assistant-toggle[aria-expanded="true"] {
+  background: var(--accent);
+  color: white;
+}
 .ai-button-wrapper {
   position: absolute;
   right: 30px;

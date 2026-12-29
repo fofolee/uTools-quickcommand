@@ -2,7 +2,7 @@
   <button
     class="insert-var"
     :aria-label="title"
-    :title="title"
+    :title="shortcut ? title + ` · 按 '/' 快速插入` : title"
     @mousedown.prevent
   >
     <q-icon
@@ -10,6 +10,9 @@
     />{{ label }}
     <q-menu
       ref="menu"
+      :no-focus="shortcut"
+      :no-refocus="shortcut"
+      @before-hide="emit('dismiss')"
       class="composer-canvas action-menu"
       :offset="[0, 5]"
       @before-show="active = source"
@@ -51,11 +54,16 @@
 import { computed, inject, ref } from "vue";
 import { reference } from "js/composer/core/document";
 import DataTree from "./DataTree.vue";
-const props = defineProps({ ports: Array, source: String, label: String });
+const props = defineProps({
+  ports: Array,
+  source: String,
+  label: String,
+  shortcut: Boolean,
+});
 const title = computed(
   () => props.label || (props.source ? "选择字段" : "插入变量")
 );
-const emit = defineEmits(["select"]);
+const emit = defineEmits(["select", "dismiss"]);
 const { values } = inject("trace", { values: new Map() });
 const menu = ref(),
   active = ref();
@@ -67,6 +75,7 @@ function choose(id, path) {
   emit("select", { ...reference(id, path), safe: true });
   menu.value.hide();
 }
+defineExpose({ open: () => menu.value.show(), close: () => menu.value.hide() });
 </script>
 <style scoped>
 .insert-var {

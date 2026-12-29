@@ -1,5 +1,11 @@
 <template>
   <div class="script-editor">
+    <small v-if="!isCodeSnippet"
+      >在「脚本参数」中设置输入，标准输出会传给下游。<template
+        v-if="argvs.language === 'python'"
+        >用 sys.argv[1] 读取第一个参数，print 输出结果。</template
+      ></small
+    >
     <!-- 代码编辑器 -->
     <CodeEditor
       ref="codeEditor"
@@ -7,7 +13,7 @@
       @update:modelValue="updateArgvs('code', $event)"
       :language="argvs.language"
     />
-    <div class="row q-col-gutter-sm">
+    <div class="script-options">
       <!-- 语言选择 -->
       <q-select
         :model-value="argvs.language"
@@ -81,10 +87,11 @@
       />
     </div>
 
-    <div class="row q-col-gutter-sm" v-if="!isCodeSnippet">
+    <div class="stack" v-if="!isCodeSnippet">
       <div class="col-6">
         <ArrayEditor
           topLabel="脚本参数"
+          :is-collapse="false"
           :model-value="argvs.args"
           @update:modelValue="updateArgvs('args', $event)"
         />
@@ -160,6 +167,24 @@ import { stringifyArgv } from "js/composer/formatString";
 import programs from "js/options/programs";
 import VariableList from "components/composer/common/varinput/VariableList.vue";
 
+const examples = {
+  python:
+    'import sys\n\ntext = sys.argv[1] if len(sys.argv) > 1 else "Hello"\nprint(text.strip())',
+  javascript:
+    'const text = process.argv[2] ?? "Hello";\nconsole.log(text.trim());',
+  shell: 'text="${1:-Hello}"\nprintf "%s\\n" "$text"',
+  applescript:
+    'on run argv\n  if (count of argv) = 0 then return "Hello"\n  return item 1 of argv\nend run',
+  cmd: '@echo off\nsetlocal EnableDelayedExpansion\nset "text=%~1"\nif not defined text set "text=Hello"\necho(!text!',
+  powershell: 'param([string]$text = "Hello")\nWrite-Output $text.Trim()',
+  ruby: 'puts (ARGV[0] || "Hello").strip',
+  php: '<?php\necho trim($argv[1] ?? "Hello");',
+  c: '#include <stdio.h>\nint main(int argc, char **argv) {\n  puts(argc > 1 ? argv[1] : "Hello");\n  return 0;\n}',
+  csharp:
+    'using System;\nclass Program {\n  static void Main(string[] args) {\n    Console.WriteLine(args.Length > 0 ? args[0] : "Hello");\n  }\n}',
+  lua: 'print(arg[1] or "Hello")',
+  perl: 'print $ARGV[0] // "Hello";',
+};
 export default defineComponent({
   name: "ScriptEditor",
   components: {
@@ -177,7 +202,10 @@ export default defineComponent({
   data() {
     return {
       defaultArgvs: {
-        code: "",
+        code:
+          this.modelValue.value === "quickcommand.runCode"
+            ? examples.python
+            : "",
         language: "python",
         args: [],
         scriptCode: null,
@@ -210,7 +238,7 @@ export default defineComponent({
   },
   methods: {
     generateCode(argvs = this.argvs) {
-      const variables = argvs.code.match(/"?___([^_]+?)___"?/g);
+      const variables = argvs.code.match(/"?___(.+?)___"?/g);
       const replaceStr =
         variables
           ?.map((variable) => {
@@ -262,6 +290,12 @@ export default defineComponent({
     },
     updateArgvs(key, value) {
       const newArgvs = { ...this.argvs, [key]: value };
+      if (
+        key === "language" &&
+        !this.isCodeSnippet &&
+        this.argvs.code === examples[this.argvs.language]
+      )
+        newArgvs.code = examples[value] ?? "";
       this.updateModelValue(newArgvs);
     },
     toggleTerminal(value) {
@@ -298,6 +332,16 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.script-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.script-options > * {
+  width: auto;
+  min-width: 0;
+}
+
 .script-editor {
   display: flex;
   flex-direction: column;

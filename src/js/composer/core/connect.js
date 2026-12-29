@@ -19,7 +19,7 @@ const autoInput = new Set([
 export function connectInput(n, previous) {
   if (!previous?.output || previous.disabled || previous.wait === "callback")
     return;
-  if (n.kind === "set" || n.kind === "log")
+  if (n.kind === "set" || n.kind === "log" || (n.kind === "code" && n.input))
     n.input = reference(previous.output.id);
   else if (n.kind === "task" && autoInput.has(n.op))
     n.inputs[0] = reference(previous.output.id);

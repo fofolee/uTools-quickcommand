@@ -8,7 +8,7 @@ export function restoreOutputs(flow, input, globals) {
     [...globals, ...flow.params, ...flow.locals].map((p) => [p.symbol, p])
   );
   function expressionOf(n) {
-    if (n?.kind !== "code") return;
+    if (n?.kind !== "code" || n.input) return;
     const body = program(n.script).body;
     return body.length === 1 ? body[0].expression : null;
   }

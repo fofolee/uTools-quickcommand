@@ -445,6 +445,12 @@ export const ubrowserOperationConfigs = {
     config: [
       {
         label: "执行的代码",
+        defaultValue: {
+          __varInputVal__: true,
+          isString: false,
+          value:
+            '(selector = "title") => { return document.querySelector(selector)?.textContent; }',
+        },
         icon: "code",
         component: "FunctionInput",
         width: 12,

@@ -41,8 +41,9 @@ export const scriptCommands = {
         {
           component: "CodeEditor",
           language: "quickcommand",
-          placeholder:
-            "和当前流程共享上下文（变量、函数等），支持utools、quickcommand、quickcomposer、nodejs的接口。",
+          label: "JavaScript 表达式",
+          defaultValue: '"  你好  ".trim()',
+          placeholder: "表达式的值会作为节点输出",
           width: 12,
         },
       ],

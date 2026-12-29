@@ -101,7 +101,7 @@ export function compile(flows, debug) {
                 )
               );
             statements.push(...structure(n, scope, sequence, debug && probe));
-          } else if (n.kind === "code") {
+          } else if (n.kind === "code" && !n.input) {
             const parsed = program(n.script);
             statements.push(
               ...parsed.directives.map((d) =>
@@ -123,6 +123,17 @@ export function compile(flows, debug) {
           else {
             let call;
             switch (n.kind) {
+              case "code": {
+                // 新节点在独立函数中返回结果，历史内联脚本仍共享流程作用域。
+                const body = program(n.script);
+                const fn = t.arrowFunctionExpression(
+                  [identifier("input")],
+                  t.blockStatement(body.body, body.directives),
+                  true
+                );
+                call = t.awaitExpression(t.callExpression(fn, [read(n.input)]));
+                break;
+              }
               case "log":
                 call = t.callExpression(expr("console.log"), [read(n.input)]);
                 break;

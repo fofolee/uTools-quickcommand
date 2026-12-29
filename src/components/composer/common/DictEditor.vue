@@ -9,9 +9,9 @@
       <div
         v-for="(item, index) in allItems"
         :key="`${item.type}-${index}`"
-        class="row items-center"
+        class="dict-row"
       >
-        <div class="col-4 q-pr-sm">
+        <div class="key-cell">
           <template v-if="item.type === 'fixed'">
             <q-input
               :model-value="item.key"
@@ -72,7 +72,7 @@
             </q-input>
           </template>
         </div>
-        <div class="col">
+        <div class="value-cell">
           <VariableInput
             :model-value="item.value"
             label="值"
@@ -81,49 +81,25 @@
             @update:model-value="(val) => updateItemValue(val, index)"
           />
         </div>
-        <div v-if="item.type !== 'fixed' && !options?.disableAdd">
-          <div class="btn-container">
-            <template v-if="localItems.length === 1">
-              <q-btn
-                flat
-                dense
-                size="sm"
-                icon="add"
-                class="center-btn"
-                @click="addItem"
-              />
-            </template>
-            <template v-else-if="index === allItems.length - 1">
-              <q-btn
-                flat
-                dense
-                size="sm"
-                icon="remove"
-                class="top-btn"
-                @click="removeItem(index)"
-              />
-              <q-btn
-                flat
-                dense
-                size="sm"
-                icon="add"
-                class="bottom-btn"
-                @click="addItem"
-              />
-            </template>
-            <template v-else>
-              <q-btn
-                flat
-                dense
-                size="sm"
-                icon="remove"
-                class="center-btn"
-                @click="removeItem(index)"
-              />
-            </template>
-          </div>
-        </div>
+        <button
+          type="button"
+          v-if="item.type !== 'fixed' && !options?.disableAdd"
+          class="remove-entry"
+          aria-label="移除此项"
+          @click="removeItem(index)"
+        >
+          <q-icon name="close" />
+        </button>
       </div>
+      <button
+        type="button"
+        v-if="!options?.disableAdd"
+        class="jump add-entry"
+        :disabled="allItems.some((item) => !item.key)"
+        @click="addItem"
+      >
+        <q-icon name="add" /> 添加一项
+      </button>
     </div>
   </component>
 </template>
@@ -167,19 +143,6 @@ export default defineComponent({
     },
   },
   emits: ["update:modelValue"],
-  created() {
-    if (
-      (!this.modelValue || Object.keys(this.modelValue).length === 0) &&
-      !this.options?.disableAdd
-    ) {
-      this.$emit("update:modelValue", { "": newVarInputVal("str") });
-    }
-  },
-  data() {
-    return {
-      inputValue: "",
-    };
-  },
   computed: {
     modelEntries() {
       return Object.entries(this.modelValue || {});
@@ -209,7 +172,10 @@ export default defineComponent({
         }));
     },
     allItems() {
-      return [...this.fixedItems, ...this.localItems];
+      const items = [...this.fixedItems, ...this.localItems];
+      if (!items.length && !this.options?.disableAdd)
+        items.push({ type: "editable", key: "", value: newVarInputVal("str") });
+      return items;
     },
     normalizedOptionKeys() {
       return this.normalizeKeys(this.options?.optionKeys || []);
@@ -238,50 +204,28 @@ export default defineComponent({
     addItem() {
       if (this.options?.disableAdd) return;
       const dict = { ...this.modelValue };
-      if (dict[""]) {
-        quickcommand.showMessageBox("名称不能为空");
-        return;
-      }
       dict[""] = newVarInputVal("str");
       this.$emit("update:modelValue", dict);
     },
     removeItem(index) {
-      const item = this.localItems[index];
+      const item = this.allItems[index];
       const dict = { ...this.modelValue };
       delete dict[item.key];
-
-      // 如果删除后没有条目，添加一个空行
-      if (Object.keys(dict).length === 0) {
-        dict[""] = newVarInputVal("str");
-      }
 
       this.$emit("update:modelValue", dict);
     },
     handleInput(val, index) {
-      this.inputValue = val;
       const item = this.allItems[index];
-      if (val in this.modelValue && val !== item.key) {
-        return;
-      }
-      const dict = { ...this.modelValue };
-      delete dict[item.key];
-      dict[val] = item.value;
-      this.$emit("update:modelValue", dict);
+      if (Object.hasOwn(this.modelValue || {}, val) && val !== item.key) return;
+      const entries = this.modelEntries.map(([key, v]) => [
+        key === item.key ? val : key,
+        v,
+      ]);
+      if (!entries.length) entries.push([val, item.value]);
+      this.$emit("update:modelValue", Object.fromEntries(entries));
     },
     handleSelect(val, index) {
-      this.inputValue = "";
-      const value = val?.value || val;
-      const item = this.allItems[index];
-      if (value in this.modelValue && value !== item.key) {
-        return;
-      }
-      const dict = { ...this.modelValue };
-      delete dict[item.key];
-      dict[value] = item.value;
-      this.$emit("update:modelValue", dict);
-    },
-    handleBlur() {
-      this.inputValue = "";
+      this.handleInput(val?.value ?? val, index);
     },
   },
 });
@@ -295,49 +239,34 @@ export default defineComponent({
   gap: 8px;
 }
 
-/* 防止输入框换行 */
-:deep(.q-field__native) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.btn-container {
-  position: relative;
-  width: 16px;
-  height: 32px;
-  padding-left: 4px;
-  display: flex;
+.dict-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--base);
   align-items: center;
-  justify-content: center;
 }
-
-.btn-container .q-btn {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  min-height: 16px;
-  padding: 0;
+.key-cell,
+.value-cell {
+  min-width: 0;
 }
-
-.btn-container .center-btn {
-  position: relative;
+.value-cell {
+  grid-column: 1/-1;
+  grid-row: 2;
 }
-
-.btn-container .top-btn {
-  top: 0;
+.remove-entry {
+  grid-row: 1;
+  grid-column: 2;
+  padding: 5px;
+  color: var(--sub);
 }
-
-.btn-container .bottom-btn {
-  bottom: 0;
+.remove-entry:hover {
+  color: #df4159;
 }
-
-:deep(.q-btn .q-icon) {
-  font-size: 14px;
-}
-
-:deep(.q-btn.q-btn--dense) {
-  padding: 0;
-  min-height: 16px;
+.add-entry {
+  width: 100%;
 }
 </style>

@@ -116,6 +116,20 @@ export function importScript(source, lookup = () => {}, previous = []) {
         call.arguments.some((a) => t.isSpreadElement(a))
       )
         return;
+      const fn = call.callee;
+      if (
+        wait &&
+        t.isArrowFunctionExpression(fn) &&
+        fn.async &&
+        fn.params.length === 1 &&
+        t.isIdentifier(fn.params[0], { name: "input" }) &&
+        t.isBlockStatement(fn.body) &&
+        call.arguments.length === 1
+      )
+        return node("code", "JavaScript", {
+          input: read(call.arguments[0]),
+          script: print(t.program(fn.body.body, fn.body.directives)),
+        });
       const op = print(call.callee),
         args = call.arguments.map(read);
       if (op === "console.log" && args.length === 1 && !wait)

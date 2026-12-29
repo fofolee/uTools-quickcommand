@@ -672,3 +672,37 @@ import { aiCommands } from "../src/js/composer/commands/aiCommands.js";
   assert.equal(script.cmd, code);
   console.log("旧编排、分享导入和模型引用回退测试通过");
 }
+
+import { fromOption, toOption } from "../src/js/composer/core/legacy.js";
+{
+  const main = doc.flow();
+  const source = doc.control("set");
+  source.input = doc.literal("  hello  ");
+  const script = doc.node("code", "JavaScript", {
+    script: "return await Promise.resolve(input.trim());",
+    input: doc.reference(source.output.id),
+    output: doc.port("执行结果"),
+  });
+  const end = doc.control("return");
+  end.input = doc.reference(script.output.id);
+  main.nodes.push(source, script, end);
+  const compiled = generateFlowsCode([main]);
+  assert.equal(await vm.runInNewContext(compiled), "hello");
+  const restored = parse(compiled);
+  assert.equal(
+    restored[0].nodes.find((n) => n.kind === "code")?.input.type,
+    "reference"
+  );
+  assert.equal(await vm.runInNewContext(generateFlowsCode(restored)), "hello");
+  main.nodes = [
+    doc.node("code", "旧脚本", { script: "const shared = 41;" }),
+    doc.node("code", "读取上游", { script: "return shared + 1;" }),
+  ];
+  assert.equal(vm.runInNewContext(generateFlowsCode([main])), 42);
+  const mixed = { type: "template", parts: ["123", script.input, "123"] };
+  const dict = fromOption({
+    a: { __varInputVal__: true, binding: mixed },
+    b: { __varInputVal__: true, binding: doc.literal(false) },
+  });
+  assert.deepEqual(fromOption(toOption(dict)), dict);
+}

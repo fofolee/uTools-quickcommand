@@ -7,13 +7,9 @@
   >
     <div class="array-editor">
       <div v-for="(row, index) in rows" :key="index" class="array-row">
-        <div class="row-content row q-col-gutter-sm">
+        <div class="row-content">
           <template v-if="!!columns">
-            <div
-              v-for="column in processedColumns"
-              :key="column.key"
-              :class="[column.width ? `col-${column.width}` : 'col']"
-            >
+            <div v-for="column in processedColumns" :key="column.key">
               <VariableInput
                 :model-value="row[column.key]"
                 v-bind="column"
@@ -34,47 +30,18 @@
           </template>
         </div>
 
-        <div class="btn-container">
-          <template v-if="rows.length === 1">
-            <q-btn
-              flat
-              dense
-              size="sm"
-              icon="add"
-              class="center-btn"
-              @click="addRow"
-            />
-          </template>
-          <template v-else-if="index === rows.length - 1">
-            <q-btn
-              flat
-              dense
-              size="sm"
-              icon="remove"
-              class="top-btn"
-              @click="removeRow(index)"
-            />
-            <q-btn
-              flat
-              dense
-              size="sm"
-              icon="add"
-              class="bottom-btn"
-              @click="addRow"
-            />
-          </template>
-          <template v-else>
-            <q-btn
-              flat
-              dense
-              size="sm"
-              icon="remove"
-              class="center-btn"
-              @click="removeRow(index)"
-            />
-          </template>
-        </div>
+        <button
+          v-if="rows.length > 1"
+          type="button"
+          aria-label="移除此项"
+          @click="removeRow(index)"
+        >
+          <q-icon name="close" />
+        </button>
       </div>
+      <button type="button" class="jump" @click="addRow">
+        <q-icon name="add" /> 添加一项
+      </button>
     </div>
   </component>
 </template>
@@ -264,69 +231,24 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.array-editor {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  /*消除q-gutter-sm为第一行带来的额外padding*/
-  margin-top: -8px;
-  margin-left: -8px;
-}
-
-.array-row {
-  display: flex;
-}
-
+.array-editor,
 .row-content {
-  flex: 1;
-  margin: 0; /* 覆盖 Quasar 的默认 margin */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
 }
-
-/* 防止输入框换行 */
-.array-editor :deep(.q-field__native) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.array-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
 }
-
-.btn-container {
-  position: relative;
-  width: 16px;
-  padding-top: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.array-row button {
+  padding: 8px 4px;
 }
-
-.btn-container .q-btn {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  min-height: 16px;
-  padding: 0;
-  /*抵消array-editor的margin-left，顺便和左边保持距离*/
-  margin-right: -8px;
-}
-
-.btn-container .center-btn {
-  top: 18px;
-}
-
-.btn-container .top-btn {
-  top: 8px;
-}
-
-.btn-container .bottom-btn {
-  top: 28px;
-}
-
-.array-editor :deep(.q-btn .q-icon) {
-  font-size: 14px;
-}
-
-.array-editor :deep(.q-btn.q-btn--dense) {
-  padding: 0;
-  min-height: 16px;
+.array-row + .array-row {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
 }
 </style>

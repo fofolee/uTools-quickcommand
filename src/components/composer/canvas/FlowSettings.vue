@@ -1,133 +1,213 @@
 <template>
-  <aside class="stack">
-    <div class="line">
-      <q-icon name="tune" /><strong>流程设置</strong><q-space /><button
-        v-if="current.id !== 'main'"
-        class="danger"
-        :disabled="linked"
-        @click="remove"
-      >
-        <q-icon name="delete_outline" /> 移除子流程
-      </button>
-    </div>
-    <small v-if="linked">有其他流程调用此流程，解除调用后可移除。</small>
-    <template v-if="current.id !== 'main'">
-      <div class="stack">
-        <label>名称<input v-model="current.label" /></label
-        ><label
+  <aside ref="panel">
+    <section v-if="current.id !== 'main'">
+      <div class="line">
+        <q-icon name="tune" /><b>子流程设置</b><q-space />
+        <button class="danger" :disabled="linked" @click="emit('remove')">
+          <q-icon name="delete_outline" /> 移除子流程
+        </button>
+      </div>
+      <small v-if="linked">解除其他流程的调用后才可移除。</small>
+      <label>显示名称<input v-model="current.label" /></label>
+      <details>
+        <summary>脚本中的函数标识 · {{ current.name }}</summary>
+        <label
           >函数标识<input v-model.trim="current.name" :disabled="calledByName"
         /></label>
         <small v-if="calledByName"
-          >脚本或表达式通过函数名调用此流程。修改标识前请先调整相关调用。</small
+          >脚本或表达式正在使用此标识，请先调整相关调用。</small
         >
-      </div>
-      <div class="line">
-        <q-icon name="input" /><b>传入参数</b><q-space /><button
-          class="jump"
-          @click="create('params')"
-        >
-          <q-icon name="add" />添加参数
-        </button>
-      </div>
-      <small>参数顺序就是调用顺序。子流程可在左侧节点库中直接添加。</small>
-      <div v-for="(p, i) in current.params" :key="p.id" class="line">
-        <input v-model="p.label" aria-label="参数名称" /><code>{{
-          p.symbol
-        }}</code
-        ><button @click="current.params.splice(i, 1)" aria-label="移除">
-          <q-icon name="delete_outline" />
-        </button>
-      </div>
-    </template>
-    <div class="line">
-      <q-icon name="data_object" /><b>流程变量</b><q-space /><button
-        class="jump"
-        @click="create('locals')"
-      >
-        <q-icon name="add" />添加变量
-      </button>
-    </div>
-    <small
-      >文本直接填写，数字可切换类型。节点按固定标识引用，修改显示名称不会断开引用。</small
-    >
-    <section v-for="(p, i) in current.locals" :key="p.id" class="stack">
-      <div class="line">
-        <input aria-label="变量名称" v-model="p.label" /><code>{{
-          p.symbol
-        }}</code
-        ><button @click="current.locals.splice(i, 1)" aria-label="移除">
-          <q-icon name="delete_outline" />
-        </button>
-      </div>
-      <Binding
-        label="初始值"
-        v-model="p.initial"
-        :available="[
-          ...globals,
-          ...current.params,
-          ...current.locals.slice(0, i),
-        ]"
-      />
+      </details>
     </section>
-    <template v-if="globals.length"
-      ><div class="line"><q-icon name="bolt" /><b>uTools 触发数据</b></div>
-      <div v-for="g in globals" :key="g.id" class="trigger">
-        <span class="line"><q-icon name="keyboard_return" />{{ g.label }}</span
-        ><code>{{ g.symbol }}</code>
-      </div></template
-    >
+    <section v-for="group in groups" :key="group.key">
+      <div class="line">
+        <q-icon :name="group.icon" /><b>{{ group.title }}</b>
+        <span class="count">{{ current[group.key].length }}</span
+        ><q-space />
+        <button class="jump" @click="create(group.key)">
+          <q-icon name="add" />添加{{ group.name }}
+        </button>
+      </div>
+      <small>{{ group.tip }}</small>
+      <div v-for="(p, i) in current[group.key]" :key="p.id" class="entry stack">
+        <div class="line">
+          <span class="order">{{ i + 1 }}</span>
+          <input
+            :data-group="group.key"
+            v-model="p.label"
+            :aria-label="group.name + '名称'"
+            :placeholder="group.name + '名称'"
+          />
+          <code
+            class="ellipsis"
+            :title="'脚本标识 ' + p.symbol + '，修改名称不会影响引用'"
+            >{{ p.symbol }}</code
+          >
+          <button
+            class="trash"
+            :disabled="used.has(p.id)"
+            :title="
+              used.has(p.id) ? '请先解除相关引用或写入' : '移除' + group.name
+            "
+            aria-label="移除"
+            @click="current[group.key].splice(i, 1)"
+          >
+            <q-icon name="delete_outline" />
+          </button>
+        </div>
+        <small v-if="used.has(p.id)">使用中 · 解除引用或写入后可移除</small>
+        <Binding
+          v-if="group.key === 'locals'"
+          label="初始值"
+          v-model="p.initial"
+          :available="[
+            ...globals,
+            ...current.params,
+            ...current.locals.slice(0, i),
+          ]"
+        />
+      </div>
+    </section>
+    <section v-if="globals.length">
+      <div class="line">
+        <q-icon name="bolt" /><b>uTools 触发数据</b><q-space /><small
+          >只读</small
+        >
+      </div>
+      <small>运行命令时自动传入。在节点输入框中按 / 即可引用。</small>
+      <div v-for="g in globals" :key="g.id" class="trigger line">
+        <span>{{ g.label }}</span
+        ><q-space /><code>{{ g.symbol }}</code>
+      </div>
+    </section>
   </aside>
 </template>
 <script setup>
 import Binding from "./Binding.vue";
-import { computed } from "vue";
+import { computed, nextTick, ref } from "vue";
 const props = defineProps({
   draft: Object,
   globals: Array,
   linked: Boolean,
   calledByName: Boolean,
 });
-const current = computed(() => props.draft);
 const emit = defineEmits(["create", "remove"]);
-const create = (key) => emit("create", key);
-const remove = () => emit("remove");
+const panel = ref();
+const current = computed(() => props.draft);
+const groups = [
+  {
+    key: "params",
+    name: "参数",
+    title: "传入参数",
+    icon: "input",
+    tip: "调用子流程时，按这里的顺序传入数据。例如为「收件人」传入邮箱地址。",
+  },
+  {
+    key: "locals",
+    name: "变量",
+    title: "流程变量",
+    icon: "data_object",
+    tip: "仅在当前流程内使用。先设置初始值，之后可在节点的「输出」中同步写入新值。",
+  },
+].filter((g) => g.key !== "params" || props.draft.id !== "main");
+const used = computed(() => {
+  const ids = new Set();
+  function collect(v) {
+    if (!v || typeof v !== "object" || v.type === "literal") return;
+    if (v.type === "reference") ids.add(v.source);
+    if (v.writeTo) ids.add(v.writeTo);
+    Object.values(v).forEach(collect);
+  }
+  collect(props.draft.nodes);
+  collect(props.draft.locals);
+  return ids;
+});
+async function create(key) {
+  emit("create", key);
+  await nextTick();
+  const inputs = panel.value.querySelectorAll('[data-group="' + key + '"]');
+  const input = inputs[inputs.length - 1];
+  input.focus();
+  input.select();
+  input.closest(".entry").scrollIntoView({ block: "nearest" });
+}
 </script>
 <style scoped>
 aside {
   overflow: auto;
-  padding: 18px;
   border-left: 1px solid var(--edge);
-}
-aside :deep(.q-icon) {
-  color: var(--blue);
-}
-aside .danger i {
-  color: inherit;
+  background: var(--ground);
 }
 section {
-  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px 18px;
+}
+section + section {
+  border-top: 1px solid var(--edge);
+}
+section > .line:first-child > i {
+  color: var(--blue);
+  font-size: 18px;
+}
+.count,
+.order {
+  font-size: 12px;
+  color: var(--blue);
+  background: var(--wash);
+  border-radius: 7px;
+  min-width: 21px;
+  text-align: center;
+  line-height: 21px;
+}
+small,
+summary,
+label {
+  font-size: 12px;
+  color: var(--sub);
+  line-height: 1.65;
+}
+summary {
+  cursor: pointer;
+}
+label input,
+details input {
+  margin-top: 4px;
+}
+.entry {
+  padding: 11px;
   border: 1px solid var(--edge);
   border-radius: 12px;
+  background: var(--base);
 }
-aside code {
-  overflow-wrap: anywhere;
+.entry:focus-within {
+  border-color: var(--blue);
 }
-aside input {
-  min-width: 0;
-}
-aside .line > input {
+.entry > .line > input {
   flex: 1;
   width: 0;
+  min-width: 0;
+  font-weight: 600;
+  padding: 6px 7px;
 }
-aside .line > code {
-  max-width: 38%;
+.entry code {
+  max-width: 28%;
+}
+code {
+  font-size: 12px;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.trash {
+  padding: 4px;
+  color: var(--sub);
+}
+.trash:hover {
+  color: var(--q-negative);
 }
 .trigger {
-  display: grid;
-  gap: 3px;
   font-size: 13px;
-}
-.trigger code {
-  padding-left: 21px;
+  flex-wrap: wrap;
 }
 </style>

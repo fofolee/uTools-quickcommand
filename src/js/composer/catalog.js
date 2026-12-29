@@ -57,6 +57,13 @@ export function defaults(def, op) {
   );
 }
 export function create(value, flows) {
+  if (value === "@code")
+    return node("code", "JavaScript", {
+      input: literal("  你好，世界  "),
+      script:
+        "// input 是上方的输入值，return 的结果可供下游引用。\nreturn String(input).trim();",
+      output: port("执行结果"),
+    });
   if (value.startsWith("@")) return control(value.slice(1));
   if (value.startsWith("#")) {
     const f = flows.find((f) => f.id === value.slice(1));

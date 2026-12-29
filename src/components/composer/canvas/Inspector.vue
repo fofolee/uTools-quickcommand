@@ -1,4 +1,5 @@
 <template>
+  <div ref="dock" class="assistant-dock" v-show="tab === '输入'" />
   <aside class="config">
     <header class="line">
       <NodeName :n="n" @rename="n.label = $event" />
@@ -7,12 +8,19 @@
         <q-icon name="close" />
       </button>
     </header>
-    <input
-      class="note"
-      aria-label="节点说明"
-      placeholder="添加说明…"
-      v-model="n.note"
-    />
+    <div class="line note-row">
+      <input
+        class="note"
+        aria-label="节点说明"
+        placeholder="添加说明…"
+        v-model="n.note"
+      />
+      <div
+        ref="assistantTools"
+        v-show="tab === '输入'"
+        class="assistant-tools"
+      ></div>
+    </div>
     <div v-if="tabs.length > 1" class="switcher">
       <button
         v-for="name in tabs"
@@ -50,7 +58,26 @@
           />
           <small>子流程通过「返回结果」交回数据。</small>
         </template>
-        <ScriptPad v-else-if="n.kind === 'code'" v-model="n.script" />
+        <template v-else-if="n.kind === 'code'">
+          <Binding v-if="n.input" label="输入值" v-model="n.input" />
+          <small v-if="n.input"
+            >用 <code>input</code> 读取输入，用
+            <code>return</code> 将结果传给下一步。支持 await。</small
+          >
+          <template v-else>
+            <small>内联脚本与流程共享变量，return 会结束当前流程。</small>
+            <button
+              class="jump"
+              @click="
+                n.input = literal('');
+                enable();
+              "
+            >
+              改为独立函数，使用输入和输出
+            </button>
+          </template>
+          <ScriptField v-model="n.script" />
+        </template>
         <small v-else-if="n.kind === 'break' || n.kind === 'continue'"
           >执行到此节点后结束当前轮次。</small
         >
@@ -154,11 +181,11 @@
 <script setup>
 import { outputIcon } from "js/composer/canvas/nodePreview";
 import Picker from "./Picker.vue";
-import ScriptPad from "./ScriptPad.vue";
+import ScriptField from "./ScriptField.vue";
 import NodeName from "./NodeName.vue";
 import Actions from "./Actions.vue";
 import Trace from "./Trace.vue";
-import { ref, computed, inject, watch } from "vue";
+import { ref, computed, inject, watch, provide } from "vue";
 import { port, literal } from "js/composer/core/document";
 import { lookup } from "js/composer/catalog";
 import Structure from "./Structure.vue";
@@ -166,6 +193,13 @@ import Operation from "./Operation.vue";
 import Binding from "./Binding.vue";
 const props = defineProps({ draft: Object, flows: Array, locals: Array });
 const n = computed(() => props.draft);
+const dock = ref(null),
+  assistantTools = ref(null);
+provide("composerAssistant", {
+  target: dock,
+  tools: assistantTools,
+  sessionKey: "composer:" + props.draft.id,
+});
 
 defineEmits(["action", "close", "append", "enter"]);
 const tab = ref("输入");
@@ -193,7 +227,8 @@ const tabs = computed(() =>
   records.has(n.value.id) ? [...normal.value, "调试"] : normal.value
 );
 const normal = computed(() =>
-  ["log", "code", "break", "continue", "return"].includes(props.draft.kind) ||
+  (n.value.kind === "code" && !n.value.input) ||
+  ["log", "break", "continue", "return"].includes(props.draft.kind) ||
   lookup(props.draft.definition || props.draft.op)?.neverHasOutput
     ? ["输入"]
     : ["输入", "输出"]
@@ -215,19 +250,39 @@ function addField() {
 }
 </script>
 <style scoped>
+.assistant-dock {
+  position: absolute;
+  inset: 0 var(--config-width) 0 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+}
+.assistant-dock :deep(.assistant-pane) {
+  pointer-events: auto;
+  background: var(--base);
+  box-shadow: -6px 0 22px #15344314;
+}
 .config {
-  width: clamp(386px, 31vw, 526px);
+  width: var(--config-width);
   display: flex;
   flex-direction: column;
   padding: 0 16px;
   background: var(--paper);
   border-left: 1px solid var(--edge);
 }
+.note-row {
+  margin-bottom: 12px;
+}
+.assistant-tools {
+  flex: none;
+}
 input.note {
+  flex: 1;
+  min-width: 0;
   background: none;
   border: none;
   padding: 4px 0;
-  margin-bottom: 12px;
   color: var(--sub);
 }
 header {

@@ -7,7 +7,15 @@
         'grid-item': config.component !== 'OptionEditor',
         'option-container': config.component === 'OptionEditor',
       }"
-      :style="getColumnStyle(config.width)"
+      :style="
+        getColumnStyle(
+          ['ArrayEditor', 'DictEditor', 'FunctionInput'].includes(
+            config.component
+          )
+            ? 12
+            : config.width
+        )
+      "
     >
       <OptionEditor
         v-if="config.component === 'OptionEditor'"

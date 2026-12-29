@@ -89,7 +89,14 @@
 </template>
 <script setup>
 import { computed, ref } from "vue";
-import { flow, port, copy, literal } from "js/composer/core/document";
+import {
+  flow,
+  port,
+  copy,
+  literal,
+  walk,
+  results,
+} from "js/composer/core/document";
 import { identifier } from "js/composer/core/ast";
 import FlowSettings from "./FlowSettings.vue";
 import FlowOutline from "./FlowOutline.vue";
@@ -128,8 +135,16 @@ function create(key) {
     local = key === "locals";
   let i = 1;
   const prefix = local ? "value" : "arg";
-  while ([...f.params, ...f.locals].some((p) => p.symbol === prefix + i)) i++;
-  const p = port(prefix + i, prefix + i);
+  const label = local ? "变量 " : "参数 ";
+  const ports = [
+    ...f.params,
+    ...f.locals,
+    ...[...walk(f.nodes)].flatMap(results),
+    ...props.globals,
+  ];
+  while (ports.some((p) => p.symbol === prefix + i || p.label === label + i))
+    i++;
+  const p = port(label + i, prefix + i);
   if (local) p.initial = literal("");
   f[key].push(p);
 }
@@ -188,9 +203,9 @@ header small {
 .workspace {
   display: grid;
   grid-template-columns: minmax(170px, 18%) minmax(350px, 1fr) clamp(
-      300px,
-      29%,
-      352px
+      360px,
+      34%,
+      410px
     );
   flex: 1;
   min-height: 0;

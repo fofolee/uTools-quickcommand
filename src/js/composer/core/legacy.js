@@ -15,6 +15,10 @@ import {
 import { expr, omitted, program, print } from "./ast.js";
 
 export function fromOption(v) {
+  if (v?.__varInputVal__ && v.binding)
+    return v.binding.type === "literal"
+      ? { ...v.binding, wrapped: true }
+      : v.binding;
   if (v?.__varInputVal__)
     return {
       ...(v.isString ? literal(v.value) : expression(v.value)),
@@ -31,6 +35,11 @@ export function fromOption(v) {
   return literal(v);
 }
 export function toOption(v, wrap = false) {
+  if (
+    ["reference", "template"].includes(v.type) ||
+    (v.wrapped && v.type === "literal" && typeof v.value !== "string")
+  )
+    return { __varInputVal__: true, isString: false, value: "", binding: v };
   if (v.type === "object")
     return Object.fromEntries(
       Object.entries(v.value).map(([k, x]) => [k, toOption(x)])

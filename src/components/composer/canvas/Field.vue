@@ -1,16 +1,28 @@
 <template>
-  <CommandPicker
-    v-if="f.component === 'CommandPicker' && input.type !== 'reference'"
-    :model-value="modelValue"
-    @update:model-value="update"
-  />
   <div
-    v-else-if="
-      f.component === 'OptionEditor' &&
-      !['reference', 'expression'].includes(modelValue?.type)
+    v-if="
+      !standard &&
+      (custom ||
+        input.custom ||
+        ['template', 'reference'].includes(input.type) ||
+        (input.type === 'expression' && f.component !== 'FunctionInput'))
     "
     class="stack"
   >
+    <Binding
+      :label="label"
+      :model-value="input"
+      @update:model-value="update({ ...$event, custom: true })"
+      multiline
+    />
+    <button class="jump" @click="restore">返回默认控件</button>
+  </div>
+  <CommandPicker
+    v-else-if="f.component === 'CommandPicker'"
+    :model-value="modelValue"
+    @update:model-value="update"
+  />
+  <div v-else-if="f.component === 'OptionEditor'" class="stack">
     <b v-if="f.label">{{ f.label }}</b>
     <Field
       v-for="(child, key) in f.options"
@@ -36,6 +48,7 @@
         :ports="upstream"
         @select="update"
       />
+      <button class="jump" @click="custom = true">切换类型</button>
     </div>
     <div class="switcher" :aria-label="label">
       <button
@@ -61,14 +74,11 @@
     </div>
   </div>
   <Binding
-    v-else-if="
-      ['VariableInput', 'NumberInput', 'QInput', 'OptionEditor'].includes(
-        f.component
-      ) || input?.type === 'reference'
-    "
+    v-else-if="standard"
     :label="label"
     :model-value="input"
     :placeholder="f.placeholder"
+    :multiline="f.multiline || f.type === 'textarea'"
     @update:model-value="update"
     ><InputTools
       v-if="f.component === 'VariableInput' && f.options"
@@ -78,18 +88,37 @@
       "
   /></Binding>
   <div v-else class="stack">
-    <button class="jump" @click="link">
-      <q-icon name="link" />引用上游结果
-    </button>
+    <div class="line">
+      <b>{{ f.label || f.topLabel || fallback }}</b
+      ><q-space />
+      <VariableMenu
+        v-if="upstream.length"
+        label="引用"
+        :aria-label="label + '使用引用'"
+        :ports="upstream"
+        @select="update"
+      />
+      <button class="jump" @click="custom = true">切换类型</button>
+    </div>
     <ParamImporter
-      :config="f"
-      :model-value="input?.value != null ? toOption(input) : undefined"
+      :config="
+        f.component === 'DictEditor'
+          ? { ...f, label: '' }
+          : f.component === 'ArrayEditor'
+          ? { ...f, topLabel: '' }
+          : f
+      "
+      :model-value="
+        modelValue && modelValue.type !== 'omit' && input.value != null
+          ? toOption(input)
+          : undefined
+      "
       @update:model-value="update(fromOption($event))"
     />
   </div>
 </template>
 <script setup>
-import { computed, inject } from "vue";
+import { computed, inject, ref } from "vue";
 import InputTools from "components/composer/common/varinput/InputTools.vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
 import CommandPicker from "./CommandPicker.vue";
@@ -101,8 +130,27 @@ import { literal, expression } from "js/composer/core/document";
 const props = defineProps({ f: Object, fallback: String, modelValue: Object });
 const emit = defineEmits(["update:modelValue"]);
 const update = (v) => emit("update:modelValue", v);
-const upstream = inject("upstream", []);
-const label = computed(() => props.f.label || props.fallback);
+const upstream = inject("upstream", ref([]));
+const custom = ref(false);
+const label = computed(
+  () => props.f.label || props.f.topLabel || props.fallback
+);
+const standard = computed(() =>
+  ["VariableInput", "NumberInput", "QInput"].includes(props.f.component)
+);
+function restore() {
+  custom.value = false;
+  if (
+    !input.value.custom &&
+    !["template", "reference", "expression"].includes(input.value.type)
+  )
+    return;
+  update(
+    props.f.defaultValue == null
+      ? { type: "omit" }
+      : fromOption(props.f.defaultValue)
+  );
+}
 const input = computed(() => {
   const f = props.f;
   if (
@@ -121,7 +169,7 @@ const multi = computed(
 );
 const choices = computed(() => {
   const f = props.f;
-  if (input.value.type === "reference") return null;
+
   if (f.component === "CheckButton")
     return [
       { value: true, label: "开启" },

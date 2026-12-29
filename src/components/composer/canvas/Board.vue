@@ -16,6 +16,7 @@
       :min-zoom="0.08"
       :max-zoom="1.8"
       :edges-updatable="false"
+      @pane-ready="center()"
       @node-click="choose($event.node.id)"
       @pane-click="choose(null)"
       @node-drag-stop="move"
@@ -24,7 +25,11 @@
       <template #node-block="{ id }">
         <article
           v-if="entries.has(id)"
-          :class="{ active: selected === id, muted: item(id).disabled, executing: currentStep === id }"
+          :class="{
+            active: selected === id,
+            muted: item(id).disabled,
+            executing: currentStep === id,
+          }"
           :aria-busy="currentStep === id"
         >
           <Handle
@@ -88,8 +93,9 @@
           />
           <button
             class="nodrag insert"
+            title="在此插入节点"
             aria-label="在此插入"
-            @click.stop="add(id)"
+            @click.stop="add(id, $event)"
           >
             <q-icon name="add" />
           </button>
@@ -106,10 +112,14 @@
             'lane-pill',
             'nodrag',
             data.role,
-            { chosen: activeGroup === id, traversed: lanes.has(id), executing: currentLanes.has(id) },
+            {
+              chosen: activeGroup === id,
+              traversed: lanes.has(id),
+              executing: currentLanes.has(id),
+            },
           ]"
           :title="'在' + data.label + '中添加步骤'"
-          @click.stop="emit('add', 'start', data.path)"
+          @click.stop="emit('add', 'start', data.path, $event.currentTarget)"
         >
           <q-icon
             :name="
@@ -134,7 +144,7 @@
         <button
           class="join nodrag"
           title="汇合后添加步骤"
-          @click.stop="emit('add', data.owner, data.path)"
+          @click.stop="emit('add', data.owner, data.path, $event.currentTarget)"
         >
           <q-icon name="add" />
         </button>
@@ -165,8 +175,9 @@
           />
           <button
             class="nodrag insert"
+            title="选择第一个节点"
             aria-label="从这里添加"
-            @click.stop="add('start')"
+            @click.stop="add('start', $event)"
           >
             <q-icon name="add" />
           </button>
@@ -186,7 +197,9 @@
             @click="$emit('demo', item)"
           >
             <q-icon :name="item.icon" size="19px" />
-            <span>{{ item.label }}<small>{{ item.hint }}</small></span>
+            <span
+              >{{ item.label }}<small>{{ item.hint }}</small></span
+            >
           </button>
         </section>
       </div>
@@ -234,7 +247,12 @@ import NodeName from "./NodeName.vue";
 import { walk } from "js/composer/core/document";
 import { layout } from "js/composer/core/layout";
 
-import { useNodePreview, nodeIcon, color, outputIcon } from "js/composer/canvas/nodePreview";
+import {
+  useNodePreview,
+  nodeIcon,
+  color,
+  outputIcon,
+} from "js/composer/canvas/nodePreview";
 import { inject, computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
@@ -260,7 +278,8 @@ const emit = defineEmits([
   "drop",
 ]);
 const area = ref(),
-  { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } = useVueFlow();
+  { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } =
+    useVueFlow();
 const graph = computed(() => layout(props.list, props.vertical)),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
@@ -268,11 +287,19 @@ const graph = computed(() => layout(props.list, props.vertical)),
 const currentStep = computed(() => {
   const step = running.value;
   if (!step) return null;
-  const id = step.flow === props.flowId ? step.id : step.callers.find((c) => c.flow === props.flowId)?.id;
+  const id =
+    step.flow === props.flowId
+      ? step.id
+      : step.callers.find((c) => c.flow === props.flowId)?.id;
   if (!id || entries.value.has(id)) return id;
   // When a loop is folded, indicate activity on its visible container.
   for (const { n } of entries.value.values())
-    if (n.folded && n.sections?.some((s) => [...walk(s.nodes)].some((child) => child.id === id)))
+    if (
+      n.folded &&
+      n.sections?.some((s) =>
+        [...walk(s.nodes)].some((child) => child.id === id)
+      )
+    )
       return n.id;
   return null;
 });
@@ -284,8 +311,8 @@ const item = (id) => entries.value.get(id).n;
 function rename(id, name) {
   item(id).label = name;
 }
-function add(id) {
-  emit("add", id, entries.value.get(id)?.path || []);
+function add(id, event) {
+  emit("add", id, entries.value.get(id)?.path || [], event.currentTarget);
 }
 function action(id, key) {
   choose(id);
@@ -460,8 +487,14 @@ article:hover,
     animation: visited 650ms ease-out;
   }
   @keyframes visited {
-    from { box-shadow: 0 0 0 6px var(--wash); transform: scale(1.35); }
-    to { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+    from {
+      box-shadow: 0 0 0 6px var(--wash);
+      transform: scale(1.35);
+    }
+    to {
+      box-shadow: 0 0 0 0 transparent;
+      transform: scale(1);
+    }
   }
 }
 article.executing,
@@ -581,6 +614,12 @@ article:hover .tools,
   padding: 0;
   min-width: 0;
 }
+.lane-pill,
+.join,
+article .insert,
+article :deep(.vue-flow__handle) {
+  pointer-events: auto;
+}
 article .insert {
   right: -53px;
   top: calc(50% - 14px);
@@ -638,7 +677,8 @@ article :deep(.vue-flow__handle-right) {
   border-radius: 10px;
   font-weight: 600;
 }
-.examples button:hover, .examples button:focus-visible {
+.examples button:hover,
+.examples button:focus-visible {
   border-color: var(--blue);
   background: var(--wash);
 }

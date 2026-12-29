@@ -6,6 +6,7 @@ const tabConfig = {
   width: 12,
   options: {
     by: {
+      label: "定位标签页",
       component: "QSelect",
       width: 3,
       options: [
@@ -16,6 +17,7 @@ const tabConfig = {
       ],
     },
     searchValue: {
+      label: "查找内容",
       component: "VariableInput",
       icon: "tab",
       width: 9,
@@ -376,10 +378,13 @@ export const browserCommands = {
           language: "webjavascript",
           icon: "code",
           width: 12,
+          defaultValue:
+            '// 下方参数名可直接在这里使用，返回值是节点输出。\nconst el = document.querySelector(selector);\nreturn el?.textContent?.trim() ?? "";',
           placeholder: "输入JavaScript代码，使用return返回结果",
         },
         {
           label: "要传递的参数",
+          defaultValue: { selector: newVarInputVal("str", "title") },
           isCollapse: false,
           component: "DictEditor",
           icon: "data_array",
