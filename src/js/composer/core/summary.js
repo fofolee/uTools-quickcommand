@@ -1,6 +1,27 @@
 import { fileActionName } from "../fileActions.js";
 import { walk, results } from "./document.js";
 
+export const listComparisons = {
+  "===": "等于",
+  "!==": "不等于",
+  ">": "大于",
+  "<": "小于",
+  ">=": "大于等于",
+  "<=": "小于等于",
+  includes: "包含",
+  startsWith: "开头是",
+  endsWith: "结尾是",
+  empty: "为空",
+  present: "不为空",
+};
+
+const comparisons = {
+  ...listComparisons,
+  truthy: "为真",
+  falsy: "为假",
+  nonempty: "不为空",
+};
+
 export function outputNames(list) {
   const names = new Map();
   for (const n of walk(list)) {
@@ -16,10 +37,13 @@ function preview(input, names) {
       .map((x) => (typeof x === "string" ? x : "【" + preview(x, names) + "】"))
       .join("");
   if (input.binding) return preview(input.binding, names);
+  if (input.type === "reference" && !input.source) return "待选择来源";
   if (input.type === "reference")
     return (
       (names.get(input.source) || "上游输出") +
-      (input.path ? "." + input.path : "")
+      (input.path
+        ? (/^(?:\??\.|\[)/.test(input.path) ? "" : ".") + input.path
+        : "")
     );
   if (
     input.__varInputVal__ ||
@@ -64,9 +88,7 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
     return t
       ? [
           show(t.left),
-          { truthy: "为真", falsy: "为假", empty: "为空", nonempty: "不为空" }[
-            t.operator
-          ] || t.operator,
+          comparisons[t.operator] || t.operator,
           ...(["truthy", "falsy", "empty", "nonempty"].includes(t.operator)
             ? []
             : [show(t.right)]),
@@ -77,6 +99,42 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
 
   if (n.kind === "task") {
     const inputs = n.inputs || [];
+    if (
+      n.op === "quickcomposer.data.array.at" &&
+      inputs[1]?.type === "literal"
+    ) {
+      const index = inputs[1].value;
+      if (Number.isInteger(index) && index >= -1)
+        return index === -1 ? "取最后一项" : "取第 " + (index + 1) + " 项";
+    }
+    if (
+      n.op === "quickcomposer.data.array.sort" &&
+      inputs[1]?.type === "literal"
+    ) {
+      const order = { asc: "升序", desc: "降序", shuffle: "乱序" }[
+        inputs[1].value
+      ];
+      if (order)
+        return [operation, show(inputs[2]), order].filter(Boolean).join(" · ");
+    }
+    if (
+      [
+        "quickcomposer.data.array.filter",
+        "quickcomposer.data.array.find",
+      ].includes(n.op) &&
+      inputs[1]?.type === "object"
+    ) {
+      const rule = inputs[1].value;
+      if (rule?.operator?.type === "literal")
+        return [
+          operation,
+          show(rule.field) || "当前项",
+          listComparisons[rule.operator.value] || rule.operator.value,
+          show(rule.value),
+        ]
+          .filter(Boolean)
+          .join(" ");
+    }
     if (n.op === "quickcomposer.invoke") {
       const key = inputs[0]?.value;
       return [commands[key]?.features?.explain || "已有命令", show(inputs[1])]

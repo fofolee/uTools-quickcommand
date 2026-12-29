@@ -2,7 +2,7 @@
   <div class="line actions nodrag" @click.stop>
     <button
       aria-label="运行节点"
-      title="单独运行"
+      title="单独运行，不执行上游步骤"
       :disabled="n.disabled || ['break', 'continue'].includes(n.kind)"
       @click="act('test')"
     >
@@ -33,7 +33,12 @@
             :key="key"
             @click="act(key)"
             ><q-item-section avatar><q-icon :name="icon" /></q-item-section
-            ><q-item-section>{{ title }}</q-item-section></q-item
+            ><q-item-section
+              ><q-item-label>{{ title }}</q-item-label>
+              <q-item-label v-if="key === 'until'" caption
+                >从流程开头执行到当前节点</q-item-label
+              >
+            </q-item-section></q-item
           >
         </q-list></q-menu
       >

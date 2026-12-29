@@ -108,6 +108,11 @@ const groups = computed(() => {
           x.keywords?.toLowerCase().includes(word) ||
           x.value.toLowerCase().includes(word) ||
           window.pinyinMatch?.match(x.label, word);
+        if (a.label?.toLowerCase() === word) return [a];
+        const exact = a.component
+          ? null
+          : a.subCommands?.find((s) => s.label?.toLowerCase() === word);
+        if (exact) return [{ ...exact, icon: exact.icon || a.icon }];
         if (match(a)) return [a];
         if (a.presets)
           return a.presets

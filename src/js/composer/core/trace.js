@@ -5,11 +5,9 @@ const secret =
 
 // Copy plain data without executing getters. Truncated samples are preview-only.
 export function sample(value, label = "") {
-  let usable = true,
-    remaining = 2048,
+  let remaining = 2048,
     chars = 65536;
   function omit(reason) {
-    usable = false;
     return "〈" + reason + "〉";
   }
   function visit(v, key, depth) {
@@ -54,10 +52,9 @@ export function sample(value, label = "") {
     return out;
   }
   try {
-    const data = visit(value, label, 0);
-    return { data, usable };
+    return visit(value, label, 0);
   } catch {
-    return { data: "〈无法预览〉", usable: false };
+    return "〈无法预览〉";
   }
 }
 export function preview(v) {

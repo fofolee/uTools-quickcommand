@@ -16,42 +16,43 @@
         @update:model-value="change"
       />
     </div>
-    <div v-if="mode === '引用'" class="refline">
-      <Picker
-        :label="label + '来源'"
-        icon="link"
-        :model-value="modelValue.source"
-        placeholder="选择来源"
-        :options="options"
-        @update:model-value="
-          emit('update:modelValue', {
-            ...reference($event),
-            ...(modelValue.fallback !== undefined
-              ? { fallback: modelValue.fallback }
-              : {}),
-          })
-        "
-      />
-      <input
-        :aria-label="label + '字段'"
-        placeholder="字段（可选）"
-        :value="modelValue.path"
-        @input="
-          emit('update:modelValue', {
-            ...modelValue,
-            path: $event.target.value,
-          })
-        "
-      />
-      <VariableMenu
-        v-if="data && typeof data === 'object'"
-        :ports="ports"
-        :source="modelValue.source"
-        @select="update({ ...modelValue, ...$event })"
-      />
-    </div>
     <template v-if="mode === '引用'">
-      <div class="line">
+      <div class="refline">
+        <Picker
+          :label="label + '来源'"
+          icon="link"
+          :model-value="modelValue.source"
+          placeholder="选择变量或上游结果"
+          :options="options"
+          @update:model-value="
+            emit('update:modelValue', {
+              ...reference($event),
+              ...(modelValue.fallback !== undefined
+                ? { fallback: modelValue.fallback }
+                : {}),
+            })
+          "
+        />
+        <input
+          v-if="modelValue.source"
+          :aria-label="label + '字段'"
+          placeholder="字段（可选）"
+          :value="modelValue.path"
+          @input="
+            emit('update:modelValue', {
+              ...modelValue,
+              path: $event.target.value,
+            })
+          "
+        />
+        <VariableMenu
+          v-if="data && typeof data === 'object'"
+          :ports="ports"
+          :source="modelValue.source"
+          @select="update({ ...modelValue, ...$event })"
+        />
+      </div>
+      <div v-if="modelValue.source" class="line">
         <small class="ellipsis" :title="example">{{ example }}</small
         ><q-space />
         <button class="fallback" @click="toggleFallback">
@@ -120,7 +121,11 @@
       @input="edit($event.target.value)"
     />
     <small
-      v-if="mode === '引用' && !ports.some((p) => p.id === modelValue.source)"
+      v-if="
+        mode === '引用' &&
+        modelValue.source &&
+        !ports.some((p) => p.id === modelValue.source)
+      "
       class="danger"
       >请选择当前可用的上游输出</small
     >
@@ -146,7 +151,7 @@ const emit = defineEmits(["update:modelValue"]);
 const upstream = inject("upstream", ref([])),
   ports = computed(() => props.available || upstream.value);
 const { values } = inject("trace", { values: new Map() });
-const data = computed(() => values.get(props.modelValue?.source)?.data);
+const data = computed(() => values.get(props.modelValue?.source));
 const example = computed(() => {
   if (!values.has(props.modelValue?.source)) return "运行后可预览数据";
   const path = props.modelValue.path;
@@ -209,16 +214,24 @@ const modes = Object.entries({
   JSON: "data_object",
   表达式: "functions",
 }).map(([value, icon]) => ({ label: value, value, icon }));
-const options = computed(() =>
-  ports.value
+const options = computed(() => {
+  const items = ports.value
     .slice()
     .reverse()
     .map((p) => ({
       value: p.id,
       label: [p.owner, p.label].filter(Boolean).join(" · "),
       detail: p.symbol,
-    }))
-);
+    }));
+  const seen = new Set(),
+    duplicate = new Set();
+  for (const { label } of items) {
+    if (seen.has(label)) duplicate.add(label);
+    seen.add(label);
+  }
+  for (const item of items) if (!duplicate.has(item.label)) item.detail = "";
+  return items;
+});
 const invalid = ref(false);
 const mode = computed(() => {
   const v = props.modelValue;
@@ -248,7 +261,7 @@ function change(m) {
   emit(
     "update:modelValue",
     m === "引用"
-      ? reference(ports.value.at(-1)?.id || "")
+      ? reference("")
       : m === "表达式"
       ? expression(String(props.modelValue?.value ?? ""))
       : literal(
@@ -298,6 +311,9 @@ function json(s) {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
   gap: 6px;
+}
+.refline .pick:only-child {
+  grid-column: 1 / -1;
 }
 .refline .pick {
   color: var(--blue);

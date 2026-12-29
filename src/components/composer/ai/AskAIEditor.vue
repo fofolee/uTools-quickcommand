@@ -2,10 +2,19 @@
   <div>
     <div class="q-pt-sm">
       <div class="line q-mb-sm" v-if="upstream.length || argvs.configInput">
-        <q-space /><button class="jump" @click="toggleConfig">
-          <q-icon name="link" />
-          {{ argvs.configInput ? "选择模型" : "引用配置" }}
+        <q-space /><button
+          v-if="argvs.configInput"
+          class="jump"
+          @click="updateArgvs('configInput', null)"
+        >
+          选择模型
         </button>
+        <VariableMenu
+          v-else
+          label="引用配置"
+          :ports="upstream"
+          @select="selectConfig"
+        />
       </div>
       <VariableInput
         v-if="argvs.configInput"
@@ -39,7 +48,9 @@
 </template>
 
 <script>
-import { defineComponent } from "vue";
+import { defineComponent, inject } from "vue";
+import VariableMenu from "../canvas/VariableMenu.vue";
+import { print, value } from "js/composer/core/ast";
 import ButtonGroup from "components/composer/common/ButtonGroup.vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
 import VariableInput from "components/composer/common/VariableInput.vue";
@@ -47,12 +58,15 @@ import { stringifyArgv } from "js/composer/formatString";
 import ModelPicker from "components/ai/models/ModelPicker.vue";
 export default defineComponent({
   name: "AskAIEditor",
-  inject: { upstream: { default: () => [] } },
+  setup() {
+    return { upstream: inject("upstream", []) };
+  },
   props: {
     modelValue: Object,
   },
   components: {
     VariableInput,
+    VariableMenu,
     ButtonGroup,
     ModelPicker,
   },
@@ -84,12 +98,11 @@ export default defineComponent({
     },
   },
   methods: {
-    toggleConfig() {
-      if (this.argvs.configInput) return this.updateArgvs("configInput", null);
-      const p = this.upstream.at(-1);
+    selectConfig(binding) {
+      const ports = new Map(this.upstream.map((p) => [p.id, p]));
       this.updateArgvs("configInput", {
-        ...newVarInputVal("var", p.symbol),
-        binding: { type: "reference", source: p.id },
+        ...newVarInputVal("var", print(value(binding, ports))),
+        binding,
       });
     },
     generateCode(argvs = this.argvs) {

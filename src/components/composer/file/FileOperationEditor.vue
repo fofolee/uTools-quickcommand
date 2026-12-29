@@ -118,6 +118,18 @@
           map-options
           @update:model-value="updateArgvs('writeMode', $event)"
         />
+      </div>
+      <div class="row q-gutter-sm">
+        <VariableInput
+          :model-value="argvs.content"
+          @update:model-value="updateArgvs('content', $event)"
+          label="写入内容"
+          icon="edit"
+          class="col-grow"
+        />
+      </div>
+      <details :open="!!argvs.writeFlag && argvs.writeFlag !== '644'">
+        <summary>文件权限 · {{ argvs.writeFlag || "默认" }}</summary>
         <q-select
           v-model="argvs.writeFlag"
           :options="writeFlagOptions"
@@ -139,16 +151,7 @@
             </q-item>
           </template>
         </q-select>
-      </div>
-      <div class="row q-gutter-sm">
-        <VariableInput
-          :model-value="argvs.content"
-          @update:model-value="updateArgvs('content', $event)"
-          label="写入内容"
-          icon="edit"
-          class="col-grow"
-        />
-      </div>
+      </details>
     </template>
 
     <!-- 删除操作配置 -->

@@ -1,3 +1,5 @@
+import { createTrace } from "../src/js/composer/canvas/useTrace.js";
+import { editorRun } from "../src/js/composer/core/trace.js";
 import { overview } from "../src/js/composer/core/overview.js";
 import { describeNode, outputNames } from "../src/js/composer/core/summary.js";
 import { layout } from "../src/js/composer/core/layout.js";
@@ -19,6 +21,128 @@ import {
   flow,
   hostPorts,
 } from "../src/js/composer/core/document.js";
+
+{
+  const f = flow(),
+    trace = createTrace(),
+    log = control("log");
+  const task = (op) => node("task", op, { op, inputs: [], output: port() });
+  const command = task("runCommand"),
+    trim = task("quickcomposer.data.string.trim");
+  f.nodes = [command, trim, log];
+  let calls = 0;
+  connectInput(trim, command);
+  connectInput(log, trim);
+  const run = (mode) => {
+    const plan = trace.prepare(
+      { flows: [f] },
+      mode,
+      f.id,
+      log.id,
+      [command.output, trim.output],
+      []
+    )[editorRun];
+    const messages = [];
+    vm.runInNewContext(plan.code, {
+      ...plan.start({}),
+      runCommand() {
+        calls++;
+        return " test ";
+      },
+      quickcomposer: { data: { string: { trim: (text) => text.trim() } } },
+      console: { log: (value) => messages.push(value) },
+    });
+    return messages;
+  };
+  assert.throws(() => run("test"), /找不到上游输出/);
+  assert.equal(calls, 0);
+  assert.deepEqual(run("until"), ["test"]);
+  assert.equal(calls, 1);
+  assert.throws(() => run("test"), /找不到上游输出/);
+  assert.equal(calls, 1);
+}
+
+{
+  const trace = createTrace(),
+    f = flow(),
+    source = control("set"),
+    log = control("log");
+  f.nodes = [source, log];
+  source.input = literal("旧路径");
+  log.input = reference(source.output.id);
+  const run = (mode, payload) => {
+    const plan = trace.prepare(
+      { flows: [f] },
+      mode,
+      f.id,
+      log.id,
+      [source.output, ...hostPorts],
+      []
+    )[editorRun];
+    assert.ok(!("previous" in plan));
+    const entry = { payload, type: "text" };
+    const messages = [];
+    vm.runInNewContext(plan.code, {
+      ...plan.start(entry),
+      quickcommand: { enterData: entry },
+      console: { log: (v) => messages.push(v) },
+    });
+    return messages;
+  };
+  assert.deepEqual(run("run", "旧触发"), ["旧路径"]);
+  source.input = literal("新路径");
+  assert.equal(trace.values.get(source.output.id), "旧路径");
+  assert.deepEqual(run("test", "当前触发"), ["新路径"]);
+  log.input = reference("enter.payload");
+  assert.deepEqual(run("test", "新触发"), ["新触发"]);
+  log.input = reference("");
+  assert.throws(() => run("test"), /请选择引用来源/);
+
+  const sub = flow("child"),
+    param = port(),
+    childLog = control("log");
+  sub.params = [param];
+  childLog.input = reference(param.id);
+  sub.nodes = [childLog];
+  trace.values.set(param.id, "上一次调用");
+  const child = (mode) =>
+    trace.prepare(
+      { flows: [flow(), sub] },
+      mode,
+      sub.id,
+      childLog.id,
+      [param],
+      []
+    );
+  assert.throws(() => child("test"), /找不到上游输出/);
+  assert.throws(() => child("until"), /从主流程运行/);
+}
+
+{
+  const summary = (op, ...rest) =>
+    describeNode({
+      kind: "task",
+      op: "quickcomposer.data.array." + op,
+      inputs: [literal([]), ...rest],
+    });
+  assert.equal(summary("at", literal(2)), "取第 3 项");
+  assert.equal(
+    summary("sort", literal("desc"), literal("score")),
+    "score · 降序"
+  );
+  assert.equal(
+    summary("filter", {
+      type: "object",
+      value: {
+        field: literal("score"),
+        operator: literal(">"),
+        value: literal(60),
+      },
+    }),
+    "score 大于 60"
+  );
+}
+
 async function execute(flows) {
   const captured = [];
   const script = generateFlowsCode(flows);
@@ -304,7 +428,8 @@ for (const [argvs, code, expected] of [
   connectInput(log, set);
   connectInput(repeat, set);
   assert.deepEqual(log.input, reference(set.output.id));
-  assert.deepEqual(repeat.count, log.input);
+  assert.deepEqual(repeat.count, literal(3));
+  repeat.count = log.input;
   repeat.sections[0].nodes.push(branch);
   branch.sections[0].nodes.push(log);
   const nodes = [set, repeat, guard];
@@ -339,20 +464,46 @@ for (const [argvs, code, expected] of [
     expression: "readFile()",
   });
   const clipboard = { ...set, op: "quickcommand.readClipboardContent" };
-  connectInput(file, clipboard);
-  assert.equal(file.settings.initialInput.binding.path, "path");
-  const route = control("switch");
-  connectInput(route, clipboard);
-  assert.equal(route.input.path, "kind");
-  const check = control("branch");
-  connectInput(check, {
-    ...file,
-    output: set.output,
-    settings: { argvs: { operation: "detect" } },
-  });
-  assert.equal(check.sections[0].test.left.path, "isText");
-  connectInput(file, set);
-  file.settings.argvs = [file.settings.initialInput];
+  for (const target of [
+    file,
+    ...["delete", "write:image", "transfer"].map((preset) => ({
+      ...file,
+      settings: { preset },
+    })),
+    ...["axios", "ubrowser"].map((op) => ({ ...file, op })),
+    control("switch"),
+    control("branch"),
+    control("repeat"),
+    control("return"),
+    { kind: "call", bindings: { arg: literal("") } },
+    { kind: "task", op: "unknown", inputs: [literal("")] },
+  ]) {
+    const before = structuredClone(target);
+    connectInput(target, clipboard);
+    assert.deepEqual(target, before);
+  }
+  for (const op of ["string.trim", "array.filter", "object.get"]) {
+    const task = {
+      kind: "task",
+      op: "quickcomposer.data." + op,
+      inputs: [literal(""), literal("keep")],
+    };
+    connectInput(task, set);
+    assert.deepEqual(task.inputs, [log.input, literal("keep")]);
+  }
+  const assign = control("set");
+  connectInput(assign, set);
+  assert.deepEqual(assign.input, log.input);
+  connectInput(message, { ...set, wait: "callback" });
+  assert.deepEqual(message.input, literal(""));
+  file.settings.argvs = [
+    {
+      __varInputVal__: true,
+      isString: false,
+      value: set.output.symbol,
+      binding: log.input,
+    },
+  ];
   assert.throws(
     () => generateFlowsCode([{ ...flow(), nodes: [file] }]),
     /文件/

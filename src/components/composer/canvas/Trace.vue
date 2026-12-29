@@ -1,9 +1,7 @@
 <template>
   <div v-if="row" class="stack trace">
     <div class="line">
-      <small>{{
-        record.reused ? "单独运行 · 复用上游数据" : "上次运行"
-      }}</small>
+      <small>上次运行 · 仅供查看</small>
       <q-space />
       <button class="jump" @click="clear">清除调试数据</button>
     </div>

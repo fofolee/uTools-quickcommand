@@ -92,9 +92,7 @@
               }}</code></span
             ><input v-model="n.output.label" placeholder="用于下游选择"
           /></label>
-          <small
-            >下游节点将输入类型设为「引用」即可使用。修改显示名称会同步更新引用。</small
-          >
+          <small>下游可通过「引用」选择此结果。</small>
           <small v-if="n.sections"
             >{{
               n.kind === "repeat"

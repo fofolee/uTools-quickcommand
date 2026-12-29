@@ -64,6 +64,7 @@ export const omitted = (x) =>
   (x.type === "expression" && !String(x.value).trim());
 export function value(input, ports) {
   if (input?.type === "reference") {
+    if (!input.source) throw Error("请选择引用来源");
     const bound = ports.get(input.source);
     if (!bound) throw Error("找不到上游输出，请重新选择输入");
     const result = member(

@@ -1,12 +1,5 @@
 import { provide, shallowReactive, ref, onBeforeUnmount } from "vue";
-import {
-  walk,
-  results,
-  hostPorts,
-  flow,
-  expression,
-  id,
-} from "../core/document.js";
+import { walk, results, hostPorts, flow, id } from "../core/document.js";
 import { sample, editorRun } from "../core/trace.js";
 import { compile } from "../core/compile.js";
 
@@ -35,7 +28,6 @@ export function createTrace() {
     const single = mode === "test",
       until = mode === "until";
     const name = "_trace_" + id();
-    const saved = new Map();
     const all = command.flows;
     const active = all.find((f) => f.id === current);
     const nodes = new Map(),
@@ -64,33 +56,27 @@ export function createTrace() {
             delete group.yield;
           }
         }
+        if (active.params.length)
+          throw Error("子流程需要调用参数，请从主流程运行。");
+        main.locals = active.locals;
+      } else {
+        // Single-step inputs come only from the current document, never from previews.
+        const constants = new Map();
+        for (const p of active.locals)
+          if (p.initial?.type === "literal") constants.set(p.id, p.initial);
+        for (const n of walk(active.nodes)) {
+          if (n.writeTo) constants.delete(n.writeTo);
+          if (n.kind === "set" && n.input?.type === "literal" && n.output)
+            constants.set(n.output.id, n.input);
+        }
+        const symbols = new Set();
+        for (const p of sources) {
+          if (!constants.has(p.id)) continue;
+          const symbol = symbols.has(p.symbol) ? "local_" + id() : p.symbol;
+          symbols.add(symbol);
+          main.locals.push({ ...p, symbol, initial: constants.get(p.id) });
+        }
       }
-      const literals = new Map();
-      for (const n of walk(active.nodes))
-        if (n.kind === "set" && n.input?.type === "literal" && n.output)
-          literals.set(n.output.id, n.input);
-      const locals = new Map(active.locals.map((p) => [p.id, p]));
-      const symbols = new Set();
-      for (const p of single ? sources : active.params) {
-        if (hostPorts.some((h) => h.id === p.id)) continue;
-        const cached = values.get(p.id);
-        let initial = literals.get(p.id);
-        // Never repeat an arbitrary initializer while running one node.
-        const local = locals.get(p.id);
-        if (local?.initial?.type === "literal") initial = local.initial;
-        if (cached?.usable) {
-          saved.set(p.id, structuredClone(cached.data));
-          initial = expression(
-            name + '("", "reuse", ' + JSON.stringify(p.id) + ")"
-          );
-        } else if (!single) throw Error("请先运行完整流程，获取子流程参数");
-        else if (cached || (!initial && (!local || local.initial))) continue;
-        // Historical nodes can reuse a JS variable name. Keep both port ids.
-        const symbol = symbols.has(p.symbol) ? "cached_" + id() : p.symbol;
-        symbols.add(symbol);
-        main.locals.push({ ...p, symbol, initial });
-      }
-      if (until) main.locals.push(...active.locals);
       command.flows = [main, ...all.slice(1)];
       command.output = "text";
     }
@@ -98,16 +84,8 @@ export function createTrace() {
       name,
       until: until ? selected : null,
     });
-    const previous =
-      single && values.get("enter.payload")?.usable
-        ? {
-            payload: structuredClone(values.get("enter.payload").data),
-            type: values.get("enter.type")?.data,
-          }
-        : null;
     command[editorRun] = {
       code,
-      previous,
       start(entry) {
         if (!single) clear();
         else
@@ -122,7 +100,6 @@ export function createTrace() {
             values.set(p.id, sample(entry[p.id.split(".")[1]]));
         let budget = 2000000;
         function probe(key, event, field, value) {
-          if (event === "reuse") return saved.get(field);
           if (generation !== run || budget <= 0) return value;
           if (event === "start") {
             const last = records.get(key);
@@ -131,7 +108,6 @@ export function createTrace() {
             records.set(key, {
               visits,
               count: (last?.count || 0) + 1,
-              reused: single && saved.size > 0,
             });
             budget -= 80;
             if (key === selected && (single || until)) focus.value = key;
@@ -144,7 +120,7 @@ export function createTrace() {
             event === "input" && n?.kind === "branch" ? Boolean(value) : value,
             labels.get(field) || field
           );
-          budget -= JSON.stringify(snap.data)?.length + 32 || 32;
+          budget -= JSON.stringify(snap)?.length + 32 || 32;
           if (["port", "output"].includes(event)) values.set(field, snap);
           if (!row) return value;
           if (event === "section") {
@@ -168,15 +144,15 @@ export function createTrace() {
                   : n.error?.id === field
                   ? "异常"
                   : "当前项",
-                snap.data,
+                snap,
               ]);
           else if (event === "yield")
-            row.steps.at(-1)?.values.push(["收集", snap.data]);
+            row.steps.at(-1)?.values.push(["收集", snap]);
           else if (event === "input") {
             if (row.inputs.length === 100) row.inputs.shift();
-            row.inputs.push([field, snap.data]);
+            row.inputs.push([field, snap]);
           } else if (event === "output" || event === "result")
-            row.outputs.push([labels.get(field) || "结果", snap.data]);
+            row.outputs.push([labels.get(field) || "结果", snap]);
           records.set(key, { ...record });
           return value;
         }

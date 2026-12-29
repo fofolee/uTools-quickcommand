@@ -29,13 +29,13 @@
   <div v-else-if="choices" class="stack">
     <div class="line">
       <b>{{ label }}</b
-      ><q-space /><button
-        @click="link"
-        class="jump"
+      ><q-space /><VariableMenu
+        v-if="upstream.length"
+        label="引用"
         :aria-label="label + '使用引用'"
-      >
-        <q-icon name="link" /> 引用
-      </button>
+        :ports="upstream"
+        @select="update"
+      />
     </div>
     <div class="switcher" :aria-label="label">
       <button
@@ -94,16 +94,14 @@ import InputTools from "components/composer/common/varinput/InputTools.vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
 import CommandPicker from "./CommandPicker.vue";
 import Binding from "./Binding.vue";
+import VariableMenu from "./VariableMenu.vue";
 import ParamImporter from "components/composer/param/ParamImporter.vue";
 import { fromOption, toOption } from "js/composer/core/legacy";
-import { literal, expression, reference } from "js/composer/core/document";
+import { literal, expression } from "js/composer/core/document";
 const props = defineProps({ f: Object, fallback: String, modelValue: Object });
 const emit = defineEmits(["update:modelValue"]);
 const update = (v) => emit("update:modelValue", v);
-const upstream = inject("upstream");
-function link() {
-  update(reference(upstream.value.at(-1)?.id || ""));
-}
+const upstream = inject("upstream", []);
 const label = computed(() => props.f.label || props.fallback);
 const input = computed(() => {
   const f = props.f;

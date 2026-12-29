@@ -204,7 +204,7 @@ import { fieldValue } from "../src/js/composer/core/ast.js";
   assert.equal(trace.records.get(loop.id).visits[0].steps.length, 2);
   assert.equal(trace.records.get(branch.id).visits[0].inputs[0][1], false);
   assert.equal(trace.lanes.has(check.id), true);
-  execute("test");
+  assert.throws(() => execute("test"), /找不到上游/);
   assert.equal(loads, 1);
   assert.equal(logs.at(-1), "名称 0。");
   logs.length = 0;
@@ -215,19 +215,19 @@ import { fieldValue } from "../src/js/composer/core/ast.js";
   assert.ok(!original.includes("_trace_"));
   assert.equal(fieldValue(data, '[1]?.a[0]["x-y"]'), 0);
   assert.equal(fieldValue(data, "[2].a[0].missing"), undefined);
-  assert.equal(sample({ apiKey: "private" }).usable, false);
+  assert.equal(sample({ apiKey: "private" }).apiKey, "〈已隐藏〉");
   assert.equal(
     sample({
       get test() {
         throw Error("getter");
       },
-    }).data.test,
+    }).test,
     "〈动态属性〉"
   );
   trace.clear();
   assert.equal(trace.records.size + trace.values.size + trace.lanes.size, 0);
   assert.throws(() => execute("test"), /找不到上游/);
-  console.log("编排字段、变量标签、分支和循环调试、单步复用通过");
+  console.log("编排字段、变量标签、分支和循环调试、单步隔离通过");
 }
 
 import listOps from "../plugin/lib/quickcomposer/data/array.js";

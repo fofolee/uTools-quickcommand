@@ -1,11 +1,13 @@
 <template>
   <button
     class="insert-var"
-    :aria-label="source ? '选择字段' : '插入变量'"
-    :title="source ? '选择字段' : '插入变量'"
+    :aria-label="title"
+    :title="title"
     @mousedown.prevent
   >
-    <q-icon :name="source ? 'account_tree' : 'data_object'" />
+    <q-icon
+      :name="label ? 'link' : source ? 'account_tree' : 'data_object'"
+    />{{ label }}
     <q-menu
       ref="menu"
       class="composer-canvas action-menu"
@@ -14,7 +16,7 @@
     >
       <div class="variable-menu">
         <template v-if="!active">
-          <small>插入变量</small>
+          <small>{{ label ? "选择来源" : "插入变量" }}</small>
           <button
             v-for="p in ports.slice().reverse()"
             :key="p.id"
@@ -37,7 +39,7 @@
           </div>
           <button class="jump" @click="choose(active, '')">使用整个结果</button>
           <DataTree
-            :data="values.get(active)?.data"
+            :data="values.get(active)"
             @select="choose(active, $event)"
           />
         </template>
@@ -46,16 +48,19 @@
   </button>
 </template>
 <script setup>
-import { inject, ref } from "vue";
+import { computed, inject, ref } from "vue";
 import { reference } from "js/composer/core/document";
 import DataTree from "./DataTree.vue";
-defineProps({ ports: Array, source: String });
+const props = defineProps({ ports: Array, source: String, label: String });
+const title = computed(
+  () => props.label || (props.source ? "选择字段" : "插入变量")
+);
 const emit = defineEmits(["select"]);
 const { values } = inject("trace", { values: new Map() });
 const menu = ref(),
   active = ref();
 function hasTree(id) {
-  const v = values.get(id)?.data;
+  const v = values.get(id);
   return v !== null && typeof v === "object";
 }
 function choose(id, path) {

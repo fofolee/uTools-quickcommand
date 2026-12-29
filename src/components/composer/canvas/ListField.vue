@@ -126,6 +126,7 @@
 </template>
 <script setup>
 import { computed, inject, ref } from "vue";
+import { listComparisons } from "js/composer/core/summary";
 import { literal } from "js/composer/core/document";
 import { fromOption } from "js/composer/core/legacy";
 import { fieldValue } from "js/composer/core/ast";
@@ -141,8 +142,7 @@ const example = computed(() => {
   const s = props.source;
   let v;
   try {
-    if (s?.type === "reference")
-      v = fieldValue(values.get(s.source)?.data, s.path);
+    if (s?.type === "reference") v = fieldValue(values.get(s.source), s.path);
     else if (s?.type === "literal") v = s.value;
     else if (s?.type === "expression") v = JSON.parse(s.value);
   } catch {
@@ -151,35 +151,12 @@ const example = computed(() => {
   if (Array.isArray(v)) v = v.find((item) => item && typeof item === "object");
   return v && typeof v === "object" ? v : null;
 });
-const operators = Object.entries({
-  "===": "等于",
-  "!==": "不等于",
-  ">": "大于",
-  "<": "小于",
-  ">=": "大于等于",
-  "<=": "小于等于",
-  includes: "包含",
-  startsWith: "开头是",
-  endsWith: "结尾是",
-  empty: "为空",
-  present: "不为空",
-}).map(([value, label]) => ({ value, label }));
+const operators = Object.entries(listComparisons).map(([value, label]) => ({
+  value,
+  label,
+}));
 function edit(key, v) {
   const value = { ...config.value, [key]: v };
-  if (
-    key === "field" &&
-    example.value &&
-    value.value?.type === "literal" &&
-    value.value.value === ""
-  ) {
-    try {
-      const kind = typeof fieldValue(example.value, v.value);
-      if (kind === "number") value.value = literal(0);
-      if (kind === "boolean") value.value = literal(true);
-    } catch {
-      /* The path can be incomplete while typing. */
-    }
-  }
   if (key === "operator" && ["empty", "present"].includes(v.value))
     value.value = literal("");
   emit("update", { type: "object", value });

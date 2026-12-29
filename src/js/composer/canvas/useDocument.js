@@ -15,7 +15,7 @@ import {
 import { upgrade } from "../core/legacy";
 import { connectInput } from "../core/connect";
 import { layout } from "../core/layout";
-import { create, sample, lookup, fields } from "../catalog";
+import { create, sample, lookup } from "../catalog";
 import { useTrace } from "./useTrace";
 import { compile } from "../core/compile";
 export function useDocument(props, emit) {
@@ -146,11 +146,7 @@ export function useDocument(props, emit) {
         : selected.value
         ? list.value.indexOf(selected.value) + 1
         : list.value.length;
-    connectInput(
-      item,
-      list.value[index - 1],
-      fields(lookup(item.definition), item.op)
-    );
+    connectInput(item, list.value[index - 1]);
     list.value.splice(index, 0, item);
     if (position) {
       const base = layout(
@@ -302,7 +298,7 @@ export function useDocument(props, emit) {
     } catch (e) {
       warning.value =
         testing && e.message.includes("找不到上游输出")
-          ? "单独运行缺少上游结果，请先用「运行到此处」获取数据。"
+          ? "单独运行缺少输入。「运行到此处」会从头执行前面的步骤。"
           : e.message;
     }
   }
