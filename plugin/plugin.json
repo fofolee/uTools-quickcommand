@@ -101,7 +101,7 @@
       }
     },
     "qc_create_command": {
-      "description": "新建命令并注册到 uTools。先用 qc_get_environment(includeSchema=true) 了解格式，用 qc_api 查证接口。",
+      "description": "新建命令并注册到 uTools。QuickCommand 脚本先调用 qc_script_guide(includeSchema=true)，用 qc_run_command(validateOnly=true) 校验后再创建。可视化编排用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -205,7 +205,7 @@
       }
     },
     "qc_get_environment": {
-      "description": "获取平台、版本、权限和 API 指南。首次开发时传 includeSchema=true 获取完整命令格式和示例。",
+      "description": "获取平台、版本和权限。includeSchema=true 附带命令格式。QuickCommand 脚本用 qc_script_guide，编排用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -227,12 +227,167 @@
         "required": ["code", "versionId"]
       }
     },
-    "qc_api": {
-      "description": "二选一：query 按关键词搜索当前可用 API，可选 namespace 和 limit；name 按完整路径查看签名、可用性和文档。",
+    "qc_script_guide": {
+      "description": "编写 QuickCommand 脚本时读取写法和可用 API 签名。新建脚本传 includeSchema=true 同时获取环境、权限和格式。可视化编排请调用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "includeSchema": {"type":"boolean"}
+        }
+      }
+    },
+    "query_nodes": {
+      "description": "查询真实编排节点库。用 query 按中英文关键词或分类搜索，可用空格分隔多个词，每页 40 条。一次用 ops 批量读取所需定义，单个也可用 op。已知节点直接编辑。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "description": "read_canvas 返回的临时草稿 ID"
+          },
+          "query": {"type":"string"},
+          "op": {"type":"string"},
+          "ops": {
+            "type": "array",
+            "items": {"type":"string"},
+            "maxItems": 12
+          },
+          "offset": {"type":"integer"}
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "read_canvas": {
+      "description": "首次空参调用创建独立编排草稿，返回 draftId 和编排指南。传 draftId 继续读取，id 或 ids 指定节点。不访问用户打开的画布。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "description": "read_canvas 返回的临时草稿 ID"
+          },
+          "id": {"type":"string"},
+          "ids": {
+            "type": "array",
+            "items": {"type":"string"},
+            "maxItems": 12
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "run_canvas": {
+      "description": "运行指定 draftId 的最新编排草稿主流程，返回输出、日志、耗时和错误，不保存。validateOnly=true 只编译。真实运行需要运行权限，可能产生副作用。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["draftId"],
+        "properties": {
+          "draftId": {"type":"string", "description":"read_canvas 返回的草稿 ID"},
+          "input": {"type":"string", "description":"传给主流程的文本输入"},
+          "timeout": {"type":"integer", "minimum":1, "maximum":300000, "description":"毫秒，默认 10000"},
+          "validateOnly": {"type":"boolean", "description":"仅静态编译，不执行"}
+        }
+      }
+    },
+    "edit_canvas": {
+      "description": "原子编辑预览草稿，按顺序处理 changes 并静态编译。insert/move 用 parent 指定流程或分区 ID，默认主流程末尾。update/remove/move 必须带节点 id。add_flow 提供 name、label 和 params，后续用 #流程ID 调用。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "description": "read_canvas 返回的临时草稿 ID"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "insert",
+                    "update",
+                    "remove",
+                    "move",
+                    "add_flow"
+                  ]
+                },
+                "id": {"type":"string"},
+                "parent": {"type":"string"},
+                "index": {
+                  "type": "integer",
+                  "description": "从 0 起算的目标位置"
+                },
+                "name": {"type":"string"},
+                "label": {"type":"string"},
+                "params": {
+                  "type": "array",
+                  "items": {"type":"string"}
+                },
+                "node": {
+                  "type": "object",
+                  "description": "insert 提供 op 和参数，update 只提供要改的字段。task/call 用 args 数组，extension 用 argvs 对象，控制节点按模板填写。"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "draftId",
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "qc_create_flow_command": {
+      "description": "用 draftId 和 name 校验并保存编排命令，成功后草稿失效。先 read_canvas 再 edit_canvas。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "description": "read_canvas 返回的临时草稿 ID"
+          },
+          "name": {"type":"string"},
+          "match_rules": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {"type":"string"},
+                {"type":"object"}
+              ]
+            }
+          },
+          "output": {"type":"string"},
+          "tags": {
+            "type": "array",
+            "items": {"type":"string"}
+          },
+          "icon": {"type":"object"}
+        },
+        "required": [
+          "draftId",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "qc_api": {
+      "description": "仅查询脚本指南未覆盖的接口。query 合并关键词搜索可用签名，names 批量查签名，name 查单个完整文档。三选一。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "names": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 12, "description": "完整 API 路径列表"},
           "query": {"type": "string", "description": "例如 反转字符串、剪贴板、htmlParse"},
           "namespace": {"type": "string", "enum": ["utools", "quickcommand", "quickcomposer", "electron"]},
           "limit": {"type": "integer", "minimum": 1, "maximum": 40},

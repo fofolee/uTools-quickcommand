@@ -87,7 +87,7 @@ module.exports = `# 快捷命令数据结构
 
 ## flows（quickcomposer 专用）
 
-可视化编排的内容，结构复杂且随版本变化，**不要凭空生成**。内置助手可通过 query_nodes 查定义、edit_canvas 构建草稿、qc_create_flow_command 保存。没有这些工具时从已有编排读取 flows。编排使用 program=quickcomposer 和 flows，脚本使用对应 program 和 cmd，不要混用。
+可视化编排的内容，结构复杂且随版本变化，**不要凭空生成**。先用 read_canvas 读取指南并创建草稿，外部调用后续工具时带上 draftId。通过 query_nodes 查定义、edit_canvas 构建草稿、run_canvas 校验或试运行、qc_create_flow_command 保存。没有这些工具时从已有编排读取 flows。编排使用 program=quickcomposer 和 flows，脚本使用对应 program 和 cmd，不要混用。
 
 ## 示例一：JavaScript 脚本命令
 
@@ -113,7 +113,7 @@ module.exports = `# 快捷命令数据结构
 }
 
 ## 开发流程
-先 qc_get_environment，再查 API。用 qc_run_command 传 command 和 validateOnly=true 校验，去掉 validateOnly 实跑，确认后 qc_create_command。调试时看 logs、output、error、durationMs。仅等待脚本返回的 Promise，超时不会中止脚本。不要将不可信输入直接插入 {{input}}。
+脚本指南缺少的接口再批量查 qc_api。用 qc_run_command 传 command 和 validateOnly=true 校验，去掉 validateOnly 实跑，确认后 qc_create_command。调试时看 logs、output、error、durationMs。仅等待脚本返回的 Promise，超时不会中止脚本。不要将不可信输入直接插入 {{input}}。
 更新前 qc_get_command，传回 revision 避免并发覆盖。qc_update_command 支持旧文本唯一替换或合并配置。qc_get_versions、qc_restore_version 共用编辑器的脚本版本历史，不恢复触发等配置。
 
 ## 返回值约定

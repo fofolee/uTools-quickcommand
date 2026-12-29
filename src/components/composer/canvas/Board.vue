@@ -425,7 +425,7 @@ watch(
   [() => props.list, () => nodes.value.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
     if (list !== previous || !props.list.length || (!id && count !== oldCount))
-      return center(!id && count > oldCount);
+      return center(!id && (list !== previous || count > oldCount));
     if (!id || id === "start") return;
     const target = nodes.value.find((n) => n.id === id);
     if (!target) return;

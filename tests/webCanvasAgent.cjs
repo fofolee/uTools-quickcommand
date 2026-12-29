@@ -50,6 +50,32 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     page.getByRole("button", { name, exact: true }).first();
   await button("AI 绘制").click();
   await install();
+  const probe = await page.evaluate(async () => {
+    const call = window.callTool;
+    const key = "cfg_web-local_profile";
+    function mode(run) {
+      localStorage.setItem("qc:doc:" + key, JSON.stringify({
+        _id: key, data: { mcpPermissions: { write: false, run } },
+      }));
+    }
+    mode("deny");
+    const check = await call("run_canvas", { validateOnly: true });
+    const denied = await call("run_canvas", {});
+    mode("allow");
+    const snippet = await call("run_snippet", {
+      reason: "测试", program: "quickcommand", code: "console.log(2 + 3)",
+    });
+    const { selection } = await call("read_canvas", {});
+    const update = (input) => call("edit_canvas", {
+      changes: [{ action: "update", id: selection, node: { input } }],
+    });
+    await update({ $expr: "JSON.parse('bad')" });
+    const failed = await call("run_canvas", {});
+    await update("修正后");
+    const fixed = await call("run_canvas", {});
+    return [check.success, denied.success, snippet.output, failed.success, fixed.output];
+  });
+  assert.deepEqual(probe, [true, false, [5], false, ["修正后"]]);
   const count = await page.evaluate(async () => {
     const call = window.callTool;
     if (
@@ -85,6 +111,9 @@ module.exports = async function checkCanvasAgent(browser, origin) {
       "quickcomposer.data.object.merge": { args: [{ x: 1 }, [{ y: 2 }]] },
       "quickcomposer.data.buffer.concat": { args: [[]] },
     };
+    const batch = await call("query_nodes", { ops: ["@repeat", "axios", "unknown", "axios"] });
+    if (batch.length !== 3 || !batch[0].template || !batch[1].argvs || !batch[2].error)
+      throw Error("批量节点定义查询异常");
     let previous;
     let offset = 0,
       page;
@@ -138,6 +167,24 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   await button("应用到画布").click();
   await button("撤销结构操作").click();
   await button("重做").click();
+  await button("AI 绘制").click();
+  await button("新对话").click();
+  assert.equal(await page.locator(".ai-flow .outline .node").count(), 0);
+  assert.ok(await button("运行草稿").isDisabled());
+  await install();
+  await page.evaluate(() =>
+    window.callTool("edit_canvas", {
+      changes: [{ action: "insert", node: { op: "@log", input: "仅运行草稿" } }],
+    })
+  );
+  await button("代码").click();
+  await button("运行草稿").click();
+  await page.locator(".command-run-result").getByText("仅运行草稿").first().waitFor({ timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await button("原画布").click();
+  assert.equal(await page.locator(".ai-flow .outline .node").count(), 2);
+  await button("草稿预览").click();
+  assert.equal(await page.locator(".ai-flow .outline .node").count(), 1);
   await page.close();
   page = await offlinePage();
   await page.goto(origin + "/?offline");
@@ -148,6 +195,9 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   await install();
   const result = await page.evaluate(async () => {
     const call = window.callTool;
+    if (window.toolNames.includes("edit_canvas")) throw Error("首页预加载了编辑工具");
+    const opened = await call("read_canvas", {});
+    if (!opened.guide?.includes("@repeat")) throw Error("编排指南未按需加载");
     await call("edit_canvas", {
       changes: [{ action: "insert", node: { op: "@log", input: "测试" } }],
     });
@@ -162,9 +212,11 @@ module.exports = async function checkCanvasAgent(browser, origin) {
       "qc:doc:" + key,
       JSON.stringify({
         _id: key,
-        data: { mcpPermissions: { read: true, write: true } },
+        data: { mcpPermissions: { read: true, write: true, run: "allow" } },
       })
     );
+    const preview = await call("run_canvas", {});
+    if (preview.output?.[0] !== "测试") throw Error("首页运行草稿失败");
     const { command } = await call("qc_create_flow_command", params);
     let blocked = false;
     try {
@@ -182,6 +234,32 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     return { denied: denied.ok, blocked, command, script: script.command };
   });
+  // 注册的 MCP 工具只能访问自己创建的临时草稿，不能复用首页或编辑器的会话。
+  const external = await page.evaluate(async () => {
+    const call = window.qcMcp.call;
+    const a = await call("read_canvas", {});
+    const b = await call("read_canvas", {});
+    if (!a.draftId || !b.draftId || a.draftId === b.draftId)
+      throw Error("MCP 草稿未隔离");
+    const draftId = a.draftId;
+    const { result: batch } = await call("query_nodes", { draftId, ops: ["@set", "@log"] });
+    const changes = [
+      { action: "insert", node: { op: "@set", input: "测试", as: "文本" } },
+      { action: "insert", node: { op: "@log", input: { $ref: "文本" } } },
+    ];
+    const edited = await call("edit_canvas", { draftId, changes });
+    const preview = await call("run_canvas", { draftId });
+    if (preview.output?.[0] !== "测试") throw Error("MCP 运行草稿失败");
+    const other = await call("read_canvas", { draftId: b.draftId });
+    const args = { draftId, name: "外部编排", icon: { type: "default" } };
+    const created = await call("qc_create_flow_command", args);
+    const duplicate = await call("qc_create_flow_command", args);
+    return [
+      batch.length, edited.canvas[0].nodes.length, other.canvas[0].nodes.length,
+      created.command?.program, duplicate.ok,
+    ];
+  });
+  assert.deepEqual(external, [2, 2, 0, "quickcomposer", false]);
   assert.equal(result.denied, false);
   assert.equal(result.blocked, true);
   assert.equal(result.command.program, "quickcomposer");

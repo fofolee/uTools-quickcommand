@@ -49,7 +49,21 @@ function loadConversation(sessionKey) {
   }
 }
 
+// 画布可能含请求头、脚本等敏感配置，快照只保留在本机，不写入同步对话。
+const snapshotKey = (id) => "qc_canvas_draft:" + id;
+function saveCanvas(id, snapshot) {
+  if (!id) return;
+  if (!snapshot) localStorage.removeItem(snapshotKey(id));
+  else localStorage.setItem(snapshotKey(id), JSON.stringify(snapshot));
+}
+function loadCanvas(id) {
+  if (!id) return;
+  const snapshot = JSON.parse(localStorage.getItem(snapshotKey(id)));
+  if (snapshot && Array.isArray(snapshot.flows) && Array.isArray(snapshot.history))
+    return snapshot;
+}
 function deleteMessages(sessionKey) {
+  saveCanvas(sessionKey, null);
   const id = getDocumentId(sessionKey);
   const stored = dbManager.getDB(id);
   if (Object.keys(stored).length) dbManager.delDB(id);
@@ -122,6 +136,23 @@ function clearConversation(key) {
   if (dbManager.getDB(directoryId(key)).items)
     dbManager.delDB(directoryId(key));
 }
+// 未命名画布共享历史入口，首次保存只迁移当前选中的对话。
+function moveCanvasThread(id, code) {
+  if (!id || !code) return;
+  const source = directory("canvas:new");
+  const item = source.items.find((t) => t.id === id);
+  if (!item) return;
+  const key = "canvas:" + code;
+  const target = directory(key);
+  if (writeDirectory(key, {
+    active: id,
+    items: [item, ...target.items.filter((t) => t.id !== id)],
+  })?.ok === false) return;
+  writeDirectory("canvas:new", {
+    active: source.active === id ? "" : source.active,
+    items: source.items.filter((t) => t.id !== id),
+  });
+}
 function migrateConversation(oldKey, newKey) {
   if (!oldKey || !newKey || oldKey === newKey) return;
   const source = directory(oldKey);
@@ -157,6 +188,9 @@ function recentConversations(items, limit = 3) {
   return recent;
 }
 export const aiConversationStore = {
+  moveCanvasThread,
+  saveCanvas,
+  loadCanvas,
   recentConversations,
   directory,
   saveThread,

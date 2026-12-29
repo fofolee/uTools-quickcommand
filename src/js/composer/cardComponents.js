@@ -50,6 +50,9 @@ export const editors = Object.fromEntries(
 );
 
 // 复用表单自身的默认值、计算属性和代码生成方法，不挂载 UI 或触发 mounted。
+// 新组件依赖 setup、DOM 或异步初始化时，导出 createForm(modelValue)，
+// 返回 defaultArgvs 和 generateCode(argvs)，按需提供 describe() 给 AI 查询。
+// 生成代码只做转换，不能在这里执行脚本或发起请求。
 export async function editorForm(modelValue) {
   const { default: component, createForm } = await loaders[
     modelValue.component

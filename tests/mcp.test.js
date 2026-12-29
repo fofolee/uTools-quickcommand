@@ -16,7 +16,9 @@ const {
   getPermissions,
 } = require("../plugin/lib/mcp");
 const names = internal.tools.map((t) => t.function.name).sort();
-assert.equal(names.length, 10);
+assert.equal(names.length, 16);
+for (const name of ["qc_script_guide", "query_nodes", "read_canvas", "edit_canvas", "run_canvas", "qc_create_flow_command"])
+  assert.equal(typeof tools[name], "function");
 assert.deepEqual(Object.keys(tools).sort(), names);
 assert.deepEqual(Object.values(TOOL_GROUPS).flat().sort(), names);
 assert.deepEqual(getPermissions(), {
@@ -151,6 +153,22 @@ async function test() {
   window.quickcommand = { runCode: () => {} };
   window.quickcomposer = {};
   assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);
+  assert.equal((await internal.call("qc_get_environment")).scriptGuide, undefined);
+  const env = await tools.qc_script_guide({ includeSchema: true });
+  assert.ok(env.schema && env.permissions);
+  assert.equal((await tools.qc_get_environment({ includeScriptGuide: true })).scriptGuide, undefined);
+  assert.ok(env.scriptGuide.signatures.includes(index["quickcommand.payload"].signatures[0]));
+  assert.ok(!env.scriptGuide.signatures.some((s) => s.includes("showInputBox")));
+  const batch = await internal.call("qc_api", {
+    names: ["quickcommand.runCode", "quickcommand.runCode", "utools.db.get"],
+  });
+  assert.equal(batch.results.length, 2);
+  assert.deepEqual(batch.results[0].signatures, index["quickcommand.runCode"].signatures);
+  assert.equal(batch.results[1].available, false);
+  const search = await internal.call("qc_api", { query: "quickcommand.runCode" });
+  assert.deepEqual(search.results[0].signatures, batch.results[0].signatures);
+  for (const args of [{ names: [] }, { names: ["x"], query: "x" }, { names: Array(13).fill("x") }])
+    assert.equal((await internal.call("qc_api", args)).ok, false);
   const params = { command };
   const neverAsk = () => { throw Error("不应请求确认"); };
   permissions.run = "deny";

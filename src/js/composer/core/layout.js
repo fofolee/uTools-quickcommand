@@ -63,17 +63,22 @@ export function layout(list, vertical = false) {
       };
     });
   }
+  // 循环卡片比一般节点多一行折叠按钮，汇总输出另占一行。
+  const loopHeight = (n) => (n.output ? 178 : 140);
   function place(items, path, x, y, source) {
     for (const [i, { n, arms, final, height }] of items.entries()) {
       const offset = (vertical ? n.verticalOffset : n.offset) || { x: 0, y: 0 };
+      const first = nodes.length;
+      const origin = position(
+        x,
+        y,
+        121,
+        n.kind === "repeat" ? loopHeight(n) / 2 : 50
+      );
       const pos =
         !vertical && !path.length && n.position
-          ? n.position
-          : position(x, y, 121, 50);
-      if (pos !== n.position) {
-        pos.x += offset.x;
-        pos.y += offset.y;
-      }
+          ? { ...n.position }
+          : { x: origin.x + offset.x, y: origin.y + offset.y };
       entries.set(n.id, { n, path, i });
       put(n.id, "block", pos, {}, { draggable: true, selectable: true });
       link(source, n.id);
@@ -111,13 +116,34 @@ export function layout(list, vertical = false) {
           source = out.source;
         }
         if (n.kind === "repeat") {
+          // 循环卡片是整组的锚点。保留子节点自己的偏移，再按实际范围扩展外框。
+          const dx = pos.x - origin.x,
+            dy = pos.y - origin.y;
+          const corner = position(left - 24, y - height / 2, 0, 0);
+          let minX = corner.x + dx,
+            minY = corner.y + dy;
+          let maxX = minX + (vertical ? height : x - left - 24);
+          let maxY = minY + (vertical ? x - left - 24 : height);
+          for (let j = first; j < nodes.length; j++) {
+            const child = nodes[j];
+            const p = child.position;
+            if (j !== first) {
+              p.x += dx;
+              p.y += dy;
+            }
+            if (child.type !== "block" && child.type !== "frame") continue;
+            const item = entries.get(child.id)?.n;
+            const h = item?.kind === "repeat" ? loopHeight(item) : 140;
+            minX = Math.min(minX, p.x - 20);
+            minY = Math.min(minY, p.y - 20);
+            maxX = Math.max(maxX, p.x + (child.data.width || 242) + 20);
+            maxY = Math.max(maxY, p.y + (child.data.height || h) + 20);
+          }
           put(
             "frame:" + n.id,
             "frame",
-            position(left - 24, y - height / 2, 0, 0),
-            vertical
-              ? { width: height, height: x - left - 24 }
-              : { width: x - left - 24, height: height - 14 },
+            { x: minX, y: minY },
+            { width: maxX - minX, height: maxY - minY },
             { zIndex: -1, style: { pointerEvents: "none" } }
           );
         }

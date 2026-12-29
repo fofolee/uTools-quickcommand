@@ -120,8 +120,9 @@ import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import CreatedCommand from "./chat/CreatedCommand.vue";
 import AssistantReply from "./chat/AssistantReply.vue";
 
-const isRun = (name) => ["qc_run_command", "run_current_command", "run_snippet"].includes(name);
+const isRun = (name) => ["qc_run_command", "run_current_command", "run_snippet", "run_canvas"].includes(name);
 const toolLabels = {
+  run_canvas: "运行编排草稿",
   run_snippet: "执行代码片段",
   run_current_command: "运行当前草稿",
   qc_list_commands: "查询命令",
@@ -137,6 +138,7 @@ const toolLabels = {
   qc_restore_version: "恢复版本",
   qc_api: "查阅 API",
   qc_get_environment: "读取运行环境",
+  qc_script_guide: "读取脚本编写指南",
   qc_run_command: "运行命令",
   read_code: "读取最新代码",
   replace_code: "局部修改代码",

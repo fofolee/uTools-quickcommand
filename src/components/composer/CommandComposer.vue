@@ -70,6 +70,7 @@
           :parent="group.id"
           :selection="chosen"
           :command-id="modelValue.features?.code"
+          @run="runDraft"
           @apply="replace"
         />
         <button @click="transfer = true">
@@ -288,6 +289,10 @@ const q = useQuasar();
 const compact = computed(() => q.screen.width < 1060 || q.screen.height < 630);
 const pick = shallowRef(null),
   quickPalette = ref();
+function runDraft(flows) {
+  // 试运行固定在结果窗口显示，不触发正式命令的自动粘贴、退出等输出动作。
+  emit("action", "run", { ...props.modelValue, program: "quickcomposer", flows, output: "text" });
+}
 function openInsert(id, route, element) {
   const owners = [...walk(current.value.nodes)].filter((n) =>
     route.some((step) => step.node === n.id)

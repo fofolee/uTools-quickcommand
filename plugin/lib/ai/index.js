@@ -93,6 +93,21 @@ const API_ENDPOINTS = {
   },
 };
 
+// 只提取限额和恢复时间，避免把服务端回显的请求内容、密钥写入聊天历史。
+async function httpError(response) {
+  if (response.status !== 429) return Error(`HTTP error! status: ${response.status}`);
+  const body = await response.json().catch(() => null);
+  const detail = body?.error ?? body;
+  const message = typeof detail === "string" ? detail : detail?.message;
+  const quota = detail?.code === "AccountQuotaExceeded" || /quota|额度/i.test(message);
+  const reset = /reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [+-]\d{4})?)/i.exec(message)?.[1];
+  const hours = /(\d+)-hour usage quota/i.exec(message)?.[1];
+  const reason = quota
+    ? (hours ? hours + " 小时" : "当前") + "额度已用完"
+    : "请求过于频繁，请稍后重试";
+  return Error(`HTTP 429 · ${reason}${reset ? "，恢复时间 " + reset : ""}`);
+}
+
 // 构建请求配置
 function buildRequestConfig(apiConfig) {
   const config = {
@@ -432,7 +447,7 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
 
     if (!response.ok) {
       processBar?.close();
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw await httpError(response);
     }
 
     const result = await handleStreamResponse(
@@ -481,14 +496,25 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
   }
 }
 
-function parseToolArguments(value) {
-  if (typeof value === "object" && value !== null) return value;
-  if (!value) return {};
-  try {
-    return JSON.parse(value);
-  } catch (error) {
-    throw new Error(`工具参数不是有效 JSON: ${error.message}`);
+function parseToolArguments(value, name) {
+  let args = value ?? {};
+  if (typeof args === "string") {
+    // 仅对预览草稿容忍末尾逗号，完整跳过字符串（含脚本和转义引号）。
+    if (name === "edit_canvas") {
+      args = args.replace(
+        /"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g,
+        (match) => (match === "," ? "" : match)
+      );
+    }
+    try {
+      args = JSON.parse(args || "{}");
+    } catch (error) {
+      throw new Error(`工具参数不是有效 JSON: ${error.message}`);
+    }
   }
+  if (!args || typeof args !== "object" || Array.isArray(args))
+    throw new Error("工具参数必须是 JSON 对象");
+  return args;
 }
 
 function createAgentStreamHandler(onStream) {
@@ -554,7 +580,7 @@ async function requestOpenAIAgentRound(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    throw await httpError(response);
   }
 
   const reader = response.body.getReader();
@@ -616,7 +642,7 @@ async function requestOllamaAgentRound(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    throw await httpError(response);
   }
 
   const reader = response.body.getReader();
@@ -655,9 +681,10 @@ async function requestOllamaAgentRound(
 
 async function executeAgentTool(toolCall, executeTool, callbacks) {
   const name = toolCall.function.name;
-  const args = parseToolArguments(toolCall.function.arguments);
-  callbacks.onToolStart({ id: toolCall.id, name, args });
+  let args;
   try {
+    args = parseToolArguments(toolCall.function.arguments, name);
+    callbacks.onToolStart({ id: toolCall.id, name, args });
     const result = await executeTool(name, args);
     const success = result?.success !== false;
     callbacks.onToolEnd({
@@ -669,9 +696,15 @@ async function executeAgentTool(toolCall, executeTool, callbacks) {
     });
     return result;
   } catch (error) {
+    let message = error.message || String(error);
+    if (!args) {
+      args = {};
+      callbacks.onToolStart({ id: toolCall.id, name, args });
+      message += "。本次调用未执行，请用合法 JSON 重新发送此调用。可拆成小批，无需重查已知定义。";
+    }
     const result = {
       success: false,
-      error: error.message || String(error),
+      error: message,
     };
     callbacks.onToolEnd({
       id: toolCall.id,
@@ -959,7 +992,7 @@ async function getModels(apiConfig) {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw await httpError(response);
     }
 
     const responseData = await response.json();

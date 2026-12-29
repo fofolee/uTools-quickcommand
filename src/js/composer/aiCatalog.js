@@ -2,6 +2,10 @@ import { create, fields, operations, primitives } from "./catalog";
 import { editorForm } from "./cardComponents";
 import { copy } from "./core/document";
 
+// 从画布注册表构建查询索引，首页与画布共用。组件自行管理子操作，
+// 仅普通节点展开 subCommands。预设和当前子流程随本次草稿动态生成。
+// 新增基础控制结构还需在 catalog.primitives、document.control、编译器和
+// aiFlow 的读写转换中支持，验证通过 tests/webCanvasAgent.cjs 的全量编译。
 function registry(flows) {
   const index = new Map();
   for (const group of [
@@ -49,19 +53,51 @@ function fieldSpec(f) {
     columns: f.columns,
   };
 }
-export async function queryNodes({ query = "", op, offset = 0 }, flows) {
+export async function queryNodes({ query = "", op, ops, offset = 0 }, flows) {
   const index = registry(flows);
+  if (ops?.length) {
+    if (!Array.isArray(ops) || ops.length > 12)
+      throw Error("ops 每批最多 12 个节点");
+    return Promise.all(
+      [...new Set(ops)].map(async (key) => {
+        try {
+          return await describeNode(index, key, flows);
+        } catch (e) {
+          return { op: key, error: e.message };
+        }
+      })
+    );
+  }
   if (!op) {
     const search = query.toLowerCase().trim();
+    const terms = [...new Set(search.split(/[\s,，、;；]+/).filter(Boolean))];
     const results = [...index.values()]
-      .filter(({ op, label, category, def, item }) =>
-        [op, label, category, def.label, def.keywords, item.keywords].some(
-          (x) => x?.toLowerCase().includes(search)
-        )
-      )
+      .map(({ op, label, category, def, item }) => {
+        const keys = [
+          op,
+          label,
+          category,
+          def.label,
+          def.keywords,
+          item.keywords,
+        ]
+          .filter(Boolean)
+          .map((x) => String(x).toLowerCase());
+        const score = terms.reduce(
+          (sum, term) => sum + Number(keys.some((x) => x.includes(term))),
+          0
+        );
+        return { op, label, category, score };
+      })
+      .filter((x) => !terms.length || x.score)
+      .sort((a, b) => b.score - a.score)
       .map(({ op, label, category }) => ({ op, label, category }));
     return { total: results.length, nodes: results.slice(offset, offset + 40) };
   }
+  return describeNode(index, op, flows);
+}
+
+async function describeNode(index, op, flows) {
   const entry = index.get(op);
   if (!entry) throw Error("节点不存在，请先搜索节点库");
   const { def, item, label } = entry;
@@ -75,6 +111,8 @@ export async function queryNodes({ query = "", op, offset = 0 }, flows) {
   };
   if (n.kind === "task") detail.args = fields(def, n.op).map(fieldSpec);
   else if (n.kind === "extension") {
+    // defaultArgvs 是创建节点的真实默认值。嵌套结构、互斥项等难以
+    // 由默认值推断的规则，可由表单的 describe() 补充，避免在这里复制表单。
     const form = await editorForm({ ...def, ...n.settings });
     detail.argvs = form.defaultArgvs;
     if (form.describe) Object.assign(detail, form.describe());
@@ -84,6 +122,12 @@ export async function queryNodes({ query = "", op, offset = 0 }, flows) {
       .params.map((p) => p.label);
   else {
     const { id, kind, label, output, index, item, error, ...options } = n;
+    if (n.sections) {
+      detail.output =
+        n.kind === "repeat"
+          ? "可选。用 as 命名结果数组，并用 sections[0].yield 指定每轮收集的值。"
+          : "可选。用 as 命名结果，并用 sections[i].yield 指定分区返回值。";
+    }
     detail.template = JSON.parse(
       JSON.stringify(options, (key, v) => {
         if (key === "id" || key === "role") return undefined;

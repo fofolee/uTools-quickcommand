@@ -189,6 +189,15 @@ export default defineComponent({
           ...timeline,
           onToolEnd: (event) => {
             timeline.onToolEnd(event);
+            if (this.canvasAdapter && event.success && event.name === "edit_canvas") {
+              // 保存记录出错时也不能让模型重放已经成功的编辑。
+              try {
+                this.saveChatHistory();
+                this.canvasAdapter.checkpoint(this.threadId);
+              } catch {
+                this.$q.notify({ type: "warning", message: "对话保存失败，请先应用并保存画布" });
+              }
+            }
             if (event.success && CHANGE_TOOL_NAMES.includes(event.name)) {
               this.hasTaskChanges = true;
             }
@@ -252,14 +261,15 @@ export default defineComponent({
         this.saveChatHistory();
       aiConversationStore.changeThread(this.scopeKey, id, "select");
       if (this.management) this.refreshThreads();
-      this.loadThread(id);
+      this.loadThread(id, !id);
       this.lastActive = Date.now();
       this.$refs.composer.focus();
     },
-    loadThread(id) {
+    loadThread(id, fresh = false) {
       this.$refs.approval?.reset();
       this.$refs.composer?.reset();
       this.threadId = id;
+      this.canvasAdapter?.restore(id, fresh);
       this.prompt = this.threads.find((t) => t.id === id)?.draft || "";
       this.chatHistory = id ? aiConversationStore.loadConversation(id) : [];
       this.hasTaskChanges = false;
@@ -280,6 +290,7 @@ export default defineComponent({
         this.chatHistory,
         this.prompt
       );
+      this.canvasAdapter?.select(this.threadId);
       this.lastActive = Date.now();
       this.refreshThreads();
     },
@@ -307,11 +318,9 @@ export default defineComponent({
     this.threads = items;
     const current = items.find((i) => i.id === active);
     this.lastActive = current?.updatedAt || 0;
+    const recent = current && (current.draft || Date.now() - this.lastActive < SESSION_IDLE_MS);
     this.loadThread(
-      current &&
-        (current.draft || Date.now() - this.lastActive < SESSION_IDLE_MS)
-        ? active
-        : ""
+      this.canvasAdapter ? this.canvasAdapter.initialThread(active) : recent ? active : ""
     );
   },
   beforeUnmount() {

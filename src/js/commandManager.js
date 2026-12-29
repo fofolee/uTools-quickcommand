@@ -201,6 +201,7 @@ export function useCommandManager() {
   const removeCommandFromHistory = (code) => {
     editorVersionStore.clearVersions(code);
     aiConversationStore.clearConversation(code);
+    aiConversationStore.clearConversation("canvas:" + code);
   };
 
   // 启用命令

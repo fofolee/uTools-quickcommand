@@ -8,10 +8,10 @@ const { normalizePermissions } = require("../ai/agentPermissions");
 const host = window.utools;
 const labels = { read: "读取", write: "写入", run: "运行", delete: "删除" };
 const TOOL_GROUPS = {
-  public: ["qc_get_environment", "qc_api"],
+  public: ["qc_get_environment", "qc_api", "qc_script_guide", "read_canvas", "query_nodes", "edit_canvas"],
   read: ["qc_list_commands", "qc_get_command", "qc_get_versions"],
-  write: ["qc_create_command", "qc_update_command", "qc_restore_version"],
-  run: ["qc_run_command"],
+  write: ["qc_create_command", "qc_create_flow_command", "qc_update_command", "qc_restore_version"],
+  run: ["qc_run_command", "run_canvas"],
   delete: ["qc_delete_command"],
 };
 
@@ -183,18 +183,35 @@ function execute(params) {
   return run(result.command, params);
 }
 
-const handlers = {
-  qc_get_environment: ({ includeSchema }, permissions) => ({
+function environment({ includeSchema }, permissions) {
+  return {
     ...api.environment(),
     permissions,
     uiReady: !!window.qcBridge,
     ...(includeSchema === true ? { schema } : {}),
+  };
+}
+
+// 冷启动时 preload 已注册工具，Vue 的编排桥接可能仍在初始化。
+async function canvasCall(name, params) {
+  for (let i = 0; !window.qcBridge?.canvas && i < 100; i++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  if (!window.qcBridge?.canvas) throw Error("画布工具尚未加载，请稍后重试");
+  return window.qcBridge.canvas(name, params);
+}
+
+const handlers = {
+  qc_get_environment: environment,
+  qc_script_guide: (params, permissions) => ({
+    ...(params.includeSchema === true ? environment(params, permissions) : {}),
+    scriptGuide: api.scriptGuide(),
   }),
-  qc_api: (params) => {
-    if ((params.query === undefined) === (params.name === undefined))
-      throw Error("请提供搜索关键词 query 或完整名称 name 其中一项");
-    return params.name === undefined ? api.search(params) : api.get(params);
-  },
+  read_canvas: (params) => canvasCall("read_canvas", params),
+  query_nodes: (params) => canvasCall("query_nodes", params),
+  run_canvas: (params) => canvasCall("run_canvas", params),
+  edit_canvas: (params) => canvasCall("edit_canvas", params),
+  qc_create_flow_command: (params) => canvasCall("qc_create_flow_command", params),
+  qc_api: api.lookup,
   qc_run_command: execute,
   qc_list_commands: store.list,
   qc_get_command: ({ code }) => withIconStatus(store.read(code)),
@@ -227,7 +244,7 @@ const withPermissionCheck =
   (name, internal = false, approve) =>
   async (params = {}) => {
     const group =
-      name === "qc_run_command" && params?.validateOnly === true
+      (name === "qc_run_command" || name === "run_canvas") && params?.validateOnly === true
         ? "public"
         : groupOf(name);
     if (!group) return { ok: false, error: "未知工具" };
@@ -253,7 +270,7 @@ const withPermissionCheck =
       const creating = name === "qc_create_command";
       const saving = creating || name === "qc_update_command";
       if (saving) params = await prepareIcon(params, creating);
-      const result = await handlers[name](params, name === "qc_get_environment" ? permissions : undefined);
+      const result = await handlers[name](params, permissions);
       if (saving && result.command)
         scheduleIcon(params, result, creating, store, () => getPermissions().write === true);
       if (!permissions.read && group !== "public") delete result.command;

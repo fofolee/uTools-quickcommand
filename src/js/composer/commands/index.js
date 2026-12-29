@@ -21,6 +21,9 @@ import { browserCommands } from "./browserCommands";
 import { videoCommands } from "./videoCommands";
 import { aiCommands } from "./aiCommands";
 
+// 节点面板和 AI 查询共用这份分类。新增普通节点只需在对应分类下声明
+// value、label、config 等字段；关键词放在 keywords，便于中英文检索。
+// 自定义组件还要在 cardComponents.js 注册加载器，保持默认参数和代码生成可脱离 UI 调用。
 export const commandCategories = [
   fileCommands,
   networkCommands,

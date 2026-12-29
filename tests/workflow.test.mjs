@@ -705,3 +705,30 @@ for (const [argvs, code, expected] of [
     /launch failed/
   );
 }
+
+// 拖放循环时整组跟随，子节点独立拖动后内外两层边框都要留有余量。
+for (const vertical of [false, true]) {
+  const outer = control("repeat"), inner = control("repeat"), log = control("log");
+  outer.sections[0].nodes.push(inner);
+  inner.sections[0].nodes.push(log);
+  const key = vertical ? "verticalOffset" : "offset";
+  const before = layout([outer], vertical).nodes;
+  outer[key] = { x: -92, y: 137 };
+  const moved = layout([outer], vertical).nodes;
+  for (const n of before.filter((n) => n.type !== "start")) {
+    const p = moved.find((m) => m.id === n.id).position;
+    assert.equal(p.x, n.position.x - 92);
+    assert.equal(p.y, n.position.y + 137);
+  }
+  log[key] = { x: 425, y: -375 };
+  const nodes = layout([outer], vertical).nodes;
+  for (const owner of [outer, inner]) {
+    const frame = nodes.find((n) => n.id === "frame:" + owner.id);
+    for (const id of [owner.id, log.id]) {
+      const p = nodes.find((n) => n.id === id).position;
+      assert.ok(frame.position.x < p.x && frame.position.y < p.y);
+      assert.ok(frame.position.x + frame.data.width > p.x + 242);
+      assert.ok(frame.position.y + frame.data.height > p.y + 140);
+    }
+  }
+}

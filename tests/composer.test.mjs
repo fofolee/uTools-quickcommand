@@ -773,6 +773,36 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     return messages;
   };
   assert.deepEqual(await run(generated), ["通过", "继续练习", "通过"]);
+  const collect = {
+    op: "@repeat",
+    mode: "array",
+    source: ["a", "b"],
+    as: "列表",
+    sections: [
+      {
+        nodes: [{ op: "@set", input: { $ref: "当前项" }, as: "内容" }],
+        yield: { $ref: "内容" },
+      },
+    ],
+  };
+  const gathered = await editFlows(
+    original,
+    [insert(collect), insert(show({ $ref: "列表" }))],
+    catalog
+  );
+  assert.deepEqual(doc.copy(await run(gathered)), [["a", "b"]]);
+  await assert.rejects(
+    editFlows(
+      original,
+      [insert({ ...collect, sections: [{ nodes: [] }] })],
+      catalog
+    ),
+    /yield/
+  );
+  await assert.rejects(
+    editFlows(original, [insert({ ...collect, as: undefined })], catalog),
+    /as/
+  );
   const [scores, repeat] = readCanvas(generated)[0].nodes;
   const section = repeat.sections[0].nodes[0].sections[0];
   const id = section.nodes[0].id;
@@ -788,8 +818,57 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     catalog
   );
   assert.deepEqual(await run(modified), ["分数 85", "继续练习", "分数 98"]);
-  assert.equal(readCanvas(generated, { id }).input.value, "通过");
+  assert.equal(readCanvas(generated, { id }).input, "通过");
   assert.equal(modified[0].nodes[0].output.id, scores.output.id);
+  // A model often sends back the exact structure it read, including a single
+  // section identified by id. That must not overwrite the first section.
+  const branchId = repeat.sections[0].nodes[0].id;
+  const [pass, fail] = readCanvas(modified, { id: branchId }).sections;
+  assert.equal(pass.test[0].$ref, repeat.item.id);
+  const message = readCanvas(modified, { id }).input;
+  assert.equal(message.$parts[1].$ref, repeat.item.id);
+  const updateBranch = (sections) => ({
+    action: "update",
+    id: branchId,
+    node: { sections },
+  });
+  const revised = await editFlows(
+    modified,
+    [
+      updateBranch([{ id: fail.id, label: "未达标" }]),
+      updateBranch([{ id: pass.id, test: [pass.test[0], ">=", 90] }]),
+      { action: "update", id, node: { input: message } },
+    ],
+    catalog
+  );
+  assert.deepEqual(await run(revised), ["继续练习", "继续练习", "分数 98"]);
+  const after = readCanvas(revised, { id: branchId }).sections;
+  assert.equal(after[0].label, pass.label);
+  assert.equal(after[1].label, "未达标");
+  await assert.rejects(
+    editFlows(
+      revised,
+      [updateBranch([{ id: "missing", label: "无效" }])],
+      catalog
+    ),
+    /分区 ID/
+  );
+  const legacy = await editFlows(
+    revised,
+    [
+      updateBranch([
+        {
+          test: {
+            left: doc.reference(repeat.item.id),
+            operator: ">=",
+            right: doc.literal(80),
+          },
+        },
+      ]),
+    ],
+    catalog
+  );
+  assert.deepEqual(await run(legacy), ["分数 85", "继续练习", "分数 98"]);
   await assert.rejects(
     editFlows(generated, [{ action: "remove", id: scores.id }], catalog),
     /找不到上游输出/

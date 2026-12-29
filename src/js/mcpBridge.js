@@ -123,9 +123,14 @@ export function createMcpBridge(app) {
   return {
     history,
     icons: iconBridge,
+    async canvas(name, params) {
+      const { callCanvas } = await import("./ai/mcpCanvas");
+      return callCanvas(name, params);
+    },
     removeHistory(code) {
       history.clearVersions(code);
       aiConversationStore.clearConversation(code);
+      aiConversationStore.clearConversation("canvas:" + code);
     },
     async runCommand(command, input, timeout, trigger = "mcp") {
       const start = Date.now();

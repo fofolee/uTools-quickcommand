@@ -29,16 +29,63 @@ function visit(flows) {
   flows.forEach((f) => scan(f, f));
   return { lists, nodes };
 }
+// read_canvas 的参数可以直接用于 edit_canvas，避免把模板和引用写成普通对象。
+function describeValue(v) {
+  if (!v) return v;
+  switch (v.type) {
+    case "literal":
+      return v.value;
+    case "reference":
+      return {
+        $ref: v.source,
+        ...(v.path ? { path: v.path } : {}),
+        safe: v.safe,
+        fallback: v.fallback,
+      };
+    case "template":
+      return {
+        $parts: v.parts.map((p) =>
+          typeof p === "string" ? p : describeValue(p)
+        ),
+      };
+    case "expression":
+      return { $expr: v.value };
+    case "array":
+      return v.value.map(describeValue);
+    case "object":
+      return Object.fromEntries(
+        Object.entries(v.value).map(([k, x]) => [k, describeValue(x)])
+      );
+    case "omit":
+      return { $omit: true };
+    default:
+      return v;
+  }
+}
+function describeTest(rule) {
+  return (
+    rule && [describeValue(rule.left), rule.operator, describeValue(rule.right)]
+  );
+}
 function input(v, all) {
   if (Array.isArray(v))
     return { type: "array", value: v.map((x) => input(x, all)) };
   if (v === null || typeof v !== "object") return literal(v);
+  if (v.$omit === true) return { type: "omit" };
+  if (
+    (v.type === "reference" && typeof v.source === "string") ||
+    (v.type === "template" && Array.isArray(v.parts))
+  )
+    return input(describeValue(v), all);
   if (v.$ref) {
     const p =
       all.find((p) => p.id === v.$ref || p.symbol === v.$ref) ||
       all.findLast((p) => p.label === v.$ref);
     if (!p) throw Error("找不到变量：" + v.$ref);
-    return reference(p.id, v.path);
+    const ref = reference(p.id, v.path);
+    if (v.safe) ref.safe = true;
+    if (v.fallback !== undefined) ref.fallback = v.fallback;
+    return ref;
   }
   if (v.$expr !== undefined)
     return { type: "expression", value: String(v.$expr) };
@@ -76,6 +123,10 @@ function mergeForm(base, patch, all) {
   return result;
 }
 function test(args, read) {
+  if (!Array.isArray(args) && args?.operator && args.left?.type)
+    args = describeTest(args);
+  if (!Array.isArray(args) || !args.length || args.length > 3)
+    throw Error("条件 test 需要数组 [左值, 比较符, 右值]");
   const [left, operator = "truthy", right = ""] = args;
   if (
     ![
@@ -140,6 +191,7 @@ export async function editFlows(
     if (spec.label !== undefined) n.label = String(spec.label);
     if (spec.disabled !== undefined) n.disabled = !!spec.disabled;
     if (spec.note !== undefined) n.note = String(spec.note);
+    const creatingOutput = spec.as && n.sections && !n.output;
     if (spec.as) {
       if (!n.output && !n.sections) throw Error(n.label + " 没有输出");
       n.output ||= port();
@@ -237,7 +289,15 @@ export async function editFlows(
           while (n.sections.length < spec.sections.length)
             n.sections.splice(-1, 0, section("分区 " + n.sections.length));
       }
-      for (const [i, part] of spec.sections.entries()) {
+      const edited = new Set();
+      for (const [position, part] of spec.sections.entries()) {
+        const i =
+          part.id === undefined
+            ? position
+            : n.sections.findIndex((s) => s.id === part.id);
+        if (i < 0 || edited.has(i))
+          throw Error("分区 ID 无效或重复，请重新读取节点");
+        edited.add(i);
         const s = (n.sections[i] ||= section(part.label || "分区 " + (i + 1)));
         if (part.label) s.label = String(part.label);
         if (part.test) s.test = test(part.test, read);
@@ -254,6 +314,8 @@ export async function editFlows(
           for (const child of part.nodes)
             await insert(child, s.nodes, f, catalog, depth + 1);
         }
+        if (part.yield !== undefined && !n.output)
+          throw Error(n.label + " 使用 yield 时，请在节点上设置 as 命名输出");
         if (part.yield !== undefined)
           s.yield = input(
             part.yield,
@@ -261,14 +323,24 @@ export async function editFlows(
           );
       }
     }
+    if (creatingOutput && !n.sections.some((s) => s.yield))
+      throw Error(
+        n.label +
+          " 设置了 as，但没有指定分区输出。请在 sections 中用 yield 指定返回值"
+      );
   }
   async function insert(spec, list, f, catalog, depth, index = list.length) {
+    if (!spec?.op) throw Error("插入节点需要 node.op");
     const n = catalog.create(spec.op);
     list.splice(index, 0, n);
     await configure(n, spec, f, catalog, depth);
   }
   for (const change of changes) {
-    const { action, id, parent = "main", index, node } = change;
+    const { action, id, parent = "main", index } = change;
+    const node =
+      change.label === undefined
+        ? change.node
+        : { label: change.label, ...change.node };
     if (action === "add_flow") {
       identifier(change.name);
       if (flows.some((f) => f.name === change.name)) throw Error("流程已存在");
@@ -286,6 +358,10 @@ export async function editFlows(
     if (action !== "insert" && !found)
       throw Error("节点不存在，请重新读取画布");
     if (action === "update") {
+      if (!node || typeof node !== "object" || Array.isArray(node))
+        throw Error(
+          '更新节点需要 node 对象，例如 {"action":"update","id":"...","node":{"label":"新名称"}}'
+        );
       if (node.op && node.op !== operation(found.n))
         throw Error("更改操作类型请删除再插入");
       await configure(found.n, node, found.f, catalog);
@@ -334,12 +410,43 @@ export function readCanvas(flows, { id } = {}) {
   if (id) {
     const n = visit(flows).nodes.get(id)?.n;
     if (!n) throw Error("找不到节点");
-    const { expression, settings, original, sections, ...data } = n;
-    return {
-      ...data,
-      argvs: settings?.argvs,
-      sections: sections?.map(({ nodes, ...s }) => s),
+    const data = {
+      id: n.id,
+      op: operation(n),
+      label: n.label,
+      disabled: n.disabled,
+      note: n.note,
+      as: n.output?.label,
+      output: n.output,
     };
+    for (const key of ["input", "count", "source", "start", "end", "step"])
+      if (n[key] !== undefined) data[key] = describeValue(n[key]);
+    for (const key of [
+      "script",
+      "mode",
+      "compare",
+      "limit",
+      "index",
+      "item",
+      "error",
+    ])
+      if (n[key] !== undefined) data[key] = n[key];
+    if (n.test) data.test = describeTest(n.test);
+    if (n.inputs) data.args = n.inputs.map(describeValue);
+    if (n.kind === "call")
+      data.args = flows
+        .find((f) => f.id === n.target)
+        ?.params.map((p) => describeValue(n.bindings?.[p.id]));
+    if (n.settings) data.argvs = n.settings.argvs;
+    if (n.sections)
+      data.sections = n.sections.map((s) => ({
+        id: s.id,
+        label: s.label,
+        test: describeTest(s.test),
+        match: describeValue(s.match),
+        yield: describeValue(s.yield),
+      }));
+    return data;
   }
   function outline(nodes) {
     return nodes.map((n) => ({

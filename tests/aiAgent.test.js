@@ -186,6 +186,15 @@ test("解析对象和 JSON 工具参数", () => {
   assert.throws(() => parseToolArguments("{bad json}"), /有效 JSON/);
 });
 
+test("画布仅兼容 JSON 末尾逗号，保留脚本字符串原样", () => {
+  const script = 'return [",}", ",]", "quoted\\" ,}"]';
+  const raw = `{"changes":[{"script":${JSON.stringify(script)},},],}`;
+  assert.deepStrictEqual(parseToolArguments(raw, "edit_canvas"), { changes: [{ script }] });
+  assert.throws(() => parseToolArguments(raw, "qc_run_command"), /有效 JSON/);
+  for (const invalid of ["null", "[]", "{bad}", '{"changes":[1,,]}'])
+    assert.throws(() => parseToolArguments(invalid, "edit_canvas"), /JSON/);
+});
+
 test("合并 OpenAI 流式工具调用片段", () => {
   const calls = [];
   mergeToolCall(

@@ -64,12 +64,14 @@ export default {
         case "back":
         case "close":
           return this.$emit("editorEvent", "back");
-        case "save":
-          return this.$emit(
-            "editorEvent",
-            "save",
-            this.commandManager.getLitedComposerCommand(command)
-          );
+        case "save": {
+          const data = this.commandManager.getLitedComposerCommand(command);
+          this.$emit("editorEvent", "save", data);
+          // 保存成功后沿用正式命令 ID，使本次绘制对话随命令迁移。
+          if (data.features.code)
+            this.commandManager.state.currentCommand.features.code = data.features.code;
+          return;
+        }
       }
     },
     runCurrentCommand(command) {
