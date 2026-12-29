@@ -36,10 +36,10 @@ const compiler = webpack({
     alias: {
       electron: false,
       child_process: false,
-      "../../../tests/dev-mcp.cjs$": path.join(__dirname, "noDev.cjs"),
+      "../../../tests/dev-mcp.cjs$": path.join(__dirname, "shims/noDev.cjs"),
       fs: require.resolve("memfs"),
-      "./processKill$": path.join(__dirname, "noProcess.js"),
-      "./zlib$": path.join(__dirname, "compression.js"),
+      "./processKill$": path.join(__dirname, "shims/noProcess.js"),
+      "./zlib$": path.join(__dirname, "shims/compression.js"),
       pages: src + "/pages",
       src,
       js: src + "/js",
@@ -57,6 +57,13 @@ const compiler = webpack({
   },
   plugins: [
     new VueLoaderPlugin(),
+    new webpack.NormalModuleReplacementPlugin(
+      /^(electron|\.\/foreground)$/,
+      (resource) => {
+        if (/[\\/]plugin[\\/]lib[\\/](dock|widget)$/.test(resource.context))
+          resource.request = path.join(__dirname, "adapter/native.js");
+      }
+    ),
     new webpack.ProvidePlugin({
       Buffer: ["buffer", "Buffer"],
       process: require.resolve("process/browser"),
@@ -68,6 +75,7 @@ const compiler = webpack({
     new Monaco({ languages: ["javascript", "json", "typescript", "html"] }),
     new webpack.DefinePlugin({
       "process.env": "({})",
+      "process.platform": JSON.stringify(process.platform),
       __VUE_OPTIONS_API__: true,
       __VUE_PROD_DEVTOOLS__: false,
       __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
@@ -79,6 +87,28 @@ const server = new Server(
   {
     host: "127.0.0.1",
     port: 18912,
+    headers: {
+      "Content-Security-Policy": "frame-ancestors 'self'",
+      "Referrer-Policy": "no-referrer",
+    },
+    setupMiddlewares(list) {
+      list.unshift(require("./server/session.cjs")(origin, token));
+      list.unshift((req, res, next) => {
+        if (
+          req.headers.host === "localhost:18912" &&
+          req.method === "GET" &&
+          req.headers["sec-fetch-dest"] === "document"
+        ) {
+          res.writeHead(302, { Location: origin + req.url }).end();
+          return;
+        }
+        // Serve the standalone canvas with the same entry as the main UI.
+        if (req.method === "GET" && req.url.split("?")[0] === "/canvas")
+          req.url = "/index.html" + req.url.slice("/canvas".length);
+        next();
+      });
+      return list;
+    },
     static: [
       path.join(__dirname, "public"),
       ...["logo", "features", "platform"].map((name) => ({
@@ -126,10 +156,7 @@ async function main() {
       "代理模式允许调用真实插件 API，包括写入和执行命令。仅供可信页面使用。"
     );
   console.log(
-    "开发会话（两小时内有效），打开开发版插件后访问 " +
-      origin +
-      (proxy ? "/?proxy#" : "/#") +
-      token
+    "开发会话（两小时内有效），开发版插件运行时直接访问 " + origin + "/"
   );
 }
 main().catch((e) => {

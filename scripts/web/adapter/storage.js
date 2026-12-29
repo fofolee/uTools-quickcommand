@@ -1,15 +1,35 @@
-// The host snapshot is memory-only. Only local edits and tombstones are persisted.
-export function storage(snapshot) {
+// Read settings on demand. Never persist host values (including API keys)
+// or send incidental UI writes back to the plugin.
+function linkedSettings(host) {
+  const edits = new Map();
+  return {
+    getItem(key) {
+      return edits.has(key) ? JSON.parse(edits.get(key)) : host.getItem(key);
+    },
+    setItem(key, value) {
+      edits.set(key, JSON.stringify(value) ?? "null");
+      return true;
+    },
+    removeItem(key) {
+      edits.set(key, "null");
+    },
+  };
+}
+
+// Command snapshots stay in memory. Only local command edits and tombstones persist.
+export function storage(snapshot, hostStorage) {
   const read = (k) => JSON.parse(localStorage.getItem(k));
   const write = (k, v) => {
     localStorage.setItem(k, JSON.stringify(v));
     return true;
   };
-  const dbStorage = {
-    getItem: (k) => read("qc:store:" + k),
-    setItem: (k, v) => write("qc:store:" + k, v),
-    removeItem: (k) => localStorage.removeItem("qc:store:" + k),
-  };
+  const dbStorage = hostStorage
+    ? linkedSettings(hostStorage)
+    : {
+        getItem: (k) => read("qc:store:" + k),
+        setItem: (k, v) => write("qc:store:" + k, v),
+        removeItem: (k) => localStorage.removeItem("qc:store:" + k),
+      };
   const remote = new Map();
   const features = new Map();
   function replace({ docs = [], enabled = [] } = {}) {

@@ -2,18 +2,18 @@ import { installFiles } from "./files";
 import DOMPurify from "dompurify";
 import pinyinMatch from "pinyin-match";
 import { marked } from "marked";
-import pluginInfo from "../../plugin/plugin.json";
+import pluginInfo from "../../../plugin/plugin.json";
 import path from "path";
-import data from "../../plugin/lib/quickcomposer/data";
-import math from "../../plugin/lib/quickcomposer/math";
-import coding from "../../plugin/lib/quickcomposer/coding";
-import url from "../../plugin/lib/quickcomposer/network/url";
-import systemPath from "../../plugin/lib/quickcomposer/system/path";
-import file from "../../plugin/lib/quickcomposer/file/operation";
-import speech from "../../plugin/lib/quickcomposer/audio/speech";
-import record from "../../plugin/lib/quickcomposer/audio/record";
-import { createUserData } from "../../plugin/lib/quickcommand/userData";
-export function installApis(api) {
+import data from "../../../plugin/lib/quickcomposer/data";
+import math from "../../../plugin/lib/quickcomposer/math";
+import coding from "../../../plugin/lib/quickcomposer/coding";
+import url from "../../../plugin/lib/quickcomposer/network/url";
+import systemPath from "../../../plugin/lib/quickcomposer/system/path";
+import file from "../../../plugin/lib/quickcomposer/file/operation";
+import speech from "../../../plugin/lib/quickcomposer/audio/speech";
+import record from "../../../plugin/lib/quickcomposer/audio/record";
+import { createUserData } from "../../../plugin/lib/quickcommand/userData";
+export function installApis(api, preload) {
   const quickcommand = {
     enterData: { type: "text", payload: "" },
     userData: createUserData(api),
@@ -26,7 +26,7 @@ export function installApis(api) {
     writeClipboard: api.copyText,
     wakeUtools: api.showMainWindow,
   };
-  const { getModels, chat, chatAgent } = require("../../plugin/lib/ai");
+  const { getModels, chat, chatAgent } = require("../../../plugin/lib/ai");
   const config = (c) =>
     window.lodashM.isEmpty(c)
       ? api.dbStorage.getItem("cfg_aiConfigs")?.[0] || {}
@@ -49,10 +49,10 @@ export function installApis(api) {
     DOMPurify,
     pinyinMatch,
     pluginInfo: () => pluginInfo,
-    getUtoolsPlugins: () => ({}),
+    ...(!preload?.getUtoolsPlugins && { getUtoolsPlugins: () => ({}) }),
     multiProcessDetection: () => false,
     isAppVersion4: () => true,
-    getuToolsLite: require("../../plugin/lib/host/utoolsLite"),
+    getuToolsLite: require("../../../plugin/lib/host/utoolsLite"),
     joinPath: path.join,
     hexEncode: (s) => Buffer.from(s).toString("hex"),
     hexDecode: (s) => Buffer.from(s, "hex").toString(),
@@ -64,6 +64,6 @@ export function installApis(api) {
       return el.innerHTML;
     },
   });
-  window.qcMcp = require("../../plugin/lib/mcp").internal;
-  return installFiles(api, quickcommand);
+  window.qcMcp = require("../../../plugin/lib/mcp").internal;
+  if (!preload?.getFileInfo) return installFiles(api, quickcommand);
 }

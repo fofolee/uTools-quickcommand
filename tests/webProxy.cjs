@@ -28,21 +28,42 @@ const counter = {
     return x;
   },
 };
+const roots = {
+  utools: {
+    dbStorage: {
+      getItem: (key) => (key === "future-setting" ? { enabled: true } : null),
+    },
+    getAppVersion: () => "8.1.1",
+    getWindowType: () => "detach",
+    hideMainWindowTypeString: (text) => text,
+    hideMainWindowPasteFile: (files) => files,
+    hideMainWindowPasteImage: (bytes) => bytes,
+    hideMainWindowPasteText: (text) => text,
+    onScheduleTrigger: (cb) => cb({ code: "test-only" }),
+    get demo() {
+      return counter;
+    },
+  },
+  quickcommand: { counter: () => counter },
+  quickcomposer: {
+    data: require("../plugin/lib/quickcomposer/data"),
+    math: require("../plugin/lib/quickcomposer/math"),
+  },
+};
+const { exportsOf } = require("../plugin/lib/webBridge/preload");
+const testWindow = {
+  existingBrowserMethod() {},
+  newPluginMethod: (value) => value + 1,
+};
+const exportsForPage = exportsOf(testWindow, ["newPluginMethod"]);
+assert.equal("existingBrowserMethod" in exportsForPage, false);
 const registry = new Map(
-  require("../plugin/lib/webObjects")({
-    utools: {
-      getAppVersion: () => "8.1.1",
-      getWindowType: () => "detach",
-      get demo() {
-        return counter;
-      },
-    },
-    quickcommand: { counter: () => counter },
-    quickcomposer: {
-      data: require("../plugin/lib/quickcomposer/data"),
-      math: require("../plugin/lib/quickcomposer/math"),
-    },
-  })
+  require("../plugin/lib/webBridge/objects")(roots, () => ({
+    api: exportsForPage,
+  }))
+);
+registry.set("api.inventory", () =>
+  require("../plugin/lib/webBridge/inventory")(roots)
 );
 registry.set("host", () => ({
   platform: "darwin",
@@ -68,19 +89,113 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(400).end(JSON.stringify({ error: e.message }));
   }
 });
+async function checkSession() {
+  const create = require("../scripts/web/server/session.cjs");
+  const headers = {
+    host: new URL(origin).host,
+    origin,
+    "sec-fetch-site": "same-origin",
+    "x-qc-session": "1",
+  };
+  const request = async (handle, changes = {}, url = "/__qc/session") => {
+    let status = 200,
+      body;
+    await handle(
+      {
+        method: "POST",
+        url,
+        socket: { remoteAddress: "127.0.0.1" },
+        headers: { ...headers, ...changes },
+      },
+      {
+        setHeader() {},
+        writeHead(code) {
+          status = code;
+          return this;
+        },
+        end(data) {
+          body = JSON.parse(data);
+        },
+      }
+    );
+    return { status, body };
+  };
+  const verified = create(origin, token, async () => true);
+  const grant = await request(verified);
+  assert.equal(grant.status, 200);
+  assert.notEqual(grant.body.binding, token);
+  assert.equal(
+    (await request(verified, { origin: "https://example.org" })).status,
+    403
+  );
+  assert.equal(
+    (await request(verified, { "sec-fetch-site": "cross-site" })).status,
+    403
+  );
+  assert.equal(
+    (await request(create(origin, token, async () => false))).status,
+    403
+  );
+  const restarted = create(origin, token, async () => true);
+  assert.equal(
+    (
+      await request(
+        restarted,
+        { authorization: "Bearer " + grant.body.binding },
+        "/__qc/rpc"
+      )
+    ).status,
+    403
+  );
+  console.log("跨站、不同用户和过期会话拒绝测试通过");
+}
+async function checkCanvas(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 1512, height: 900 },
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(origin + "/canvas?offline");
+  await page.getByLabel("搜索节点").fill("ubrowser");
+  const label = "ubrowser控制";
+  await page
+    .locator(".palette .op")
+    .filter({ hasText: label })
+    .dragTo(page.locator("section.field"), {
+      targetPosition: { x: 370, y: 325 },
+    });
+  const node = page.locator(".vue-flow__node-block").filter({ hasText: label });
+  await node.waitFor();
+  const input = page.getByLabel("网址", { exact: true });
+  const url = "https://example.com/composer-test";
+  await input.fill(url);
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByText("已保存到此浏览器").waitFor();
+  await page.reload();
+  await node.click();
+  assert.equal(await input.inputValue(), url);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("独立画布拖入节点、编辑参数、保存并重开通过");
+}
+
 async function main() {
+  await checkSession();
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("http://127.0.0.1:18913/rpc", (route) =>
+    await page.route(origin + "/__qc/session", (route) =>
+      route.fulfill({ json: { binding: token, proxy: true } })
+    );
+    await page.route(origin + "/__qc/rpc", (route) =>
       route.continue({
         url: "http://127.0.0.1:" + server.address().port + "/rpc",
       })
     );
-    await page.goto(origin + "/?proxy#" + token);
+    await page.goto(origin + "/?debug");
     await page.waitForFunction(
       () => window.qcWeb || document.body.textContent.includes("初始化失败"),
       null,
@@ -92,6 +207,47 @@ async function main() {
       await page.locator("body").innerText()
     );
     await page.waitForSelector(".web-bar", { timeout: 8000 });
+    assert.equal(await page.evaluate(() => window.newPluginMethod(41)), 42);
+    const settings = await page.evaluate(() => {
+      const app = document.querySelector("#q-app").__vue_app__._instance.proxy;
+      const store = app.utools.dbStorage;
+      const key = "future-setting";
+      localStorage.setItem("qc:store:" + key, "false");
+      const original = store.getItem(key);
+      store.setItem(key, false);
+      const override = store.getItem(key);
+      store.removeItem(key);
+      return [
+        original,
+        override,
+        store.getItem(key),
+        qcWeb.remote.utools.dbStorage.getItem(key),
+        localStorage.getItem("qc:store:" + key),
+      ];
+    });
+    assert.deepEqual(settings, [
+      { enabled: true },
+      false,
+      null,
+      { enabled: true },
+      "false",
+    ]);
+    const filtered = await page.evaluate(async () => {
+      const response = new Promise((resolve) =>
+        utools.onScheduleTrigger(({ code }) => resolve(code))
+      );
+      return [
+        utools.hideMainWindowTypeString("A"),
+        utools.hideMainWindowPasteFile(["test.txt"]),
+        utools.hideMainWindowPasteImage(new Uint8Array([12]))[0],
+        utools.hideMainWindowPasteText("B"),
+        await Promise.race([
+          response,
+          new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]),
+      ];
+    });
+    assert.deepEqual(filtered, ["A", ["test.txt"], 12, "B", "test-only"]);
     const result = await page.evaluate(async () => {
       const obj = quickcommand.counter().add(4).add(7);
       const seen = new Promise((resolve) => obj.notify(resolve));
@@ -131,6 +287,7 @@ async function main() {
       11,
     ]);
     assert.equal(counter.n, 11);
+    await checkCanvas(browser);
     assert.deepEqual(errors, []);
     console.log(
       "跨进程同步调用、方法链、对象身份、循环引用、二进制、异步异常、回调通过"

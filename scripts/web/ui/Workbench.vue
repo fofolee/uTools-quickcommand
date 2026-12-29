@@ -92,9 +92,7 @@
       <div class="results">
         <div v-for="r in filtered" :key="r.name">
           <code :title="r.description">{{ r.name }}</code
-          ><small :class="{ ok: r.available }">{{
-            r.available ? "已接入" : "未接入"
-          }}</small>
+          ><small :class="{ ok: r.available }">{{ statusOf(r) }}</small>
         </div>
       </div>
     </section>
@@ -105,7 +103,7 @@ import { computed, ref } from "vue";
 import { Notify } from "quasar";
 import { generateFlowsCode } from "src/blueprint/runtime";
 import { useCommandManager } from "js/commandManager";
-import apiIndex from "../../plugin/lib/mcp/apiIndex.json";
+import apiIndex from "../../../plugin/lib/mcp/apiIndex.json";
 const props = defineProps({ router: Object, root: Object });
 const web = window.qcWeb,
   count = ref(web.count),
@@ -210,6 +208,21 @@ const api = Object.entries(apiIndex)
   })
   .sort((a, b) => a.name.localeCompare(b.name));
 namespaces.clear();
+const inventory = ref(null);
+if (web.remote)
+  web
+    .call("api.inventory")
+    .then((methods) => {
+      inventory.value = methods;
+    })
+    .catch((e) => Notify.create("无法核对插件 API " + e.message));
+function statusOf(row) {
+  const host = inventory.value?.[row.name];
+  if (row.available) return host === false ? "Web 本地" : "已接入";
+  if (host === true) return "Web 缺失";
+  if (host === false) return "插件未提供";
+  return "未接入";
+}
 const filtered = computed(() =>
   api.filter(
     (r) =>

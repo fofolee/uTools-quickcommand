@@ -1,6 +1,10 @@
 const getuToolsLite = () => {
   var utoolsLite = Object.assign({}, window.lodashM.cloneDeep(utools));
-  // if (utools.isDev()) return utoolsLite
+  return filterLite(utoolsLite);
+};
+
+// The Web adapter filters descriptors to preserve remote handles and getters.
+function filterLite(utoolsLite) {
   const dbBlackList = [
     "db",
     "dbStorage",
@@ -31,6 +35,7 @@ const getuToolsLite = () => {
     });
   Object.freeze(utoolsLite);
   return utoolsLite;
-};
+}
 
 module.exports = getuToolsLite;
+module.exports.filterLite = filterLite;

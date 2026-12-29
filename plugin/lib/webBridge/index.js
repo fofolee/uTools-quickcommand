@@ -8,7 +8,7 @@ const origin = "http://127.0.0.1:18912";
 
 function methods({ utools, quickcommand, quickcomposer }, scratch) {
   return new Map([
-    ...require("./webCapabilities")({ utools }),
+    ...require("./capabilities")({ utools }),
     [
       "host",
       () => ({
@@ -96,7 +96,7 @@ function sessionToken() {
     if (e.code !== "ENOENT") console.warn(e);
   }
 }
-function createBridge(api, token) {
+function createBridge(api, token, forPage) {
   const scratch =
     "qcWebTest_" +
     require("crypto")
@@ -105,11 +105,13 @@ function createBridge(api, token) {
       .digest("hex")
       .slice(0, 20);
   const allowed = methods(api, scratch);
+  let objects;
   if (token.length === 96) {
-    for (const [name, fn] of require("./webObjects")(api))
-      allowed.set(name, fn);
+    allowed.set("api.inventory", () => require("./inventory")(api));
+    objects = require("./objects")(api, forPage);
+    for (const [name, fn] of objects) allowed.set(name, fn);
   }
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const reply = (status, data) => {
       res.writeHead(status, {
         "Content-Type": "application/json",
@@ -153,11 +155,25 @@ function createBridge(api, token) {
       reply(400, { error: e.message });
     }
   });
+  server.once("close", () => objects?.dispose());
+  return server;
 }
-function start(api) {
+// Capture only globals added by the synchronous plugin preload, before any
+// application or page script runs. Never hand a Window object to the codec.
+function capture(api) {
+  const before = new Set(Object.getOwnPropertyNames(api));
+  return () => {
+    const added = Object.getOwnPropertyNames(api).filter(
+      (key) => !before.has(key)
+    );
+    start(api, added);
+  };
+}
+function start(api, added) {
   // App.vue replaces window.utools after preload. Retain the same private
   // roots for later sessions, including explicitly enabled object proxies.
   const { utools, quickcommand, quickcomposer } = api;
+  const forPage = require("./preload")(api, added);
   let server, active;
   function close() {
     server?.close();
@@ -170,7 +186,11 @@ function start(api) {
       if (token === active) return;
       close();
       if (!token) return;
-      const next = createBridge({ utools, quickcommand, quickcomposer }, token);
+      const next = createBridge(
+        { utools, quickcommand, quickcomposer },
+        token,
+        forPage
+      );
       next.on("error", (err) => {
         if (server === next) close();
         if (err.code !== "EADDRINUSE") console.warn(err);
@@ -197,4 +217,4 @@ function start(api) {
     { once: true }
   );
 }
-module.exports = { session, origin, start };
+module.exports = { session, origin, capture };

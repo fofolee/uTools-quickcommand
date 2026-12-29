@@ -39,7 +39,7 @@ async function test() {
     btn = async (s) =>
       page.locator("button").filter({ hasText: s }).first().click();
   try {
-    await page.goto(origin + "/?scratch#" + token);
+    await page.goto(origin + "/?scratch");
     await page.waitForSelector(".bp.editor");
     console.log(await page.locator(".editor strong").first().innerText());
     const shot = async (name) => {

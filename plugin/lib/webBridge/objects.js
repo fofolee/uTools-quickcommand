@@ -1,6 +1,6 @@
 // Never resolve a client supplied property path. A session can only use handles
 // issued from its three roots and values returned by those objects.
-const codec = require("./webCodec");
+const codec = require("./codec");
 const blocked = new Set([
   "prototype",
   "constructor",
@@ -108,20 +108,34 @@ function channel(roots) {
     poll: () => events.splice(0),
   };
 }
-module.exports = function (roots) {
+module.exports = function (roots, forPage) {
   const clients = new Map();
-  return ["roots", "access", "wait", "poll", "close"].map((method) => [
+  function close(key) {
+    const client = clients.get(key);
+    clients.delete(key);
+    client?.dispose?.();
+    return !!client;
+  }
+  const methods = ["roots", "access", "wait", "poll", "close"].map((method) => [
     "objects." + method,
     (key, ...args) => {
       if (typeof key !== "string" || !/^[-a-f0-9]{36}$/.test(key))
         throw Error("无效客户端");
-      if (method === "close") return clients.delete(key);
+      if (method === "close") return close(key);
       if (method === "roots") {
-        if (clients.size >= 16) clients.delete(clients.keys().next().value);
-        clients.set(key, channel(roots));
+        close(key);
+        if (clients.size >= 16) close(clients.keys().next().value);
+        const page = forPage?.();
+        const client = channel(page ? { ...roots, preload: page.api } : roots);
+        client.dispose = page?.dispose;
+        clients.set(key, client);
       }
       if (!clients.has(key)) throw Error("代理会话已失效");
       return clients.get(key)[method](...args);
     },
   ]);
+  methods.dispose = () => {
+    for (const key of clients.keys()) close(key);
+  };
+  return methods;
 };

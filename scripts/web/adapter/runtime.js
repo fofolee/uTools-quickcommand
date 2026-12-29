@@ -2,8 +2,8 @@ import "ses";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
-import { createRunManager, createLogStore } from "../../plugin/lib/run";
-import { runSandboxCode } from "../../plugin/lib/run/sandboxRunner";
+import { createRunManager, createLogStore } from "../../../plugin/lib/run";
+import { runSandboxCode } from "../../../plugin/lib/run/sandboxRunner";
 export function runtime() {
   const manager = createRunManager({
     logStore: createLogStore({ getDir: () => "/logs" }),

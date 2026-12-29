@@ -1,5 +1,5 @@
 import { Notify } from "quasar";
-import plugin from "../../plugin/plugin.json";
+import plugin from "../../../plugin/plugin.json";
 export function createHost(host, call, store) {
   const platform =
     host?.platform ||
@@ -48,8 +48,8 @@ export function createHost(host, call, store) {
     getWindowType: () => "detach",
     isDarkColors: () =>
       host?.dark ?? matchMedia("(prefers-color-scheme: dark)").matches,
-    getUser: () => null,
-    fetchUserPayments: async () => [],
+    getUser: () => host?.user || null,
+    fetchUserPayments: async () => (host?.user ? call("account.products") : []),
     allAiModels: async () => (host ? call("utools.allAiModels") : []),
     onPluginEnter: on("enter"),
     onPluginDetach: on("detach"),

@@ -1,4 +1,4 @@
-import codec from "../../plugin/lib/webCodec";
+import codec from "../../../plugin/lib/webBridge/codec";
 // Legacy synchronous APIs have to return before the caller's next statement.
 // Promise settlement and callback notifications never block the renderer.
 export function connect(call, sync) {

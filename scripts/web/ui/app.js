@@ -8,7 +8,6 @@ import "css/composer.css";
 import "css/markdown.css";
 import "css/monaco.css";
 import "css/qinput.css";
-import Workbench from "./Workbench.vue";
 import App from "src/App.vue";
 import createRouter from "src/router";
 const {
@@ -47,11 +46,15 @@ router.beforeEach((to, from) => {
 });
 app.use(router);
 router.isReady().then(() => {
-  document.body.classList.add("qc-web");
   const root = app.mount("#q-app");
-  const controls = document.createElement("div");
-  document.body.prepend(controls);
-  createApp(Workbench, { router, root }).mount(controls);
+  if (new URLSearchParams(location.search).has("debug")) {
+    document.body.classList.add("qc-web");
+    import("./Workbench.vue").then(({ default: Workbench }) => {
+      const controls = document.createElement("div");
+      document.body.prepend(controls);
+      createApp(Workbench, { router, root }).mount(controls);
+    });
+  }
   window.qcWeb.enter(
     initial.includes(router.currentRoute.value.name)
       ? router.currentRoute.value.name

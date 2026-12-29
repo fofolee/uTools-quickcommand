@@ -65,6 +65,9 @@ module.exports = configure(function (ctx) {
         if (!fs.existsSync(pluginJson)) return;
         const pluginConfig = JSON.parse(fs.readFileSync(pluginJson, "utf8"));
         delete pluginConfig.development;
+        // Ship the desktop entry directly, without the optional debug wrapper.
+        const dir = quasarConf.build.distDir;
+        fs.renameSync(path.join(dir, "main.js"), path.join(dir, "preload.js"));
         fs.writeFileSync(pluginJson, JSON.stringify(pluginConfig, null, 2));
       },
 
@@ -110,7 +113,11 @@ module.exports = configure(function (ctx) {
                 from: "./plugin/",
                 to: ".",
                 globOptions: {
-                  ignore: ["**/*.map", "**/*.gz"],
+                  ignore: [
+                    "**/*.map",
+                    "**/*.gz",
+                    ...(ctx.prod ? ["**/lib/webBridge/**", "**/plugin/preload.js"] : []),
+                  ],
                 },
                 info: {
                   minimized: true,

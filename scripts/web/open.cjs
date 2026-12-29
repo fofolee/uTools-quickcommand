@@ -8,7 +8,7 @@ try {
     Date.now() - fs.statSync(session).mtimeMs > 30000
   )
     throw Error();
-  const url = origin + (token.length === 96 ? "/?proxy#" : "/#") + token;
+  const url = origin + "/";
   if (process.platform === "win32")
     execFileSync("rundll32", ["url.dll,FileProtocolHandler", url]);
   else execFileSync(process.platform === "darwin" ? "open" : "xdg-open", [url]);

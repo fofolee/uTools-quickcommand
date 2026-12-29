@@ -16,6 +16,22 @@ function capabilities({ utools }) {
   const methods = [
     ["commands.snapshot", () => commands(utools)],
     [
+      "account.snapshot",
+      () => {
+        const user = utools.getUser?.();
+        if (!user) return null;
+        const { nickname, avatar, type } = user;
+        return { nickname, avatar, type };
+      },
+    ],
+    [
+      "account.products",
+      async () =>
+        (await utools.fetchUserPayments?.())?.map(({ goods_id }) => ({
+          goods_id,
+        })),
+    ],
+    [
       "system.snapshot",
       () => {
         const os = require("os");

@@ -1,30 +1,26 @@
+import { installPreload } from "./preload";
+import { session } from "./session";
 import { connect } from "./proxy";
 import { storage } from "./storage";
 import { runtime } from "./runtime";
-import lodashM from "../../plugin/lib/shared/lodashMini";
+import lodashM from "../../../plugin/lib/shared/lodashMini";
 import { createHost } from "./host";
 import { installApis } from "./apis";
 
 // Install before loading the catalog, which reads synchronous platform defaults.
 export async function install() {
-  const proxy = new URLSearchParams(location.search).has("proxy");
-  const supplied = (proxy ? /^#([a-f0-9]{96})$/ : /^#([a-f0-9]{64})$/).exec(
-    location.hash
-  )?.[1];
-  const sessionKey = proxy ? "qc-proxy" : "qc-token";
-  const token = supplied || sessionStorage.getItem(sessionKey);
-  if (supplied)
-    history.replaceState(null, "", location.pathname + location.search);
+  const { proxy, binding } = await session();
   async function call(method, ...args) {
-    if (!token) throw Error("请用 dev:web 输出的会话地址连接插件");
-    const response = await fetch("http://127.0.0.1:18913/rpc", {
+    if (!binding) throw Error("当前为离线模式");
+    const response = await fetch("/__qc/rpc", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
+        Authorization: "Bearer " + binding,
       },
       body: JSON.stringify({ method, args }),
       signal: AbortSignal.timeout(30000),
+      keepalive: method === "objects.close",
     });
     const data = await response.json();
     if (!response.ok) throw Error(data.error);
@@ -32,21 +28,28 @@ export async function install() {
   }
   function sync(method, ...args) {
     const req = new XMLHttpRequest();
-    req.open("POST", "http://127.0.0.1:18913/rpc", false);
+    req.open("POST", "/__qc/rpc", false);
     req.setRequestHeader("Content-Type", "application/json");
-    req.setRequestHeader("Authorization", "Bearer " + token);
+    req.setRequestHeader("Authorization", "Bearer " + binding);
     req.send(JSON.stringify({ method, args }));
     const data = JSON.parse(req.responseText);
     if (req.status !== 200) throw Error(data.error);
     return data.result;
   }
   let host;
-  if (token) {
-    sessionStorage.setItem(sessionKey, token);
-    try {
-      host = await call("host");
-    } catch (e) {
-      console.warn("插件未连接", e);
+  if (binding) {
+    // The detached renderer observes a rotated host token asynchronously.
+    for (let i = 0; i < 12; i++) {
+      try {
+        host = await call("host");
+        break;
+      } catch (e) {
+        if (i === 11)
+          throw Error(
+            "无法连接快捷命令开发版，请保持插件后台运行并刷新。" + e.message
+          );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
     }
   }
   const scratch = new URLSearchParams(location.search).has("scratch");
@@ -62,7 +65,12 @@ export async function install() {
       )
     );
   }
-  const { replace, ...store } = storage(snapshot);
+  if (host && !proxy && !scratch) host.user = await call("account.snapshot");
+  const remote = proxy ? connect(call, sync) : null;
+  const { replace, ...store } = storage(
+    snapshot,
+    linked ? remote?.utools.dbStorage : undefined
+  );
   async function refresh() {
     const next = await call("commands.snapshot");
     replace(next);
@@ -85,64 +93,64 @@ export async function install() {
   window.lodashM = lodashM;
   window.processPlatform = platform;
   window.utools = hostApi;
-  const files = installApis(hostApi, host);
-  const remote = proxy ? connect(call, sync) : null;
+  const files = installApis(hostApi, remote?.preload);
+  Object.assign(window, runtime());
   if (remote) {
     // Filter the same privileged members as the desktop facade without
     // cloning remote objects or eagerly invoking their getters.
     const full = window.utools;
-    const excluded = new Set([
-      "db",
-      "dbStorage",
-      "dbCryptoStorage",
-      "removeFeature",
-      "setFeature",
-      "onDbPull",
-      "fetchUserServerTemporaryToken",
-      "isPurchasedUser",
-      "openPurchase",
-      "getUserServerTemporaryToken",
-      "openPayment",
-      "fetchUserPayments",
-      "onPluginEnter",
-      "onPluginOut",
-      "onMainPush",
-      "createBrowserWindow",
-      "team",
-    ]);
-    window.getuToolsLite = () =>
-      Object.freeze(
-        Object.defineProperties(
-          {},
-          Object.fromEntries(
-            Object.entries(Object.getOwnPropertyDescriptors(full)).filter(
-              ([key]) => !excluded.has(key)
-            )
-          )
-        )
+    const { filterLite } = window.getuToolsLite;
+    window.getuToolsLite = () => {
+      const descriptors = Object.getOwnPropertyDescriptors(full);
+      // Only explicitly registered script callbacks should reach the desktop scheduler.
+      if (remote.utools.onScheduleTrigger)
+        descriptors.onScheduleTrigger = Object.getOwnPropertyDescriptor(
+          remote.utools,
+          "onScheduleTrigger"
+        );
+      return Object.freeze(
+        Object.defineProperties({}, filterLite(descriptors))
       );
+    };
     // Keep the browser's own lifecycle and working copies separate from the
     // desktop window. The original roots remain available on qcWeb.remote.
+    const localKeys = new Set([
+      "onPluginEnter",
+      "onPluginDetach",
+      "onPluginOut",
+      "onMainPush",
+      "onScheduleTrigger",
+      "setSubInput",
+      "setSubInputValue",
+      "removeSubInput",
+      "subInputFocus",
+      "subInputBlur",
+      "subInputSelect",
+      "redirect",
+      "outPlugin",
+      "hideMainWindow",
+      "showMainWindow",
+      "setExpendHeight",
+      ...Object.keys(store),
+    ]);
     for (const [name, root] of Object.entries(remote)) {
+      if (name === "preload") continue;
       const target = window[name];
       for (const [key, desc] of Object.entries(
         Object.getOwnPropertyDescriptors(root)
       )) {
-        if (
-          name === "utools" &&
-          (/^(on|setSubInput|removeSubInput|subInput|redirect|outPlugin|hideMainWindow|showMainWindow|setExpendHeight)/.test(
-            key
-          ) ||
-            key in store)
-        )
-          continue;
+        if (name === "utools" && localKeys.has(key)) continue;
         if (name === "quickcommand" && ["userData", "enterData"].includes(key))
           continue;
         Object.defineProperty(target, key, desc);
       }
     }
   }
-  Object.assign(window, runtime());
+  installPreload(remote?.preload);
+  if (!window.openCommandDock)
+    window.openCommandDock = () => {
+      throw Error("请运行 npm run dev:proxy，打开开发版插件后刷新本页");
+    };
   window.qcWeb = {
     remote,
     files,

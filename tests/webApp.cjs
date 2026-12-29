@@ -20,7 +20,7 @@ async function main() {
           path: require("path").join(process.env.QC_SCREENSHOTS, name + ".png"),
         });
     };
-    await page.goto(origin + "/#" + token);
+    await page.goto(origin + "/?debug");
     await page.waitForSelector(".config-page-container");
     const counts = await page.evaluate(async () => {
       const data = await qcWeb.call("commands.snapshot");
@@ -93,7 +93,7 @@ async function main() {
     await block.waitFor();
     await page.waitForTimeout(600);
     assert.ok((await block.boundingBox()).y < rect.y - 100);
-    await page.goto(origin + "/?local");
+    await page.goto(origin + "/?local&debug");
     await page.waitForSelector(".config-page-container");
     const api = await page.evaluate(async () => {
       const { ok, error } = await qcMcp.call("qc_get_environment", {});
