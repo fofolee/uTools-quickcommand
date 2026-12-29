@@ -1,3 +1,4 @@
+import { normalizeAICommand } from "./composer/core/askAI";
 import {
   editableTriggers,
   getDefaultCommand,
@@ -18,6 +19,13 @@ import { utoolsFull, dbManager } from "js/utools.js";
 
 import { editorVersionStore } from "js/editorVersionStore.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
+
+function localModelIds() {
+  const configs = dbManager.getStorage("cfg_aiConfigs") || [];
+  return new Set(
+    configs.filter((c) => c.id != null && c.model).map((c) => String(c.id))
+  );
+}
 
 // 默认命令
 const defaultCommands = importAll(
@@ -98,9 +106,11 @@ export function useCommandManager() {
   // 获取所有的命令
   const getAllQuickCommands = () => {
     state.allQuickCommands = window.lodashM.cloneDeep(defaultCommands);
+    const ids = localModelIds();
     dbManager.getAll("qc_").forEach((x) => {
       if (x.data.features.code.includes("default_")) return;
       if (x.data.program === "quickcompose") x.data.program = "quickcomposer";
+      normalizeAICommand(x.data, ids);
       state.allQuickCommands[x.data.features.code] = x.data;
     });
     getAllQuickCommandTags();
@@ -128,6 +138,7 @@ export function useCommandManager() {
     try {
       const draft = command;
       command = finalizeCommand(draft, draft.features.code);
+      if (command.flows) normalizeAICommand(command, localModelIds());
       draft.features.code = command.features.code;
     } catch (e) {
       showMessage && quickcommand.showMessageBox(e.toString(), "error");
@@ -267,8 +278,10 @@ export function useCommandManager() {
       dataToPushed = parsedData.qc;
     }
 
+    const ids = localModelIds();
     for (const code of Object.keys(dataToPushed)) {
       if (isDefaultCommand(code)) continue;
+      normalizeAICommand(dataToPushed[code], ids);
       dbManager.putDB(dataToPushed[code], "qc_" + code);
     }
 

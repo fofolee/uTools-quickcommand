@@ -24,6 +24,90 @@ const {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
+test("askAI 保留旧消息顺序，支持视觉，流式回调后仍返回完整结果", async () => {
+  const { chat } = require("../plugin/lib/ai");
+  const oldFetch = global.fetch,
+    oldUTools = global.utools;
+  const image = "data:image/png;base64,YQ==";
+  const context = [{ role: "assistant", content: "前文" }];
+  const content = { role: "translate", prompt: "输入", context };
+  let messages,
+    calls = 0;
+  try {
+    global.utools = {
+      allAiModels: async () => [{ id: "vision", vision: true }],
+      ai: async (req, onChunk) => {
+        calls++;
+        messages = req.messages;
+        onChunk({ content: "回" });
+        onChunk({ content: "答" });
+      },
+    };
+    const options = { showProcessBar: false };
+    const config = { apiType: "utools", model: "text" };
+    assert.deepEqual(await chat(content, config, options), {
+      success: true,
+      result: "回答",
+    });
+    assert.match(messages[0].content, /翻译专家/);
+    assert.deepEqual(messages.slice(1), [
+      ...context,
+      { role: "user", content: "输入" },
+    ]);
+    const visual = { ...content, system: "保留格式", images: [image] };
+    assert.match((await chat(visual, config, options)).error, /视觉/);
+    assert.match(
+      (await chat({ ...visual, images: ["bad"] }, config, options)).error,
+      /PNG/
+    );
+    assert.equal(calls, 1);
+    for (const apiType of ["utools", "openai", "ollama"]) {
+      const chunks = [];
+      global.fetch = async (_, req) => {
+        messages = JSON.parse(req.body).messages;
+        return new Response(
+          apiType === "openai"
+            ? 'data: {"choices":[{"delta":{"content":"回"}}]}\ndata: {"choices":[{"delta":{"content":"答"}}]}\ndata: [DONE]\n'
+            : '{"message":{"content":"回"}}\n{"message":{"content":"答"}}\n{"done":true}\n'
+        );
+      };
+      const result = await chat(
+        visual,
+        { apiType, apiUrl: "https://example.invalid", model: "vision" },
+        {
+          ...options,
+          onStream: (s, end) => chunks.push([s, end]),
+        }
+      );
+      assert.deepEqual(result, { success: true, result: "回答" });
+      assert.deepEqual(chunks, [
+        ["回", false],
+        ["答", false],
+        ["", true],
+      ]);
+      assert.match(messages[0].content, /保留格式$/);
+      assert.deepEqual(messages[1], context[0]);
+      if (apiType === "ollama") assert.deepEqual(messages[2].images, ["YQ=="]);
+      else assert.equal(messages[2].content[1].image_url.url, image);
+    }
+    global.fetch = async (url, req) => {
+      assert.equal(url, "http://localhost:11434/api/chat");
+      const body = JSON.parse(req.body);
+      assert.match(body.messages[0].content, /翻译专家/);
+      return new Response('{"message":{"content":"OK"}}\n');
+    };
+    const legacy = await chat(
+      { presetPrompt: "translate", prompt: "原文" },
+      { modelType: "ollama", model: "old", apiUrl: "http://localhost:11434/api/generate" },
+      options
+    );
+    assert.deepEqual(legacy, { success: true, result: "OK" });
+  } finally {
+    global.fetch = oldFetch;
+    global.utools = oldUTools;
+  }
+});
+
 test("图片按服务格式发送，历史记录只存张数", () => {
   const { userMessage } = require("../plugin/lib/ai/images");
   const { sanitizeConversationMessage } = require("../src/js/aiConversationUtils");
@@ -266,6 +350,58 @@ test("已存 AI 配置只执行一次 v1 迁移", () => {
     "http://localhost:11434"
   );
   assert.strictEqual(migrateStoredAIConfigs(storage), false);
+});
+
+test("模型引用跟随设置、失效时回退默认模型、完整地址不拼接", async () => {
+  const { chat, chatAgent, getModels } = require("../plugin/lib/ai");
+  const original = global.fetch;
+  const calls = [];
+  const local = { apiType: "openai", id: "default", model: "default", apiUrl: "https://default.invalid/v1" };
+  let saved = [local, { ...local, id: "saved", model: "second", apiUrl: "https://gateway.invalid/team/v1", apiToken: "local" }];
+  const run = (config) =>
+    chat({ prompt: "测试" }, config, { showProcessBar: false }, () => saved);
+  global.fetch = async (url, req) => {
+    calls.push({
+      url,
+      auth: req.headers.Authorization,
+      model: JSON.parse(req.body).model,
+    });
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    );
+  };
+  try {
+    await run({ ...local, apiUrl: "https://custom.invalid/service" });
+    assert.equal(calls.at(-1).url, "https://custom.invalid/service/chat/completions");
+    await run({configId:"unmatched",apiToken:"ignored",apiUrl:"https://ignored.invalid"});
+    assert.equal(calls.at(-1).model, "default");
+    assert.equal(calls.at(-1).auth, undefined);
+    const ref = { configId: "saved" };
+    await run({
+      ...ref,
+      apiUrl: "https://ignored.invalid",
+      apiToken: "ignored",
+    });
+    assert.equal(calls.at(-1).auth, "Bearer local");
+    assert.equal(calls.at(-1).url, saved[1].apiUrl + "/chat/completions");
+    const exact = "https://gateway.invalid/custom/invoke/?version=3&x=2#";
+    assert.equal(migrateOpenAIBaseUrl(exact), exact);
+    saved = [{ ...saved[1], apiUrl: exact, model: "new" }];
+    for (const config of [ref, {}, saved[0]]) {
+      assert.equal((await run(config)).result, "ok");
+      assert.equal(calls.at(-1).url, exact.slice(0, -1));
+      assert.equal(calls.at(-1).model, "new");
+    }
+    assert.equal((await chatAgent({ prompt: "测试" }, saved[0])).result, "ok");
+    assert.equal(calls.at(-1).url, exact.slice(0, -1));
+    const count = calls.length;
+    assert.match((await getModels(saved[0])).error, /手动填写/);
+    saved = [];
+    assert.equal((await run(ref)).success, false);
+    assert.equal(calls.length, count);
+  } finally {
+    global.fetch = original;
+  }
 });
 
 let failed = 0;

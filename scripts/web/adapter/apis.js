@@ -59,7 +59,7 @@ export function installApis(api, preload) {
       ? api.dbStorage.getItem("cfg_aiConfigs")?.[0] || {}
       : c;
   quickcommand.askAI = (content, c, options) =>
-    chat(content, config(c), options);
+    chat(content, c, options, () => api.dbStorage.getItem("cfg_aiConfigs") || []);
   Object.assign(window, {
     getModelsFromAiApi: getModels,
     askAIAgent: (content, c, options) => chatAgent(content, config(c), options),

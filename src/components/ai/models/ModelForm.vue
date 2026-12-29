@@ -4,11 +4,7 @@
       <q-icon size="21px" color="primary" :name="provider.icon" />
       <strong class="q-ml-sm">{{ provider.label }}</strong>
       <q-space />
-      <DeleteButton
-        label="移除"
-        title="移除模型"
-        @click="$emit('remove')"
-      />
+      <DeleteButton label="移除" title="移除模型" @click="$emit('remove')" />
     </div>
     <small>{{ provider.note }}</small>
     <template v-if="config.apiType !== 'utools'">
@@ -20,6 +16,11 @@
         placeholder="https://api.openai.com/v1"
         @update:model-value="change('apiUrl', $event)"
       />
+      <small>{{
+        exact
+          ? "将原样请求 # 前的完整对话地址，请手动填写模型 ID。"
+          : "使用完整对话地址时，在末尾加 # 可跳过路径拼接。"
+      }}</small>
       <q-input
         v-if="config.apiType === 'openai'"
         outlined
@@ -56,7 +57,7 @@
             size="sm"
             label="获取列表"
             icon="expand_more"
-            :disable="!config.apiUrl"
+            :disable="!config.apiUrl || exact"
           >
             <q-menu v-model="showList" style="width: 300px">
               <ModelList :config="config" @pick="pick" />
@@ -91,6 +92,7 @@ import { providerOf, supportsUTools } from "js/ai/modelConfig";
 import ModelList from "./ModelList.vue";
 const props = defineProps({ config: Object });
 const emit = defineEmits(["patch", "remove"]);
+const exact = computed(() => props.config.apiUrl?.trim().endsWith("#"));
 const provider = computed(() => providerOf(props.config.apiType));
 const reveal = ref(false),
   showList = ref(false);

@@ -5,13 +5,15 @@
       dense
       no-caps
       class="trigger"
-      :class="{ empty: !modelValue.model }"
+      :class="{ empty: !selected.model }"
       icon-right="expand_more"
-      :aria-label="modelValue.model || '选择模型'"
+      :aria-label="selected.model || '选择模型'"
     >
-      <ModelIcon :config="modelValue" class="q-mr-xs" />
+      <ModelIcon :config="selected" class="q-mr-xs" />
       <span class="ellipsis">{{
-        modelValue.name || modelValue.model || "选择模型"
+        selected.name ||
+        selected.model ||
+        (embedded ? "跟随默认模型" : "选择模型")
       }}</span>
       <q-menu
         v-model="open"
@@ -41,7 +43,7 @@
             <ModelList
               :config="{
                 apiType: 'utools',
-                model: modelValue.apiType === 'utools' ? modelValue.model : '',
+                model: selected.apiType === 'utools' ? selected.model : '',
               }"
               @pick="addUTools"
             />
@@ -50,12 +52,16 @@
             <div class="note">
               {{ configs.length ? "切换模型" : "选择接入方式" }}
             </div>
+            <q-item v-if="embedded" clickable @click="choose({})">
+              <q-icon name="sync" size="18px" />
+              <q-item-section class="q-ml-sm">跟随默认模型</q-item-section>
+            </q-item>
             <q-list v-if="configs.length" class="saved">
               <q-item
                 v-for="item in configs"
                 :key="item.id"
                 clickable
-                :active="item.id === modelValue.id"
+                :active="item.id === selected.id"
                 @click="choose(item)"
               >
                 <ModelIcon :config="item" />
@@ -70,7 +76,7 @@
                     }}</q-item-label
                   >
                 </q-item-section>
-                <q-icon v-if="item.id === modelValue.id" name="check" />
+                <q-icon v-if="item.id === selected.id" name="check" />
               </q-item>
             </q-list>
             <q-separator v-if="configs.length" class="q-my-xs" />
@@ -111,14 +117,15 @@
     <q-dialog v-model="settings" @keydown.esc.stop
       ><AIConfig
         :initial-provider="initialProvider"
-        :selected-id="modelValue.id"
+        :selected-id="selected.id"
         @save="onSave"
     /></q-dialog>
   </div>
 </template>
 <script setup>
+import { getUniqueId } from "js/common/uuid";
 import ModelIcon from "./ModelIcon.vue";
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import {
   providers,
   providerOf,
@@ -140,13 +147,23 @@ const configs = ref([]),
   catalog = ref(false),
   settings = ref(false),
   initialProvider = ref("");
+const selected = computed(() => {
+  const config = props.modelValue;
+  if (!props.embedded || !Object.hasOwn(config, "configId")) return config;
+  return (
+    configs.value.find(
+      (c) => c.id != null && String(c.id) === String(config.configId)
+    ) || {}
+  );
+});
 function refresh() {
   configs.value = readConfigs().filter((c) => c.model);
-  // 编排命令保存独立的配置快照，不能在打开时替换。
-  if (props.embedded && props.modelValue.model) return;
-  const id =
-    props.modelValue.id ||
-    (!props.embedded && localStorage.getItem("qc.lastModel"));
+  if (props.embedded) {
+    if (props.modelValue.configId != null && !selected.value.model)
+      emit("update:modelValue", {});
+    return;
+  }
+  const id = props.modelValue.id || localStorage.getItem("qc.lastModel");
   emit(
     "update:modelValue",
     configs.value.find((c) => String(c.id) === String(id)) ||
@@ -155,8 +172,21 @@ function refresh() {
   );
 }
 function choose(item) {
-  if (!props.embedded) localStorage.setItem("qc.lastModel", item.id);
-  emit("update:modelValue", { ...item });
+  if (props.embedded) {
+    if (item.model && !item.id) {
+      // 早期全局配置可能没有 ID，用户明确选择时再补齐。
+      const all = readConfigs();
+      const saved = matchModel(all, item);
+      if (!saved) return refresh();
+      saved.id ||= getUniqueId();
+      saveConfigs(all);
+      item = saved;
+    }
+    emit("update:modelValue", item.model ? { configId: item.id } : {});
+  } else {
+    localStorage.setItem("qc.lastModel", item.id);
+    emit("update:modelValue", { ...item });
+  }
   open.value = false;
 }
 function configure(provider = "") {

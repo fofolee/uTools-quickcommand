@@ -1,3 +1,4 @@
+import { aiCode, parseAI } from "./askAI.js";
 import { restoreOutputs } from "./restoreOutputs.js";
 import { recorded, objectLoop, restorePositions } from "./recognize.js";
 import * as t from "@babel/types";
@@ -130,6 +131,16 @@ export function importScript(source, lookup = () => {}, previous = []) {
       const capture = recorded(call, wait, args);
       if (capture) return capture;
       const def = lookup(op);
+      if (op === "quickcommand.askAI") {
+        const argvs = parseAI(call.arguments, read);
+        if (argvs)
+          return node("extension", def?.label || "AI问答", {
+            op,
+            wait,
+            settings: { argvs },
+            expression: aiCode(argvs),
+          });
+      }
       if (def && !def.component && !def.isControlFlow)
         return node("task", def.label, {
           definition: def.value,

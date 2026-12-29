@@ -4,7 +4,7 @@ const CURRENT_AI_API_URL_VERSION = 2;
 
 function migrateOpenAIBaseUrl(apiUrl) {
   const url = String(apiUrl || "").trim().replace(/\/+$/, "");
-  if (!url) return url;
+  if (!url || url.endsWith("#")) return url;
   if (/\/v1\/(?:chat\/completions|models)$/i.test(url)) {
     return url.replace(/\/(?:chat\/completions|models)$/i, "");
   }

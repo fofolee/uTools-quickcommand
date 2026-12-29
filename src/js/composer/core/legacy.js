@@ -1,3 +1,4 @@
+import { normalizeAINode } from "./askAI.js";
 import {
   flow,
   section,
@@ -281,6 +282,7 @@ export function upgrade(flows, find) {
   });
   for (const f of result)
     for (const n of walk(f.nodes)) {
+      normalizeAINode(n);
       if (n.kind === "call" && n.legacyArgs) {
         const target = result.find((x) => x.id === n.target);
         if (target) {

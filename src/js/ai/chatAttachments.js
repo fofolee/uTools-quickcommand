@@ -1,7 +1,7 @@
 import { readDocument, checkLength } from "./chatFiles";
 import { ref } from "vue";
 
-async function prepare(file) {
+export async function prepareImage(file) {
   if (file.size > 16 * 1024 * 1024) throw Error("单张图片不能超过 16 MB");
   const bitmap = await createImageBitmap(file);
   try {
@@ -42,7 +42,7 @@ export function useChatAttachments(props) {
     try {
       for (const file of Array.from(files)) {
         const item = /^image\/(png|jpeg|webp)$/.test(file.type)
-          ? { name: file.name, url: await prepare(file) }
+          ? { name: file.name, url: await prepareImage(file) }
           : await readDocument(file);
         if (task !== version) return;
         checkLength([...attachments.value, item]);

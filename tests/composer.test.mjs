@@ -529,3 +529,146 @@ import stringOps from "../plugin/lib/quickcomposer/data/string.js";
   await failed.done;
   assert.equal(trace.running.value, null);
 }
+
+import {
+  aiCode,
+  aiForm,
+  normalizeAICommand,
+} from "../src/js/composer/core/askAI.js";
+import { upgrade } from "../src/js/composer/core/legacy.js";
+import { aiCommands } from "../src/js/composer/commands/aiCommands.js";
+{
+  const def = aiCommands.commands[0];
+  const old = {
+    ...def,
+    argvs: {
+      content: {
+        role: "translate",
+        prompt: { __varInputVal__: true, isString: false, value: "input" },
+      },
+      apiConfig: { model: "old", apiType: "utools" },
+    },
+    code: 'quickcommand.askAI({role:"translate",prompt:input},{model:"old",apiType:"utools"})',
+  };
+  const n = upgrade([{ commands: [old] }], () => def)[0].nodes[0];
+  assert.doesNotMatch(n.expression, /old|apiType/);
+  assert.equal(old.argvs.apiConfig.model, "old");
+  const args = aiForm(n.settings.argvs);
+  const invoke = (a) =>
+    Function(
+      "quickcommand",
+      "input",
+      "config",
+      "return " + aiCode(a)
+    )({ askAI: (...values) => values }, "内容", { model: "chosen" });
+  assert.deepEqual(invoke(args), [{ role: "translate", prompt: "内容" }, {}]);
+  const linked = aiForm({ ...args, apiConfig: { configId: "local" } });
+  assert.deepEqual(invoke(aiForm(null, aiCode(linked)))[1], {
+    configId: "local",
+  });
+  assert.doesNotMatch(aiCode(linked), /apiUrl|apiToken|old/);
+  const firstVersion = aiForm({
+    content: { presetPrompt: "summarize", prompt: "原文" },
+    apiConfig: { modelType: "ollama", model: old.argvs.content.prompt },
+  });
+  assert.deepEqual(invoke(firstVersion), [
+    { role: "summarize", prompt: "原文" },
+    {},
+  ]);
+  assert.deepEqual(invoke(aiForm(null, old.code)), invoke(args));
+  const imported =
+    parse(`let input="内容"; let response=await quickcommand.askAI(
+    {prompt:input,role:"translate",context:[{role:"assistant",content:""}]},config,
+    {showProcessBar:false,onStream: (s) => s})`);
+  const ai = imported[0].nodes[0];
+  assert.equal(ai.kind, "extension");
+  const form = aiForm(ai.settings.argvs);
+  assert.equal(form.content.prompt.binding.source, imported[0].locals[0].id);
+  form.content.system.value = "只回答\n原文";
+  form.content.images = ["data:image/png;base64,YQ=="];
+  const [content, model, opts] = invoke(form);
+  assert.deepEqual(content.context, [{ role: "assistant", content: "" }]);
+  assert.equal(content.system, form.content.system.value);
+  assert.deepEqual(content.images, form.content.images);
+  assert.equal(model.model, "chosen");
+  assert.equal(opts.showProcessBar, false);
+  assert.equal(opts.onStream("a"), "a");
+  ai.expression = aiCode(form);
+  assert.match(generateFlowsCode(imported), /await quickcommand.askAI/);
+  assert.equal(
+    parse('await quickcommand.askAI({...args,prompt:"hello"})')[0].nodes[0]
+      .kind,
+    "code"
+  );
+}
+
+{
+  const ask = "quickcommand.askAI";
+  const content = { prompt: "文本", role: "translate" };
+  const snapshot = {
+    id: "own",
+    apiToken: "secret",
+    apiKey: "private",
+    apiUrl: "https://example.invalid",
+    model: "old",
+  };
+  const code =
+    'quickcommand.askAI({prompt:"文本",role:"translate"},' +
+    JSON.stringify(snapshot) +
+    ",{showProcessBar:false})";
+  const legacy = { value: ask, argvs: { content, apiConfig: snapshot }, code };
+  const args = { content, apiConfig: { configId: "own" } };
+  const linked = {
+    kind: "extension",
+    op: ask,
+    settings: { argvs: args },
+    expression: aiCode(args),
+  };
+  const command = {
+    program: "quickcompose",
+    cmd: code,
+    flows: [
+      { commands: [legacy] },
+      {
+        version: 2,
+        nodes: [
+          {
+            kind: "branch",
+            sections: [
+              {
+                nodes: [
+                  linked,
+                  {
+                    ...linked,
+                    disabled: true,
+                    settings: { argvs: legacy.argvs },
+                    expression: code,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  normalizeAICommand(command, new Set(["own"]));
+  assert.deepEqual(legacy.argvs.apiConfig, {});
+  assert.match(legacy.code, /showProcessBar:false/);
+  assert.doesNotMatch(
+    JSON.stringify(command),
+    /secret|private|apiUrl|example.invalid/
+  );
+  assert.deepEqual(linked.settings.argvs.apiConfig, { configId: "own" });
+  assert.match(linked.expression, /own/);
+  const shared = JSON.parse(JSON.stringify(command));
+  normalizeAICommand(shared, new Set(["other"]));
+  assert.doesNotMatch(JSON.stringify(shared), /configId|own/);
+  const imported = parse("await " + code);
+  assert.doesNotMatch(JSON.stringify(imported), /secret|private|apiUrl/);
+  assert.match(generateFlowsCode(imported), /showProcessBar/);
+  const script = { program: "quickcommand", cmd: code };
+  normalizeAICommand(script, new Set());
+  assert.equal(script.cmd, code);
+  console.log("旧编排、分享导入和模型引用回退测试通过");
+}

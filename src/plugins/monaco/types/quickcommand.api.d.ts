@@ -959,7 +959,11 @@ interface quickcommandApi {
       /** 提示词 */
       prompt: string;
       /** 预设角色: 翻译、shell命令生成、总结、润色、扩写 */
-      role?: "translate" | "shell" | "summarize" | "polish" | "expand";
+      role?: "translate" | "shell" | "summarize" | "polish" | "expand" | (string & {});
+      /** 系统提示词，追加在预设角色后 */
+      system?: string;
+      /** 当前轮的图片，最多 4 张 PNG、JPEG 或 WebP 的 Data URL */
+      images?: string[];
       /** 附加的对话上下文 */
       context?: Array<{
         role: "system" | "user" | "assistant";
@@ -967,10 +971,10 @@ interface quickcommandApi {
       }>;
     },
     /** API配置，不传或传入null则使用用户配置的第一个API配置 */
-    apiConfig?: {
+    apiConfig?: null | { configId: string | number } | {
       /** 模型类型：openai/ollama */
       apiType: "openai" | "ollama" | "utools";
-      /** API地址 */
+      /** API 基础地址，完整对话地址可在末尾加 # 跳过路径拼接 */
       apiUrl: string;
       /** API令牌（仅 OpenAI 需要） */
       apiToken?: string;

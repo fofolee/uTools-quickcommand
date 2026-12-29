@@ -231,10 +231,7 @@ const quickcommand = {
   },
 
   askAI: async function (content, apiConfig, options) {
-    if (window.lodashM.isEmpty(apiConfig)) {
-      apiConfig = dbStorage.getItem("cfg_aiConfigs")?.[0] || {};
-    }
-    return await chat(content, apiConfig, options);
+    return chat(content, apiConfig, options, () => dbStorage.getItem("cfg_aiConfigs") || []);
   },
 
   runCode,

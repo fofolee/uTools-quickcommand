@@ -69,8 +69,12 @@
     </template>
     <div v-else-if="modelValue?.type === 'template'" class="chunks">
       <template v-for="(part, i) of modelValue.parts" :key="i">
-        <input
+        <component
+          :is="multiline ? 'textarea' : 'input'"
           v-if="typeof part === 'string'"
+          :rows="
+            multiline ? Math.min(8, part.split('\n').length + 1) : undefined
+          "
           :style="{ width: Math.max(2, part.length + 1) + 'em' }"
           :aria-label="label + ' 文本 ' + (i / 2 + 1)"
           :value="part"
@@ -105,6 +109,18 @@
       rows="3"
       :value="jsonText"
       @input="json($event.target.value)"
+    />
+    <textarea
+      v-else-if="multiline && mode === '文本'"
+      :aria-label="label"
+      rows="3"
+      :value="modelValue?.value ?? ''"
+      :placeholder="placeholder"
+      @blur="cursor(0, $event)"
+      @select="cursor(0, $event)"
+      @keyup="cursor(0, $event)"
+      @click="cursor(0, $event)"
+      @input="edit($event.target.value)"
     />
     <input
       v-else
@@ -145,6 +161,7 @@ const props = defineProps({
   modelValue: Object,
   label: String,
   placeholder: String,
+  multiline: Boolean,
   available: Array,
 });
 const emit = defineEmits(["update:modelValue"]);
@@ -327,7 +344,8 @@ function json(s) {
   border-radius: 10px;
   background: var(--soft);
 }
-.chunks input {
+.chunks input,
+.chunks textarea {
   background: none;
   border: none;
   min-width: 22px;

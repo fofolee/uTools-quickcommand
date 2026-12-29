@@ -2,6 +2,7 @@
   <Binding
     :label="label || '参数'"
     :placeholder="placeholder"
+    :multiline="multiline"
     :model-value="binding"
     @update:model-value="update"
   >
@@ -19,6 +20,7 @@ const props = defineProps({
     modelValue: Object,
     label: String,
     placeholder: String,
+    multiline: Boolean,
     options: { type: Object, default: () => ({}) },
     icon: String,
     noIcon: Boolean,

@@ -1,3 +1,4 @@
+const { buildApiUrl, resolveChatConfig } = require("./config");
 const { userMessage } = require("./images");
 const DOMPurify = require("dompurify");
 const marked = require("marked");
@@ -92,14 +93,6 @@ const API_ENDPOINTS = {
   },
 };
 
-// 构建API URL
-function buildApiUrl(baseUrl, endpoint) {
-  if (!baseUrl.endsWith(endpoint)) {
-    return baseUrl.replace(/\/?$/, endpoint);
-  }
-  return baseUrl;
-}
-
 // 构建请求配置
 function buildRequestConfig(apiConfig) {
   const config = {
@@ -118,8 +111,13 @@ function buildRequestConfig(apiConfig) {
 // 构建请求数据
 function buildRequestData(content, apiConfig) {
   const { model } = apiConfig;
-  const { prompt, role, context = [] } = content;
-  const rolePrompt = ROLE_PROMPTS[role] || role;
+  const { prompt, role = content.presetPrompt, context = [] } = content;
+  const rolePrompt = [
+    Object.hasOwn(ROLE_PROMPTS, role) ? ROLE_PROMPTS[role] : role,
+    content.system,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   const roleMessage = rolePrompt
     ? [
@@ -140,10 +138,7 @@ function buildRequestData(content, apiConfig) {
       content: msg.content,
     })),
     // 添加当前用户消息
-    {
-      role: "user",
-      content: prompt,
-    },
+    userMessage(prompt, content.images, apiConfig.apiType),
   ];
 
   return {
@@ -296,7 +291,7 @@ async function handleStreamResponse(response, apiConfig, onStream) {
  * @param {Object} options - 其他选项
  * @returns {Promise<Object>} 对话响应
  */
-async function chat(content, apiConfig, options = {}) {
+async function chat(content, apiConfig, options = {}, readConfigs) {
   try {
     const {
       showProcessBar = true,
@@ -304,6 +299,7 @@ async function chat(content, apiConfig, options = {}) {
       onFetch = () => {},
     } = options;
 
+    apiConfig = resolveChatConfig(apiConfig, readConfigs);
     // 验证必要参数
     if (apiConfig.apiType === API_TYPES.UTOOLS) {
       if (!content.prompt || !apiConfig.model) {
@@ -318,6 +314,19 @@ async function chat(content, apiConfig, options = {}) {
       }
     }
 
+    // 在打开进度窗和发起请求前检查图片，避免失败时留下悬空窗口。
+    if (content.images != null && !Array.isArray(content.images))
+      throw Error("图片请使用数组传入");
+    const requestData = buildRequestData(content, apiConfig);
+    if (content.images?.length && apiConfig.apiType === API_TYPES.UTOOLS) {
+      const models = await utools.allAiModels();
+      if (!models.find((m) => m.id === apiConfig.model)?.vision)
+        throw Error("请选择支持视觉的 uTools AI 模型");
+    }
+    const url =
+      apiConfig.apiType === API_TYPES.UTOOLS
+        ? null
+        : buildApiUrl(apiConfig.apiUrl, API_ENDPOINTS[apiConfig.apiType].chat);
     let controller;
 
     // 显示进度条
@@ -361,7 +370,7 @@ async function chat(content, apiConfig, options = {}) {
     // 处理 uTools AI 请求
     if (apiConfig.apiType === API_TYPES.UTOOLS) {
       try {
-        const messages = buildRequestData(content, apiConfig).messages;
+        const { messages } = requestData;
         controller = utools.ai(
           {
             model: apiConfig.model,
@@ -410,12 +419,7 @@ async function chat(content, apiConfig, options = {}) {
 
     onFetch(controller);
 
-    const url = buildApiUrl(
-      apiConfig.apiUrl,
-      API_ENDPOINTS[apiConfig.apiType].chat
-    );
     const config = buildRequestConfig(apiConfig);
-    const requestData = buildRequestData(content, apiConfig);
     if (options.iconTask && /^https:\/\/ark\.cn-beijing\.volces\.com\//.test(url) && /deepseek/i.test(apiConfig.model))
       requestData.thinking = { type: "disabled" };
 

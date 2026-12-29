@@ -201,7 +201,10 @@ export default {
   methods: {
     providerOf,
     valid(c) {
-      return c.model && (c.apiType === "utools" || c.apiUrl);
+      return (
+        c.model &&
+        (c.apiType === "utools" || c.apiUrl?.replace(/#$/, "").trim())
+      );
     },
     add(type) {
       const c = createConfig(type);
