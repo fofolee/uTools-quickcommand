@@ -9,6 +9,7 @@ const axios = require("axios");
 const marked = require("marked");
 const { chat, chatAgent, getModels } = require("../ai");
 const { ensureShellPath, runCode } = require("../run/runCodeFile");
+const { clipboardContent } = require("./clipboard");
 const { createUserData } = require("./userData");
 
 const { dbStorage } = utools;
@@ -45,6 +46,13 @@ const getSleepCodeByShell = (ms) => {
 };
 
 const quickcommand = {
+  readClipboardContent() {
+    return clipboardContent(
+      utools.getCopyedFiles(),
+      quickcommand.readClipboardImage,
+      quickcommand.readClipboard
+    );
+  },
   // 模拟复制操作
   simulateCopy: function () {
     window.utools.simulateKeyboardTap("c", ctlKey);

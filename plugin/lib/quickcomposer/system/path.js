@@ -138,6 +138,12 @@ function format(root, dir, base, name, ext) {
 }
 
 module.exports = {
+  withExtension(file, extension) {
+    const ext = extension.replace(/^\./, "");
+    if (!ext || /[\\/]/.test(ext)) throw Error("扩展名无效");
+    const old = path.extname(file);
+    return (old ? file.slice(0, -old.length) : file) + "." + ext;
+  },
   normalize,
   join,
   parse,

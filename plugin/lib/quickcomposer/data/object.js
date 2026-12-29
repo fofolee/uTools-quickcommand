@@ -1,4 +1,6 @@
+const { project } = require("./fields");
 const object = {
+  project,
   // 获取对象属性值
   get: function (obj, key) {
     if (!obj || typeof obj !== "object") return undefined;

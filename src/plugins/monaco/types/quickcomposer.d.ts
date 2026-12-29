@@ -1,5 +1,24 @@
 declare var quickcomposer: quickcomposerApi;
 
+type ListCondition =
+  | string
+  | {
+      field: string;
+      operator:
+        | "==="
+        | "!=="
+        | ">"
+        | "<"
+        | ">="
+        | "<="
+        | "includes"
+        | "startsWith"
+        | "endsWith"
+        | "empty"
+        | "present";
+      value?: unknown;
+    };
+type FieldMapping = Array<{ from: string; to: string }>;
 interface quickcomposerApi {
   data: {
     string: {
@@ -130,20 +149,30 @@ interface quickcomposerApi {
         width: number
       ): string;
     };
+    object: {
+      project(item: object, fields: FieldMapping): unknown;
+    };
     array: {
+      at<T>(items: T[], index?: number): T | undefined;
+      tree<T>(
+        roots: T[] | Record<string, T>,
+        children?: string,
+        leavesOnly?: boolean,
+        parentField?: string
+      ): T[];
       /**
        * 数组过滤
        * @param array 原始数组
        * @param condition 过滤条件
        */
-      filter<T>(array: T[], condition: string): T[];
+      filter<T>(array: T[], condition: ListCondition): T[];
 
       /**
        * 数组映射
        * @param array 原始数组
        * @param transform 转换函数
        */
-      map<T, U>(array: T[], transform: string): U[];
+      map<T, U>(array: T[], transform: string | FieldMapping): U[];
 
       /**
        * 数组排序
@@ -151,7 +180,11 @@ interface quickcomposerApi {
        * @param field 排序字段
        * @param order 排序方式：asc-升序，desc-降序
        */
-      sort<T>(array: T[], field: keyof T, order?: "asc" | "desc"): T[];
+      sort<T>(
+        array: T[],
+        order?: "asc" | "desc" | "shuffle",
+        field?: string
+      ): T[];
 
       /**
        * 数组分组
@@ -172,7 +205,7 @@ interface quickcomposerApi {
        * @param array 原始数组
        * @param condition 查找条件
        */
-      find<T>(array: T[], condition: string): T | undefined;
+      find<T>(array: T[], condition: ListCondition): T | undefined;
 
       /**
        * 数组聚合
@@ -515,6 +548,7 @@ interface quickcomposerApi {
         | "read"
         | "write"
         | "list"
+        | "detect"
         | "stat"
         | "delete"
         | "permission"
@@ -522,7 +556,7 @@ interface quickcomposerApi {
       /** 文件路径 */
       filePath: string;
       /** 读取操作配置 */
-      encoding?: BufferEncoding;
+      encoding?: BufferEncoding | "image" | "auto";
       readMode?: "all" | "start" | "line";
       start?: number;
       length?: number;
@@ -679,6 +713,7 @@ interface quickcomposerApi {
        * @param path 路径
        */
       extname(path: string): string;
+      withExtension(file: string, extension: string): string;
 
       /**
        * 判断是否为绝对路径

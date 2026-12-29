@@ -1,3 +1,4 @@
+import { fileActions } from "../fileActions";
 export const fileCommands = {
   label: "文件操作",
   icon: "folder_open",
@@ -6,6 +7,17 @@ export const fileCommands = {
     {
       value: "quickcomposer.file.operation",
       label: "文件/文件夹操作",
+      presets: fileActions
+        .map(([key, icon, label]) => ({
+          key,
+          icon,
+          label,
+          keywords: key === "detect" ? "文本 二进制" : "",
+        }))
+        .concat([
+          { key: "read:image", label: "读取图片为 Data URL", icon: "image" },
+          { key: "write:image", label: "保存图片 Data URL", icon: "save" },
+        ]),
       component: "FileOperationEditor",
       asyncMode: "await",
       outputs: {

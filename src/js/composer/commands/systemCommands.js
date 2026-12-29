@@ -83,6 +83,14 @@ export const systemCommands = {
           },
         },
         {
+          value: "quickcommand.readClipboardContent",
+          label: "识别剪贴板类型与内容",
+          icon: "content_paste_search",
+          asyncMode: "await",
+          outputs: { label: "剪贴板内容" },
+          hint: "kind 为 file（文件）、directory（目录）、image（图片）、text（文本）或 empty（空）。按类型取 path、files、image 或 text。",
+        },
+        {
           value: "quickcommand.readClipboardImage",
           label: "剪贴板图片",
           icon: "image",
@@ -418,6 +426,16 @@ export const systemCommands = {
               width: "auto",
             },
           ],
+        },
+        {
+          value: "quickcomposer.system.path.withExtension",
+          label: "更换扩展名",
+          icon: "drive_file_rename_outline",
+          config: [
+            { component: "VariableInput", label: "文件路径" },
+            { component: "QInput", label: "新扩展名", placeholder: "jpg" },
+          ],
+          outputs: { label: "新路径" },
         },
         {
           value: "quickcomposer.system.path.extname",

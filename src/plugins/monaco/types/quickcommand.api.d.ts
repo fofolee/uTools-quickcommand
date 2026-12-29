@@ -467,6 +467,14 @@ interface quickcommandApi {
    * 读剪贴板
    */
   readClipboard(): text<string>;
+  /** 优先读取文件、图片，最后读取文本 */
+  readClipboardContent(): {
+    kind: "file" | "directory" | "image" | "text" | "empty";
+    path?: string;
+    files?: Array<{ path: string; isDirectory: boolean }>;
+    image?: string;
+    text?: string;
+  };
 
   /**
    * 读剪贴板图片

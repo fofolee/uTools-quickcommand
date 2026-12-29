@@ -518,6 +518,22 @@ async function stat(config) {
   }
 }
 
+function bomEncoding(bytes) {
+  const bom = bytes.subarray(0, 3).toString("hex");
+  if (bom.startsWith("fffe")) return "utf16le";
+  if (bom.startsWith("feff")) return "utf16be";
+  return bom === "efbbbf" ? "utf8" : null;
+}
+function imageMime(bytes) {
+  const magic = bytes.subarray(0, 12).toString("hex");
+  if (magic.startsWith("89504e470d0a1a0a")) return "image/png";
+  if (magic.startsWith("ffd8ff")) return "image/jpeg";
+  if (magic.startsWith("47494638")) return "image/gif";
+  if (magic.startsWith("424d") && bytes[6] === 0) return "image/bmp";
+  if (magic.startsWith("52494646") && magic.endsWith("57454250"))
+    return "image/webp";
+}
+
 /**
  * 统一的文件操作入口
  */
@@ -525,9 +541,60 @@ async function operation(config) {
   const { operation: op } = config;
 
   switch (op) {
+    case "detect": {
+      const statInfo = await stat(config);
+      if (!statInfo.isFile)
+        return {
+          kind: statInfo.isDirectory ? "directory" : "missing",
+          isText: false,
+        };
+      const head = await read({
+        filePath: config.filePath,
+        readMode: "start",
+        start: 0,
+        length: 4096,
+      });
+      const extension = path.extname(config.filePath).toLowerCase();
+      const mime = imageMime(head);
+      if (mime) return { kind: "image", isText: false, mime, extension };
+      const encoding = bomEncoding(head);
+      const isText =
+        !!encoding ||
+        !head.some(
+          (byte) => byte < 8 || (byte > 13 && byte < 32 && byte !== 27)
+        );
+      return { kind: isText ? "text" : "binary", isText, encoding, extension };
+    }
     case "read":
+      if (config.encoding === "auto") {
+        const bytes = await read({ filePath: config.filePath });
+        const encoding = bomEncoding(bytes);
+        if (!encoding) return bytes.toString("utf8");
+        if (encoding === "utf8") return bytes.subarray(3).toString("utf8");
+        const body = bytes.subarray(2);
+        if (encoding === "utf16be") body.swap16();
+        return body.toString("utf16le");
+      }
+      if (config.encoding === "image") {
+        const bytes = await read({ filePath: config.filePath });
+        const mime = imageMime(bytes);
+        if (!mime) throw Error("不支持此图片格式");
+        return "data:" + mime + ";base64," + bytes.toString("base64");
+      }
       return await read(config);
     case "write":
+      if (config.encoding === "image") {
+        const match =
+          /^data:(image\/[a-z]+);base64,([a-zA-Z0-9+/]+={0,2})$/i.exec(
+            config.content
+          );
+        if (!match) throw Error("需要图片 Data URL");
+        const content = Buffer.from(match[2], "base64");
+        if (imageMime(content) !== match[1].toLowerCase())
+          throw Error("图片格式不匹配或不支持");
+        await write({ ...config, content, encoding: undefined, flag: "w" });
+        return config.filePath;
+      }
       return await write(config);
     case "list":
       return await list(config);

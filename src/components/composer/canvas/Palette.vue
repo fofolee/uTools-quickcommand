@@ -28,7 +28,12 @@
             v-for="a in g.commands"
             :key="a.value"
             draggable="true"
-            @dragstart="$event.dataTransfer.setData('application/x-quickcommand-action', a.value)"
+            @dragstart="
+              $event.dataTransfer.setData(
+                'application/x-quickcommand-action',
+                a.value
+              )
+            "
             @click="$emit('insert', a.value)"
           >
             <q-icon
@@ -95,14 +100,25 @@ const groups = computed(() => {
   return sets
     .map((g) => ({
       ...g,
-      commands: g.commands.filter(
-        (a) =>
-          !(g.label !== "基础" && a.value === "quickcomposer.invoke") &&
-          (!word ||
-            a.label?.toLowerCase().includes(word) ||
-            a.value.toLowerCase().includes(word) ||
-            window.pinyinMatch?.match(a.label, word))
-      ),
+      commands: g.commands.flatMap((a) => {
+        if (g.label !== "基础" && a.value === "quickcomposer.invoke") return [];
+        if (!word) return [a];
+        const match = (x) =>
+          x.label?.toLowerCase().includes(word) ||
+          x.keywords?.toLowerCase().includes(word) ||
+          x.value.toLowerCase().includes(word) ||
+          window.pinyinMatch?.match(x.label, word);
+        if (match(a)) return [a];
+        if (a.presets)
+          return a.presets
+            .map((p) => ({ ...p, value: a.value + "::" + p.key }))
+            .filter(match);
+        return a.component
+          ? []
+          : (a.subCommands || [])
+              .filter(match)
+              .map((s) => ({ ...s, icon: s.icon || a.icon }));
+      }),
     }))
     .filter((g) => g.commands.length);
 });

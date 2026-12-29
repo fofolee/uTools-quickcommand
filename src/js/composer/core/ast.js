@@ -101,6 +101,18 @@ export function value(input, ports) {
 }
 export function test(rule, ports) {
   const left = value(rule.left, ports);
+  if (rule.operator === "empty" || rule.operator === "nonempty") {
+    const length = t.optionalMemberExpression(
+      left,
+      identifier("length"),
+      false,
+      true
+    );
+    return t.unaryExpression(
+      "!",
+      rule.operator === "empty" ? length : t.unaryExpression("!", length)
+    );
+  }
   if (rule.operator === "truthy") return left;
   if (rule.operator === "falsy") return t.unaryExpression("!", left);
   return t.binaryExpression(rule.operator, left, value(rule.right, ports));

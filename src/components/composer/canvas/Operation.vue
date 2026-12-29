@@ -19,15 +19,24 @@
         :model-value="n.op"
         @update:model-value="select"
       />
-      <Field
-        v-for="(f, i) of schema"
-        :key="n.op + i"
-        :f="f"
-        :fallback="'参数 ' + (i + 1)"
-        :model-value="n.inputs[i]"
-        @update:model-value="set(i, $event)"
-      />
-      <small v-if="!schema.length">此操作无需参数</small>
+      <small v-if="sub?.hint">{{ sub.hint }}</small>
+      <template v-for="(f, i) of schema" :key="n.op + i">
+        <ListField
+          v-if="f.layout"
+          :f="f"
+          :input="n.inputs[i]"
+          :source="n.inputs[0]"
+          @update="set(i, $event)"
+        />
+        <Field
+          v-else
+          :f="f"
+          :fallback="'参数 ' + (i + 1)"
+          :model-value="n.inputs[i]"
+          @update:model-value="set(i, $event)"
+        />
+      </template>
+      <small v-if="!schema.length && !sub?.hint">此操作无需参数</small>
     </template>
   </div>
 </template>
@@ -36,6 +45,7 @@ import Picker from "./Picker.vue";
 import ScriptPad from "./ScriptPad.vue";
 import { computed } from "vue";
 import * as editors from "js/composer/cardComponents";
+import ListField from "./ListField.vue";
 import Field from "./Field.vue";
 import { fields, lookup, defaults } from "js/composer/catalog";
 
@@ -44,6 +54,9 @@ const n = computed(() => props.draft);
 
 const definition = computed(() =>
   lookup(props.draft.definition || props.draft.op)
+);
+const sub = computed(() =>
+  definition.value?.subCommands?.find((s) => s.value === n.value.op)
 );
 const schema = computed(() => fields(definition.value, props.draft.op));
 const editor = computed(
@@ -73,10 +86,17 @@ function set(i, v) {
 }
 function select(op) {
   const n = props.draft;
+  const keep =
+    /^quickcomposer\.data\.(array|object)\./.test(n.op) && n.inputs[0];
   n.op = op;
+  if (definition.value.subCommands?.some((s) => s.asyncMode))
+    n.wait = sub.value?.asyncMode || definition.value.asyncMode;
   delete n.original;
   n.inputs = defaults(definition.value, op).map((v, i) =>
-    i < (definition.value.config || []).length ? n.inputs[i] : v
+    i < (definition.value.config || []).length ||
+    (i === 0 && keep && schema.value[0]?.component === "VariableInput")
+      ? n.inputs[i]
+      : v
   );
   n.fields = [];
   if (n.output)

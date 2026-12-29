@@ -1,5 +1,23 @@
 import { newVarInputVal } from "js/composer/varInputValManager";
 
+const collection = {
+  label: "数据列表",
+  component: "VariableInput",
+  disableToggleType: true,
+  defaultValue: newVarInputVal("var"),
+};
+const projection = {
+  component: "VariableInput",
+  label: "字段映射",
+  defaultValue: [{ from: "", to: "" }],
+  layout: "project",
+};
+const predicate = {
+  component: "VariableInput",
+  label: "筛选条件",
+  defaultValue: { field: "", operator: "===", value: "" },
+  layout: "condition",
+};
 export const dataCommands = {
   label: "数据处理",
   icon: "format_color_text",
@@ -465,6 +483,47 @@ export const dataCommands = {
           ],
         },
         {
+          value: "quickcomposer.data.array.at",
+          label: "取第一项、最后一项或指定项",
+          icon: "format_list_numbered",
+          config: [
+            collection,
+            {
+              component: "NumberInput",
+              label: "位置",
+              defaultValue: 0,
+              layout: "index",
+            },
+          ],
+          outputs: { label: "选中项" },
+        },
+        {
+          value: "quickcomposer.data.array.tree",
+          label: "展开树形数据",
+          icon: "account_tree",
+          config: [
+            { ...collection, label: "根节点列表或根节点集合" },
+            {
+              component: "QInput",
+              label: "子列表字段",
+              defaultValue: "children",
+              layout: "field",
+            },
+            {
+              component: "CheckButton",
+              label: "仅保留叶子节点",
+              defaultValue: true,
+            },
+            {
+              label: "附带父级字段（可选）",
+              component: "QInput",
+              placeholder: "例如 name，结果存入 parent",
+              defaultValue: "",
+            },
+          ],
+          outputs: { label: "展开后的列表" },
+        },
+        {
           value: "quickcomposer.data.array.length",
           label: "获取长度",
           icon: "straighten",
@@ -665,7 +724,8 @@ export const dataCommands = {
         },
         {
           value: "quickcomposer.data.array.filter",
-          label: "过滤(filter)",
+          label: "筛选列表",
+          keywords: "过滤",
           icon: "filter_alt",
           config: [
             {
@@ -678,13 +738,7 @@ export const dataCommands = {
               placeholder:
                 '[{"id":1,"name":"张三","age":20},{"id":2,"name":"李四","age":18}]',
             },
-            {
-              label: "过滤条件",
-              component: "VariableInput",
-              icon: "code",
-              width: 12,
-              placeholder: "age > 18",
-            },
+            predicate,
           ],
           outputs: {
             label: "过滤后的数组",
@@ -694,7 +748,7 @@ export const dataCommands = {
         },
         {
           value: "quickcomposer.data.array.map",
-          label: "映射(map)",
+          label: "提取与映射字段",
           icon: "transform",
           config: [
             {
@@ -707,13 +761,7 @@ export const dataCommands = {
               placeholder:
                 '[{"id":1,"name":"张三","age":20},{"id":2,"name":"李四","age":18}]',
             },
-            {
-              label: "转换函数",
-              component: "VariableInput",
-              icon: "code",
-              placeholder: "name",
-              width: 12,
-            },
+            projection,
           ],
           outputs: {
             label: "映射后的数组",
@@ -735,13 +783,7 @@ export const dataCommands = {
               width: 12,
               placeholder: '[{"id":1,"name":"张三"},{"id":2,"name":"李四"}]',
             },
-            {
-              label: "查找条件",
-              component: "VariableInput",
-              icon: "code",
-              width: 12,
-              placeholder: "id === 1",
-            },
+            predicate,
           ],
           outputs: {
             label: "查找的元素",
@@ -827,6 +869,8 @@ export const dataCommands = {
             },
             {
               label: "排序字段(可选)",
+              layout: "field",
+              defaultValue: "",
               component: "VariableInput",
               icon: "key",
               width: 4,
@@ -861,6 +905,13 @@ export const dataCommands = {
             suggestName: "newObject",
             typeName: "对象",
           },
+        },
+        {
+          value: "quickcomposer.data.object.project",
+          label: "提取与重命名字段",
+          icon: "drive_file_rename_outline",
+          config: [{ ...collection, label: "原始对象" }, projection],
+          outputs: { label: "转换结果" },
         },
         {
           value: "quickcomposer.data.object.get",

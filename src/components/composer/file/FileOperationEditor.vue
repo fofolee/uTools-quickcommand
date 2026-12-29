@@ -25,12 +25,24 @@
       }"
     />
 
+    <small v-if="argvs.operation === 'detect'"
+      >读取文件头判断文本、图片或二进制。用 isText 判断是否为文本，kind
+      查看类型。</small
+    >
+    <small
+      v-if="
+        ['read', 'write'].includes(argvs.operation) &&
+        argvs.encoding === 'image'
+      "
+      >图片 Data URL 支持 PNG、JPEG、GIF、WebP 和
+      BMP。写入时覆盖目标文件。</small
+    >
     <!-- 读取操作配置 -->
     <template v-if="argvs.operation === 'read'">
       <div class="row q-gutter-sm">
         <q-select
           :model-value="argvs.encoding || 'Buffer'"
-          :options="encodingOptions"
+          :options="readEncodings"
           label="编码"
           dense
           options-dense
@@ -41,6 +53,7 @@
           @update:model-value="updateArgvs('encoding', $event)"
         />
         <q-select
+          v-if="!['auto', 'image'].includes(argvs.encoding)"
           v-model="argvs.readMode"
           :options="readModeOptions"
           label="读取模式"
@@ -53,7 +66,10 @@
           @update:model-value="updateArgvs('readMode', $event)"
         />
         <NumberInput
-          v-if="argvs.readMode === 'start'"
+          v-if="
+            !['auto', 'image'].includes(argvs.encoding) &&
+            argvs.readMode === 'start'
+          "
           :model-value="argvs.start"
           @update:model-value="updateArgvs('start', $event)"
           label="起始位置"
@@ -61,7 +77,10 @@
           class="col"
         />
         <NumberInput
-          v-if="argvs.readMode === 'start'"
+          v-if="
+            !['auto', 'image'].includes(argvs.encoding) &&
+            argvs.readMode === 'start'
+          "
           :model-value="argvs.length"
           @update:model-value="updateArgvs('length', $event)"
           label="读取长度"
@@ -87,6 +106,7 @@
           @update:model-value="updateArgvs('encoding', $event)"
         />
         <q-select
+          v-if="argvs.encoding !== 'image'"
           v-model="argvs.writeMode"
           :options="writeModeOptions"
           label="写入模式"
@@ -304,6 +324,7 @@ const ENCODING_OPTIONS = [
   { label: "Big5", value: "big5" },
   { label: "ASCII", value: "ascii" },
   { label: "Latin1", value: "latin1" },
+  { label: "图片 Data URL", value: "image" },
   { label: "Base64", value: "base64" },
   { label: "Hex", value: "hex" },
 ];
@@ -360,6 +381,10 @@ export default defineComponent({
     return {
       actions: fileActions,
       encodingOptions: ENCODING_OPTIONS,
+      readEncodings: [
+        { label: "自动文本（UTF-8 / BOM）", value: "auto" },
+        ...ENCODING_OPTIONS,
+      ],
       readModeOptions: READ_MODE_OPTIONS,
       writeModeOptions: WRITE_MODE_OPTIONS,
       writeFlagOptions: WRITE_FLAG_OPTIONS,
@@ -367,9 +392,10 @@ export default defineComponent({
       operationTypeOptions: OPERATION_TYPE_OPTIONS,
       transferOperationOptions: TRANSFER_OPERATION_OPTIONS,
       defaultArgvs: {
-        operation: "read",
+        operation: this.modelValue.preset?.split(":")[0] || "read",
         filePath: this.modelValue.initialInput || newVarInputVal("str"),
-        encoding: "utf8",
+        content: this.modelValue.initialContent,
+        encoding: this.modelValue.preset?.split(":")[1] || "utf8",
         readMode: "all",
         start: 0,
         length: 100,
@@ -479,6 +505,8 @@ export default defineComponent({
 
       // 特殊处理
       if (key === "operation") {
+        if (value === "write" && argvs.encoding === "auto")
+          argvs.encoding = "utf8";
         switch (value) {
           case "list":
             argvs.targetType = "directory";
@@ -551,6 +579,7 @@ export default defineComponent({
   justify-content: center;
   border: 1px solid var(--edge);
   border-radius: 10px;
+  padding-inline: 3px;
   min-height: 40px;
 }
 .file-actions button.on {

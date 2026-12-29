@@ -66,19 +66,28 @@ export function create(value, flows) {
       output: port(),
     });
   }
+  const [base, preset] = value.split("::");
+  value = base;
   const d = lookup(value);
   const op =
     d.subCommands?.find((s) => s.value === value)?.value ||
     d.subCommands?.[0]?.value ||
     value;
-  const common = { wait: d.asyncMode, definition: value };
+  const common = {
+    wait: d.subCommands?.find((s) => s.value === op)?.asyncMode || d.asyncMode,
+    definition: value,
+  };
   if (!d.neverHasOutput)
     common.output = port(
       d.subCommands?.find((s) => s.value === op)?.outputs?.label ||
         d.outputs?.label
     );
   if (d.component)
-    return node("extension", d.label, { ...common, op: value, settings: {} });
+    return node("extension", d.label, {
+      ...common,
+      op: value,
+      settings: preset ? { preset } : {},
+    });
   return node("task", d.label, { ...common, op, inputs: defaults(d, op) });
 }
 export function sample() {

@@ -1,3 +1,4 @@
+const { field, matches, project } = require("./fields");
 function setOperation(a, b, field, operation) {
   const key = (item) => (field === undefined ? item : item?.[field]);
   const right = new Set(b.map(key));
@@ -14,6 +15,39 @@ function setOperation(a, b, field, operation) {
 }
 
 const array = {
+  at(items, index = 0) {
+    if (!Array.isArray(items)) return undefined;
+    if (!Number.isInteger(index)) throw Error("位置必须为整数");
+    return items.at(index);
+  },
+  // A tree can start at a single node, a list or a dictionary of roots.
+  tree(roots, children = "children", leavesOnly = true, parentField = "") {
+    if (!children) throw Error("请填写子列表字段");
+    const list = Array.isArray(roots)
+      ? roots
+      : roots && typeof roots === "object"
+      ? field(roots, children) !== undefined
+        ? [roots]
+        : Object.values(roots)
+      : [];
+    const stack = list.map((item) => ({ item })).reverse(),
+      out = [],
+      seen = new Set();
+    while (stack.length) {
+      const { item, parent } = stack.pop();
+      if (!item || typeof item !== "object" || seen.has(item)) continue;
+      seen.add(item);
+      const next = field(item, children);
+      if (!Array.isArray(next) || !leavesOnly)
+        out.push(
+          parentField ? { ...item, parent: field(parent, parentField) } : item
+        );
+      if (Array.isArray(next))
+        for (let i = next.length - 1; i >= 0; i--)
+          stack.push({ item: next[i], parent: item });
+    }
+    return out;
+  },
   group(items, field) {
     const groups = Object.create(null);
     for (const item of items) (groups[item[field]] ??= []).push(item);
@@ -46,6 +80,8 @@ const array = {
   },
   // 安全的条件解析器
   _parseCondition: function (item, condition) {
+    if (condition && typeof condition === "object")
+      return matches(item, condition);
     // 支持的操作符
     const operators = {
       "===": (a, b) => a === b,
@@ -76,11 +112,16 @@ const array = {
             : /^[a-zA-Z0-9_]+$/.test(left)
             ? item[left]
             : this._parseValue(left);
-          const rightValue = right.includes(".")
-            ? right.split(".").reduce((obj, key) => obj[key], item)
-            : /^[a-zA-Z0-9_]+$/.test(right)
-            ? item[right]
-            : this._parseValue(right);
+          const rightValue =
+            /^(?:-?\d+(?:\.\d+)?|true|false|null|undefined|".*"|'.*')$/.test(
+              right
+            )
+              ? this._parseValue(right)
+              : right.includes(".")
+              ? right.split(".").reduce((obj, key) => obj[key], item)
+              : /^[a-zA-Z0-9_]+$/.test(right)
+              ? item[right]
+              : this._parseValue(right);
           return func(leftValue, rightValue);
         }
       }
@@ -117,6 +158,8 @@ const array = {
   // 数组映射
   map: function (array, transform) {
     if (!Array.isArray(array)) return [];
+    if (Array.isArray(transform))
+      return array.map((item) => project(item, transform));
     return array.map((item) => {
       if (/^[a-zA-Z0-9_.]+$/.test(transform)) {
         return transform.split(".").reduce((obj, key) => obj?.[key], item);
@@ -129,9 +172,16 @@ const array = {
   sort: function (array, order = "asc", key) {
     if (!Array.isArray(array)) return [];
     if (order === "shuffle") return this.shuffle(array);
+    const get = (item) => {
+      if (!key) return item;
+      if (Object.prototype.hasOwnProperty.call(item ?? {}, key))
+        return item[key];
+      if (typeof key === "string" && (key.includes(".") || key.includes("[")))
+        return field(item, key);
+    };
     return [...array].sort((a, b) => {
-      const valueA = key ? a[key] : a;
-      const valueB = key ? b[key] : b;
+      const valueA = get(a),
+        valueB = get(b);
 
       if (typeof valueA === "string" && typeof valueB === "string") {
         return order === "asc"

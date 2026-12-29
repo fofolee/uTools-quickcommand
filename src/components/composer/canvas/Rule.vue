@@ -10,7 +10,7 @@
       "
     />
     <Binding
-      v-if="!['truthy', 'falsy'].includes(rule.operator)"
+      v-if="!['truthy', 'falsy', 'empty', 'nonempty'].includes(rule.operator)"
       label="比较值"
       v-model="rule.right"
     />
@@ -25,6 +25,8 @@ const rule = computed(() => props.modelValue);
 const options = {
   truthy: "为真",
   falsy: "为假",
+  empty: "列表或文本为空",
+  nonempty: "列表或文本不为空",
   "===": "等于",
   "!==": "不等于",
   ">": "大于",

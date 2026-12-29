@@ -1,7 +1,20 @@
 <template>
   <div>
     <div class="q-pt-sm">
+      <div class="line q-mb-sm" v-if="upstream.length || argvs.configInput">
+        <q-space /><button class="jump" @click="toggleConfig">
+          <q-icon name="link" />
+          {{ argvs.configInput ? "选择模型" : "引用配置" }}
+        </button>
+      </div>
+      <VariableInput
+        v-if="argvs.configInput"
+        label="模型配置"
+        :model-value="argvs.configInput"
+        @update:modelValue="updateArgvs('configInput', $event)"
+      />
       <ModelPicker
+        v-else
         embedded
         :model-value="argvs.apiConfig"
         @update:modelValue="updateArgvs('apiConfig', $event)"
@@ -34,6 +47,7 @@ import { stringifyArgv } from "js/composer/formatString";
 import ModelPicker from "components/ai/models/ModelPicker.vue";
 export default defineComponent({
   name: "AskAIEditor",
+  inject: { upstream: { default: () => [] } },
   props: {
     modelValue: Object,
   },
@@ -70,10 +84,20 @@ export default defineComponent({
     },
   },
   methods: {
+    toggleConfig() {
+      if (this.argvs.configInput) return this.updateArgvs("configInput", null);
+      const p = this.upstream.at(-1);
+      this.updateArgvs("configInput", {
+        ...newVarInputVal("var", p.symbol),
+        binding: { type: "reference", source: p.id },
+      });
+    },
     generateCode(argvs = this.argvs) {
-      return `${this.modelValue.value}(${stringifyArgv(
-        argvs.content
-      )}, ${JSON.stringify(argvs.apiConfig)})`;
+      return `${this.modelValue.value}(${stringifyArgv(argvs.content)}, ${
+        argvs.configInput
+          ? stringifyArgv(argvs.configInput)
+          : JSON.stringify(argvs.apiConfig)
+      })`;
     },
     getSummary(argvs) {
       return "问AI：" + stringifyArgv(argvs.content.prompt);

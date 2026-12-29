@@ -17,7 +17,7 @@ export function sample(value, label = "") {
     if (--remaining < 0 || depth > 10) return omit("已截断");
     if (typeof v === "string") {
       if (
-        /["'](?:password|token|secret|api[_-]?key|authorization|cookie)["']\s*:/i.test(
+        /["'](?:password|(?:api[_-]?)?token|secret|api[_-]?key|authorization|cookie)["']\s*:/i.test(
           v
         )
       )

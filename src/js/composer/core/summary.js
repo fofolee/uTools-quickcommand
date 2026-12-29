@@ -64,8 +64,12 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
     return t
       ? [
           show(t.left),
-          { truthy: "为真", falsy: "为假" }[t.operator] || t.operator,
-          ...(["truthy", "falsy"].includes(t.operator) ? [] : [show(t.right)]),
+          { truthy: "为真", falsy: "为假", empty: "为空", nonempty: "不为空" }[
+            t.operator
+          ] || t.operator,
+          ...(["truthy", "falsy", "empty", "nonempty"].includes(t.operator)
+            ? []
+            : [show(t.right)]),
         ].join(" ")
       : "";
   }

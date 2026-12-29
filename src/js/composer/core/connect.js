@@ -4,15 +4,21 @@ export function connectInput(n, previous, schema = []) {
   const [p] = results(previous);
   if (!p) return;
   const ref = reference(p.id);
+  const clipboard = previous.op === "quickcommand.readClipboardContent";
+  const detected =
+    previous.op === "quickcomposer.file.operation" &&
+    previous.settings?.argvs?.operation === "detect";
   switch (n.kind) {
     case "set":
     case "return":
     case "log":
-    case "switch":
       n.input = ref;
       break;
+    case "switch":
+      n.input = clipboard || detected ? reference(p.id, "kind") : ref;
+      break;
     case "branch":
-      n.sections[0].test.left = ref;
+      n.sections[0].test.left = detected ? reference(p.id, "isText") : ref;
       break;
     case "repeat":
       if (
@@ -51,6 +57,18 @@ export function connectInput(n, previous, schema = []) {
         value: p.symbol,
         binding: ref,
       };
+      if (clipboard && n.op === "quickcomposer.file.operation") {
+        if (n.settings.preset === "write:image") {
+          n.settings.initialContent = {
+            ...v,
+            binding: reference(p.id, "image"),
+            value: p.symbol + ".image",
+          };
+          return;
+        }
+        v.binding = reference(p.id, "path");
+        v.value = p.symbol + ".path";
+      }
       if (n.op === "ubrowser")
         n.settings.argvs = { goto: { url: v }, operations: [], run: {} };
       if (n.op === "quickcomposer.file.operation" || n.op === "axios")

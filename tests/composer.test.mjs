@@ -229,3 +229,122 @@ import { fieldValue } from "../src/js/composer/core/ast.js";
   assert.throws(() => execute("test"), /找不到上游/);
   console.log("编排字段、变量标签、分支和循环调试、单步复用通过");
 }
+
+import listOps from "../plugin/lib/quickcomposer/data/array.js";
+import objectOps from "../plugin/lib/quickcomposer/data/object.js";
+import pathOps from "../plugin/lib/quickcomposer/system/path.js";
+import fileOps from "../plugin/lib/quickcomposer/file/operation.js";
+import clipboard from "../plugin/lib/quickcommand/clipboard.js";
+import nodeFs from "node:fs/promises";
+import nodeOs from "node:os";
+import nodePath from "node:path";
+{
+  const roots = {
+    bar: {
+      name: "书签",
+      children: [
+        {
+          name: "资料",
+          children: [
+            { name: "教程", meta: { score: 1 }, url: "https://example.org/1" },
+            { name: "文档", meta: { score: 2 }, url: "https://example.org/2" },
+          ],
+        },
+        { children: [] },
+      ],
+    },
+  };
+  const items = listOps.tree(roots, "children", true, "name");
+  assert.equal(items.length, 2);
+  assert.equal(listOps.at(items).parent, "资料");
+  assert.equal(listOps.at(items, -1).name, "文档");
+  assert.equal(listOps.at([], 0), undefined);
+  assert.equal(
+    listOps.filter(items, { field: "meta.score", operator: ">", value: 1 })
+      .length,
+    1
+  );
+  assert.equal(
+    listOps.find(items, { field: "url", operator: "endsWith", value: "/1" })
+      .name,
+    "教程"
+  );
+  assert.equal(listOps.find(items, "meta.score === 2").name, "文档");
+  assert.deepEqual(listOps.map(items, "name"), ["教程", "文档"]);
+  const rows = [
+    { from: "name", to: "title" },
+    { from: "url", to: "description" },
+  ];
+  assert.deepEqual(
+    listOps.map(listOps.sort(items, "desc", "meta.score"), rows)[0],
+    { title: "文档", description: "https://example.org/2" }
+  );
+  assert.deepEqual(objectOps.project(items[0], rows), {
+    title: "教程",
+    description: "https://example.org/1",
+  });
+  assert.throws(() => objectOps.project(items[0], [rows[0], rows[0]]), /重复/);
+  assert.equal(
+    objectOps.project({ list: [{ "a.b": 0 }] }, [
+      { from: 'list[0]["a.b"]', to: "" },
+    ]),
+    0
+  );
+  assert.equal(
+    pathOps.withExtension("/mp4/demo.clip.mov", "jpg"),
+    "/mp4/demo.clip.jpg"
+  );
+  assert.equal(
+    clipboard.clipboardContent(
+      [],
+      () => null,
+      () => "  "
+    ).kind,
+    "empty"
+  );
+  assert.equal(
+    clipboard.clipboardContent(
+      [],
+      () => null,
+      () => "内容"
+    ).kind,
+    "text"
+  );
+  assert.equal(
+    clipboard.clipboardContent([{ path: "/folder", isDirectory: true }]).kind,
+    "directory"
+  );
+  assert.equal(clipboard.clipboardContent([{ path: "/file" }]).kind, "file");
+  const dir = await nodeFs.mkdtemp(
+    nodePath.join(nodeOs.tmpdir(), "composer-data-")
+  );
+  try {
+    const filePath = nodePath.join(dir, "test.bin");
+    const io = (operation, opts) =>
+      fileOps.operation({ filePath, operation, ...opts });
+    assert.equal((await io("detect")).kind, "missing");
+    await nodeFs.writeFile(filePath, Buffer.from([0, 1, 2]));
+    assert.equal((await io("detect")).kind, "binary");
+    for (const bytes of [
+      Buffer.from("测试"),
+      Buffer.from("\uFEFF测试", "utf16le"),
+      Buffer.from("\uFEFF测试", "utf16le").swap16(),
+    ]) {
+      await nodeFs.writeFile(filePath, bytes);
+      assert.equal((await io("detect")).kind, "text");
+      assert.equal(await io("read", { encoding: "auto" }), "测试");
+    }
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvRtgAAAABJRU5ErkJggg==";
+    assert.equal(clipboard.clipboardContent([], () => png).kind, "image");
+    await io("write", { content: png, encoding: "image" });
+    assert.equal((await io("detect")).kind, "image");
+    await assert.rejects(
+      io("write", { content: "invalid", encoding: "image" })
+    );
+    assert.equal(await io("read", { encoding: "image" }), png);
+  } finally {
+    await nodeFs.rm(dir, { recursive: true, force: true });
+  }
+  console.log("列表、树形数据、映射、剪贴板和文件类型测试通过");
+}

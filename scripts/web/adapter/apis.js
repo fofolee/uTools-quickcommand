@@ -1,3 +1,4 @@
+import { clipboardContent } from "../../../plugin/lib/quickcommand/clipboard";
 import { installFiles } from "./files";
 import DOMPurify from "dompurify";
 import pinyinMatch from "pinyin-match";
@@ -23,6 +24,32 @@ export function installApis(api, preload) {
     markdownParse: (text) => marked.parse(String(text)),
     htmlParse: (text) => new DOMParser().parseFromString(text, "text/html"),
     readClipboard: () => navigator.clipboard.readText(),
+    async readClipboardContent() {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const mime = item.types.find((t) => t.startsWith("image/"));
+        if (mime) {
+          const blob = await item.getType(mime);
+          const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+          return clipboardContent(
+            [],
+            () => data,
+            () => ""
+          );
+        }
+      }
+      const text = await navigator.clipboard.readText();
+      return clipboardContent(
+        [],
+        () => text,
+        () => text
+      );
+    },
     writeClipboard: api.copyText,
     wakeUtools: api.showMainWindow,
   };

@@ -338,6 +338,19 @@ for (const [argvs, code, expected] of [
     settings: {},
     expression: "readFile()",
   });
+  const clipboard = { ...set, op: "quickcommand.readClipboardContent" };
+  connectInput(file, clipboard);
+  assert.equal(file.settings.initialInput.binding.path, "path");
+  const route = control("switch");
+  connectInput(route, clipboard);
+  assert.equal(route.input.path, "kind");
+  const check = control("branch");
+  connectInput(check, {
+    ...file,
+    output: set.output,
+    settings: { argvs: { operation: "detect" } },
+  });
+  assert.equal(check.sections[0].test.left.path, "isText");
   connectInput(file, set);
   file.settings.argvs = [file.settings.initialInput];
   assert.throws(
