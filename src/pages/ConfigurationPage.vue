@@ -1,52 +1,96 @@
 <template>
   <div class="config-page-container">
     <!-- 主界面内容 -->
-    <div class="main-content">
+    <div class="main-content" :inert="assistantOpen || isEditorShow">
       <BackgroundLayer />
-      <AIEntry
-        :tab-bar-width="tabBarWidth"
-        :active="assistantOpen"
-        @open="assistantOpen ? (assistantOpen = false) : openWorkbench()"
-      />
+      <q-btn
+        flat
+        no-caps
+        class="start-entry"
+        :class="{ active: startOpen }"
+        :style="{ width: tabBarWidth, height: entryHeight }"
+        :aria-pressed="startOpen"
+        aria-label="开始"
+        @click="startOpen = !startOpen"
+      >
+        <q-icon v-if="tabBarWidth !== '52px'" name="home" size="17px" />
+        开始
+      </q-btn>
+      <Transition name="switch" appear>
+        <StartPage
+          v-if="startOpen"
+          :style="{ left: tabBarWidth }"
+          :commands="allQuickCommands"
+          :threads="threads"
+          :recent-editors="commandManager.state.recentEditors"
+          @assistant="openWorkbench"
+          @create="addNewCommand"
+          @edit="editCommand"
+          @locate="$refs.panels.locate($event)"
+          @settings="settings = true"
+        />
+      </Transition>
       <!-- 标签栏 -->
       <TagBar
-        :style="{ top: $root.profile.denseTagBar ? '36px' : '48px' }"
-        :assistant-open="assistantOpen"
-        @browse="assistantOpen = false"
+        :style="{ top: entryHeight }"
+        :start-open="startOpen"
+        @browse="startOpen = false"
         :tab-bar-width="tabBarWidth"
       />
       <CommandPanels
         ref="panels"
-        v-show="!assistantOpen"
+        v-show="!startOpen"
         :footer-bar-height="footerBarHeight"
         :tab-bar-width="tabBarWidth"
         @command-changed="commandChanged"
       />
       <!-- 底栏 -->
       <FooterBar
-        v-show="!assistantOpen"
+        v-show="!startOpen"
+        :settings="settings"
+        @settings="settings = !settings"
+        @assistant="openWorkbench"
         :height="footerBarHeight"
         :left="tabBarWidth"
         @add-new="addNewCommand"
+      />
+      <ConfigurationMenu
+        v-model="settings"
+        :footer-height="startOpen ? '0px' : footerBarHeight"
         @log-action="handleLogAction"
       />
     </div>
 
-    <AIAssistantSideBar
-      v-if="assistantMounted"
-      v-show="assistantOpen && !isEditorShow"
-      ref="workbench"
-      :style="{
-        position: 'absolute',
-        inset: '0 0 0 ' + tabBarWidth,
-        borderLeft: '1px solid var(--border-color)',
-      }"
-      management
-      session-key="management-assistant"
-      @command-changed="commandChanged"
-      @keydown.esc.stop="assistantOpen = false"
-      @close="assistantOpen = false"
-    />
+    <Transition name="workbench">
+      <section
+        v-if="assistantMounted"
+        v-show="assistantOpen && !isEditorShow"
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI 工作台"
+        class="workbench-dialog"
+        @keydown.esc.stop="closeWorkbench"
+      >
+        <BackgroundLayer />
+        <q-btn
+          class="close-workbench"
+          flat
+          round
+          dense
+          icon="close"
+          aria-label="关闭 AI 工作台"
+          @click="closeWorkbench"
+        />
+        <AIAssistantSideBar
+          ref="workbench"
+          management
+          :session-key="sessionKey"
+          @threads="threads = $event"
+          @command-changed="commandChanged"
+          @close="closeWorkbench"
+        />
+      </section>
+    </Transition>
 
     <!-- 命令编辑界面 -->
     <transition name="slide">
@@ -67,7 +111,9 @@ import { utoolsFull } from "js/utools.js";
 import CommandEditor from "components/CommandEditor";
 import ComposerEditor from "components/ComposerEditor";
 import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
-import AIEntry from "components/config/AIEntry.vue";
+import ConfigurationMenu from "components/menu";
+import { aiConversationStore } from "js/aiConversationStore";
+import StartPage from "components/config/StartPage.vue";
 import FooterBar from "components/config/FooterBar.vue";
 import TagBar from "components/config/TagBar.vue";
 import BackgroundLayer from "components/config/BackgroundLayer.vue";
@@ -80,7 +126,8 @@ export default {
     CommandEditor,
     ComposerEditor,
     CommandRunResult,
-    AIEntry,
+    ConfigurationMenu,
+    StartPage,
     FooterBar,
     AIAssistantSideBar,
     TagBar,
@@ -94,12 +141,27 @@ export default {
       isEditorShow: false,
       commandEditorAction: {},
       footerBarHeight: "48px",
+      settings: false,
+      sessionKey: "management-assistant",
+      threads: [],
       assistantOpen: false,
       assistantMounted: false,
+      returnFocus: null,
       editorComponent: "CommandEditor",
     };
   },
   computed: {
+    entryHeight() {
+      return this.$root.profile.denseTagBar ? "36px" : "48px";
+    },
+    startOpen: {
+      get() {
+        return this.commandManager.state.startOpen;
+      },
+      set(value) {
+        this.commandManager.state.startOpen = value;
+      },
+    },
     allQuickCommands() {
       return this.commandManager.state.allQuickCommands;
     },
@@ -125,6 +187,13 @@ export default {
       return this.$route.name === "importcommand";
     },
   },
+  created() {
+    this.startOpen =
+      !this.fromNewCommand &&
+      !this.fromImportCommand &&
+      !this.$route.params.tags;
+    this.threads = aiConversationStore.directory(this.sessionKey).items;
+  },
   mounted() {
     this.initPage();
   },
@@ -132,11 +201,19 @@ export default {
     resumeAssistant() {
       if (this.assistantOpen) this.$refs.workbench?.resume();
     },
-    async openWorkbench() {
+    closeWorkbench() {
+      this.assistantOpen = false;
+      this.$nextTick(() => this.returnFocus?.focus({ preventScroll: true }));
+    },
+    async openWorkbench({ prompt, thread, send, accepted } = {}) {
+      if (!this.assistantOpen) this.returnFocus = document.activeElement;
       this.assistantMounted = true;
       this.assistantOpen = true;
       await this.$nextTick();
-      this.$refs.workbench.activate();
+      const chat = this.$refs.workbench;
+      chat.activate();
+      if (prompt || thread)
+        chat.startFromHome({ prompt, thread, send, accepted });
     },
     // 初始化
     initPage() {
@@ -152,14 +229,8 @@ export default {
         this.changeCurrentTag(window.hexDecode(this.$route.params.tags));
         this.$root.profile.commandCardStyle = "mini";
       }
-      if (
-        this.$root.firstVisit &&
-        !this.fromNewCommand &&
-        !this.fromImportCommand &&
-        !this.$route.params.tags
-      ) {
+      if (this.$root.firstVisit && this.startOpen) {
         this.$root.firstVisit = false;
-        this.openWorkbench();
         this.showChangeLog(true);
       } else this.showChangeLog();
       // 异步读取
@@ -260,16 +331,19 @@ export default {
       const draft = window.lodashM.cloneDeep(command);
       draft.features.cmds = editableTriggers(draft);
       this.commandManager.state.currentCommand = draft;
+      this.commandManager.rememberEditor(command.features.code);
       this.isEditorShow = true;
     },
     // 新建命令
-    addNewCommand(program = "quickcommand") {
+    addNewCommand(program = "quickcommand", sample = {}) {
       // 防止多次触发
       if (this.isEditorShow) return;
       this.editorComponent =
         program === "quickcomposer" ? "ComposerEditor" : "CommandEditor";
-      this.commandManager.state.currentCommand =
-        this.commandManager.getDefaultCommand(program);
+      this.commandManager.state.currentCommand = {
+        ...this.commandManager.getDefaultCommand(program),
+        ...sample,
+      };
       this.isEditorShow = true;
     },
     async handleLogAction(payload) {
@@ -324,7 +398,75 @@ export default {
 </script>
 
 <style scoped>
+.start-entry {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  font-weight: 600;
+  border-radius: 0;
+  padding: 0;
+}
+.start-entry i {
+  margin-right: 4px;
+}
+.start-entry.active {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 9%, transparent);
+  box-shadow: inset 2px 0 var(--q-primary);
+}
+.workbench-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--utools-bg-color);
+  color: var(--utools-font-color);
+}
+.workbench-dialog .ai-assistant {
+  position: relative;
+  max-width: min(840px, calc(100% - 88px));
+  margin: auto;
+}
+.workbench-dialog .close-workbench {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
+  background: color-mix(in srgb, var(--utools-bg-color) 82%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+}
+.switch-enter-active,
+.switch-leave-active,
+.workbench-enter-active,
+.workbench-leave-active {
+  transition: opacity 0.18s ease, transform 0.22s ease;
+}
+.switch-leave-active,
+.workbench-leave-active {
+  pointer-events: none;
+}
+.switch-enter-from,
+.switch-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.workbench-enter-from,
+.workbench-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.985);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-enter-active,
+  .switch-leave-active,
+  .workbench-enter-active,
+  .workbench-leave-active,
+  .editor-container.slide-enter-active,
+  .editor-container.slide-leave-active {
+    transition: none;
+  }
+}
 .config-page-container {
+  /* 小窗口把上方的 uTools 搜索栏计入居中范围，随窗口增高逐渐取消补偿。 */
+  --search-bar-offset: clamp(0px, 220px - 30vh, 55px);
   position: relative;
   height: 100vh;
   width: 100%;

@@ -24,13 +24,39 @@ const defaultCommands = importAll(
   require.context("../json/", false, /\.json$/)
 );
 
+// 只在本地保留打开顺序，不修改命令或依赖运行日志。
+const recentKey = "qc:recentEditors";
+function loadRecentEditors() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(recentKey));
+    if (Array.isArray(ids)) return ids;
+  } catch {
+    // 本地存储不可用时仍可在本次会话中使用。
+  }
+  return [];
+}
+function setRecentEditors(ids) {
+  state.recentEditors = ids;
+  try {
+    localStorage.setItem(recentKey, JSON.stringify(ids));
+  } catch {
+    // 存储空间不足不影响打开编辑器。
+  }
+}
+
 // 响应式状态
 const state = reactive({
   allQuickCommands: {},
+  recentEditors: loadRecentEditors(),
   allQuickCommandTags: [],
   activatedQuickCommandFeatureCodes: [],
   activatedQuickPanels: [],
   currentTag: "",
+  startOpen: false,
+  // 保留上次标签便于返回，页面操作只使用当前可见的标签。
+  get activePageTag() {
+    return this.startOpen ? "" : this.currentTag;
+  },
   commandSearchKeyword: "",
   currentCommand: {},
 });
@@ -74,6 +100,7 @@ export function useCommandManager() {
     state.allQuickCommands = window.lodashM.cloneDeep(defaultCommands);
     dbManager.getAll("qc_").forEach((x) => {
       if (x.data.features.code.includes("default_")) return;
+      if (x.data.program === "quickcompose") x.data.program = "quickcomposer";
       state.allQuickCommands[x.data.features.code] = x.data;
     });
     getAllQuickCommandTags();
@@ -85,6 +112,14 @@ export function useCommandManager() {
       .union(...Object.values(state.allQuickCommands).map((x) => x.tags))
       .concat(["未分类"])
       .filter((x) => x);
+  };
+
+  const rememberEditor = (code) => {
+    if (!state.allQuickCommands[code] || state.recentEditors[0] === code) return;
+    const others = state.recentEditors.filter(
+      (id) => id !== code && state.allQuickCommands[id]
+    );
+    setRecentEditors([code, ...others]);
   };
 
   // 保存命令
@@ -138,6 +173,7 @@ export function useCommandManager() {
     utoolsFull.copyText(JSON.stringify(state.allQuickCommands[code], null, 4));
     delete state.allQuickCommands[code];
     dbManager.delDB("qc_" + code);
+    setRecentEditors(state.recentEditors.filter((id) => id !== code));
     removeCommandFromHistory(code);
     disableCommand(code);
     removeWidgetState(code, utoolsFull);
@@ -247,7 +283,7 @@ export function useCommandManager() {
     return parsedData.qc;
   };
 
-  // AI 工作台打开时分类栏没有选中项。
+  // 开始页打开时分类栏没有选中项。
   const scrollToCurrentTag = () => {
     document
       .querySelector(".tag-bar .q-tab--active")
@@ -256,6 +292,7 @@ export function useCommandManager() {
 
   // 定位命令, 包含changeCurrentTag
   const locateToCommand = async (tags, code) => {
+    state.startOpen = false;
     state.currentTag = tags?.[0] || "未分类";
     if (!code) return;
     await nextTick();
@@ -312,6 +349,7 @@ export function useCommandManager() {
   const clearAllCommands = () => {
     exportAllCommands(false);
     dbManager.delAll("qc_");
+    setRecentEditors([]);
     clearAllFeatures();
     getAllQuickCommands();
     state.currentTag = "默认";
@@ -330,6 +368,7 @@ export function useCommandManager() {
     state,
     getAllQuickCommands,
     getAllQuickCommandTags,
+    rememberEditor,
     saveCommand,
     removeCommand,
     enableCommand,

@@ -11,7 +11,7 @@
     }"
   >
     <q-tabs
-      :model-value="assistantOpen ? null : currentTag"
+      :model-value="startOpen ? null : currentTag"
       @update:model-value="currentTag=$event; $emit('browse')"
       vertical
       switch-indicator
@@ -72,7 +72,7 @@ export default {
   },
   emits:["browse"],
   props: {
-    assistantOpen:Boolean,
+    startOpen:Boolean,
     tabBarWidth: {
       type: String,
       required: true,
@@ -188,10 +188,9 @@ export default {
   word-break: break-all;
   white-space: normal;
   position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   color: var(--q-blue-grey) !important;
   opacity: 0.7;
-  transition: all 0.3s ease;
+  transition: none;
 }
 
 /* 激活标签样式 */
@@ -224,12 +223,10 @@ export default {
 /* 标签悬浮效果 */
 .q-tab:hover {
   opacity: 0.9;
-  transform: translateX(4px);
 }
 
-/* 标签内容过渡效果 */
-.q-tab__content {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+.tag-bar :deep(.q-tab__indicator) {
+  transition: none !important;
 }
 
 /* 标签栏过渡动画 */

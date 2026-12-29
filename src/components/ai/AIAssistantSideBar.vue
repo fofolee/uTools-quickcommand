@@ -14,7 +14,7 @@
     <AssistantWelcome
       v-else
       :management="management"
-      :recent="threads[0]"
+      :recent="recentConversation"
       @select="selectThread"
       @suggest="suggest"
     />
@@ -92,7 +92,7 @@ export default defineComponent({
       default: "",
     },
   },
-  emits: ["close", "command-changed"],
+  emits: ["close", "command-changed", "threads"],
   data() {
     return {
       prompt: "",
@@ -109,6 +109,9 @@ export default defineComponent({
     };
   },
   computed: {
+    recentConversation() {
+      return this.management ? aiConversationStore.recentConversations(this.threads, 1)[0] : null;
+    },
     scopeKey() {
       return this.sessionKey || "temporary-editor";
     },
@@ -117,6 +120,18 @@ export default defineComponent({
     activate() {
       this.resume();
       if (!this.streamingResponse) this.$refs.composer.focus();
+    },
+    startFromHome({ prompt, thread, send, accepted }) {
+      if (this.streamingResponse || this.$refs.composer.hasAttachments) {
+        quickcommand.showMessageBox("请先完成当前对话或处理已添加的附件");
+        return;
+      }
+      if (thread && thread === this.threadId) return;
+      this.selectThread(thread || "");
+      if (!prompt) return;
+      this.suggest(prompt);
+      accepted?.();
+      if (send) this.handleSubmit();
     },
     suggest(text) {
       this.prompt = text;
@@ -221,6 +236,7 @@ export default defineComponent({
     },
     refreshThreads() {
       this.threads = aiConversationStore.directory(this.scopeKey).items;
+      if (this.management) this.$emit("threads", this.threads);
     },
     selectThread(id) {
       if (this.streamingResponse) return;
@@ -230,6 +246,7 @@ export default defineComponent({
       )
         this.saveChatHistory();
       aiConversationStore.changeThread(this.scopeKey, id, "select");
+      if (this.management) this.refreshThreads();
       this.loadThread(id);
       this.lastActive = Date.now();
       this.$refs.composer.focus();
@@ -317,10 +334,23 @@ export default defineComponent({
   );
 }
 .management {
-  --chat-width: min(620px, 92%);
   overflow: auto;
 }
 
+.management:not(.chatting) {
+  font-size: clamp(12px, min(1vw + 4px, 1vh + 6px), 15px);
+  --chat-width: min(52em, 92%);
+  --prompt-size: clamp(14px, min(1vw + 6px, 1vh + 8px), 17px);
+  justify-content: safe center;
+}
+.management:not(.chatting) > * {
+  flex: none;
+}
+.management:not(.chatting)::after {
+  content: "";
+  order: 3;
+  flex: 0 1 clamp(var(--search-bar-offset, 0px), 16vh - 80px, 6vh);
+}
 .management.chatting {
   --chat-width: calc(100% - 24px);
 }

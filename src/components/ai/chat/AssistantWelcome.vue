@@ -1,6 +1,6 @@
 <template>
   <div v-if="management" class="hero">
-    <q-icon name="auto_awesome" size="34px" color="primary" />
+    <q-icon name="auto_awesome" size="2.85em" color="primary" />
     <h1>今天想自动化什么？</h1>
     <p>用一句话创建、运行和管理命令，也可以问我怎么用。</p>
   </div>
@@ -76,7 +76,7 @@ const suggestions = props.management
 }
 .recent {
   order: 2;
-  margin: 0 auto auto;
+  margin: 0 auto 16px;
   max-width: 86%;
   overflow: hidden;
   white-space: nowrap;
@@ -96,19 +96,18 @@ const suggestions = props.management
 }
 .hero {
   text-align: center;
-  margin-top: auto;
-  padding: 22px 8px 8px;
+  padding: 1.33em 8px 0.67em;
 }
 .hero h1 {
-  margin: 12px 0 6px;
-  font-size: 25px;
+  margin: 0.48em 0 0.24em;
+  font-size: 2.1em;
   font-weight: 600;
   line-height: 1.5;
   letter-spacing: 0;
 }
 .hero p {
   opacity: 0.68;
-  font-size: 13px;
+  font-size: 1.08em;
   margin: 0;
 }
 .welcome.wide {
@@ -118,15 +117,11 @@ const suggestions = props.management
   flex: none;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: auto;
-  padding: 8px 0 22px;
-}
-.welcome.wide:has(+ .recent) {
-  margin-bottom: 0;
+  gap: 0.67em;
+  padding: 0.67em 0 1.83em;
 }
 .welcome.wide button {
-  padding: 9px 11px;
+  padding: 0.75em 0.9em;
   background: var(--transparent-bg-color);
   border-radius: 10px;
   opacity: 0.9;

@@ -21,7 +21,7 @@
         </div>
       </div>
     </div>
-    <div v-if="!mini" class="details" :class="{ hidden: menuOpen }">
+    <div v-if="!mini" class="details" :class="{ concealed: menuOpen }">
       <span class="platforms ellipsis">{{ platform }}</span>
       <span class="program ellipsis">{{ program }}</span>
     </div>
@@ -219,8 +219,16 @@ strong :deep(strong) {
   border-right: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   line-height: 12px;
 }
-.card-wrapper:is(:hover, :focus-within) .details {
-  visibility: hidden;
+@media (prefers-reduced-motion: no-preference) {
+  .details {
+    transition: opacity 90ms ease 90ms;
+  }
+}
+.card-wrapper:is(:hover, :focus-within) .details,
+.command .details.concealed {
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0s;
 }
 .muted .identity,
 .muted .details {

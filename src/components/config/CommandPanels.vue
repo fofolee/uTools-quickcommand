@@ -238,12 +238,6 @@ export default {
 
 <style src="../card/appearance.css"></style>
 <style scoped>
-/* 面板过渡效果 */
-.q-tab-panel {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
 .command-items {
   padding-right: 4px;
   margin-left: -4px;

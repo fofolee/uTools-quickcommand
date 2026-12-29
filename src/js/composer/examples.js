@@ -268,6 +268,7 @@ export const examples = [
       },
       {
         label: "uBrowser 模拟操作",
+        startLabel: "模拟点击和填写表单",
         icon: "ads_click",
         hint: "打开练习网页，点击并填表，不提交",
         build: browserForm,

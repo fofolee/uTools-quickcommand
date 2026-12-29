@@ -303,6 +303,21 @@ export default {
   opacity: 0;
   pointer-events: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .activation,
+  .launch {
+    transition: opacity 140ms ease, color 140ms ease;
+  }
+  .secondary {
+    transform: translateY(3px);
+    transition: opacity 90ms ease, transform 120ms ease;
+  }
+  .card-wrapper:is(:hover, :focus-within) .secondary,
+  .secondary.visible {
+    transform: translateY(0);
+    transition-delay: 80ms;
+  }
+}
 .card-wrapper:is(:hover, :focus-within) .secondary,
 .secondary.visible {
   opacity: 1;

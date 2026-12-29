@@ -253,13 +253,13 @@ defineExpose({
 .composer.wide {
   width: var(--chat-width);
   margin-inline: auto;
-  padding: 10px 14px 12px;
+  padding: 0.83em 1.17em 1em;
   border-radius: 17px;
   background: color-mix(in srgb, var(--utools-bg-color) 72%, transparent);
   box-shadow: 0 8px 26px #0000000a;
 }
 .composer.wide :deep(textarea) {
-  font-size: 14px;
+  font-size: var(--prompt-size, 14px);
 }
 .composer:not(.wide) .row {
   gap: 0;
@@ -272,7 +272,7 @@ defineExpose({
 }
 
 .wide .row :deep(.q-btn--flat) {
-  font-size: 12px;
+  font-size: inherit;
   border-radius: 8px;
   padding: 4px 6px;
 }

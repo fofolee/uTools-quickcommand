@@ -170,7 +170,7 @@ console.log("运行平台", utools.getAppVersion());`;
     await page.locator(".command-config .save").click();
     await page.waitForTimeout(800);
     await page.reload();
-    await page.waitForSelector(".footer-bar");
+    await page.waitForSelector(".start-page");
     await shot("saved");
     await page.getByRole("tab", { name: "未分类" }).click();
     await text("订单数据汇总").waitFor();

@@ -210,11 +210,10 @@ async function checkCanvas(browser) {
   await page.reload();
   await node.click();
   assert.equal(await input.inputValue(), url);
-  assert.deepEqual(await editor.locator(".step-title .preview").allTextContents(), [
-    "#submit",
-    "450 毫秒",
-    "#login",
-  ]);
+  assert.deepEqual(
+    await editor.locator(".step-title .preview").allTextContents(),
+    ["#submit", "450 毫秒", "#login"]
+  );
   const name = node.locator("strong");
   const start = await name.boundingBox();
   await page.mouse.move(start.x + 8, start.y + 8);
@@ -230,6 +229,154 @@ async function checkCanvas(browser) {
   assert.deepEqual(errors, []);
   await page.close();
   console.log("独立画布拖入节点、编辑参数、保存并重开通过");
+}
+
+async function checkWelcomeLayout(page, container, first, last) {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 1920, height: 899 });
+  const top = (await container.locator(first).first().boundingBox()).y;
+  const end = await container.locator(last).last().boundingBox();
+  const center = (top + end.y + end.height) / 2;
+  assert.ok(center > 899 * 0.44 && center < 899 * 0.52, first);
+  if (first === ".hero") {
+    const composer = await container.locator(".composer").boundingBox();
+    assert.ok(composer.width >= 740 && composer.width <= 820);
+  }
+  await page.setViewportSize({ width: 800, height: 260 });
+  assert.ok((await container.locator(first).first().boundingBox()).y >= 0);
+  await container.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const bottom = await container.locator(last).last().boundingBox();
+  assert.ok(bottom.y + bottom.height <= 261, last);
+  await page.setViewportSize(original);
+  const smallTop = (await container.locator(first).first().boundingBox()).y;
+  const smallEnd = await container.locator(last).last().boundingBox();
+  const smallBottom = original.height - smallEnd.y - smallEnd.height;
+  // 加上宿主搜索栏后，内容应在完整窗口中居中。
+  assert.ok(Math.abs(smallTop + 55 - smallBottom) < 12, first);
+  assert.ok(await container.evaluate((el) => el.scrollHeight <= el.clientHeight));
+}
+
+async function checkStartPage(browser) {
+  const page = await browser.newPage({ viewport: { width: 800, height: 550 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(origin + "/?offline");
+  const start = page.locator(".start-page");
+  await start.waitFor();
+  await page.reload();
+  await start.waitFor();
+  assert.equal(await start.locator(".path").count(), 3);
+  assert.equal(await start.locator(".link").count(), 3);
+  assert.equal(await start.locator(".title svg").count(), 3);
+  assert.ok(
+    await start.evaluate((el) =>
+      [...el.querySelectorAll(".intro, .links, .ask")].every(
+        (row) => row.scrollWidth <= row.clientWidth + 1
+      )
+    )
+  );
+  assert.equal(await page.locator(".footer-bar").isVisible(), false);
+  await checkWelcomeLayout(page, start, "header", ".path");
+  await start.getByText("做一个网络测速工具").click();
+  const dialog = page.getByRole("dialog", { name: "AI 工作台" });
+  await page
+    .locator(".workbench-dialog:not(.workbench-enter-active)")
+    .waitFor();
+  assert.deepEqual(await dialog.boundingBox(), {
+    x: 0,
+    y: 0,
+    width: 800,
+    height: 550,
+  });
+  await checkWelcomeLayout(page, dialog.locator(".ai-assistant"), ".hero", ".welcome");
+  const draft = dialog.locator("textarea").first();
+  assert.equal(await draft.inputValue(), "做一个网络测速工具");
+  await draft.fill("保留这条草稿");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("tab", { name: "默认" }).click();
+  await page.getByRole("button", { name: "AI 工作台", exact: true }).click();
+  assert.equal(await draft.inputValue(), "保留这条草稿");
+  await dialog.getByLabel("关闭 AI 工作台").click();
+  await page.getByRole("button", { name: "开始", exact: true }).click();
+  for (const [entry, selector] of [
+    ["新建脚本", ".command-editor .monaco-editor"],
+    ["新建流程", ".composer-canvas.editor .examples"],
+    ["获取桌面路径", ".command-editor .monaco-editor"],
+    ["模拟点击和填写表单", ".vue-flow__node-block"],
+  ]) {
+    await start.getByText(entry).click();
+    await page.waitForSelector(selector);
+    await page.getByLabel("返回", { exact: true }).first().click();
+    await page
+      .locator(".config-page-container > .editor-container")
+      .waitFor({ state: "hidden" });
+  }
+  await start.locator(".find input").fill("文本");
+  await page.getByRole("option").first().click();
+  await page.locator(".command-panels").waitFor();
+  await start.waitFor({ state: "hidden" });
+  await page.evaluate(() => {
+    const db = {
+      put(doc) {
+        localStorage.setItem("qc:doc:" + doc._id, JSON.stringify(doc));
+      },
+    };
+    const manager = document.querySelector("#q-app").__vue_app__._instance.proxy
+      .commandManager;
+    for (const [order, code] of ["first", "second"].entries()) {
+      const data = manager.getDefaultCommand("quickcomposer");
+      Object.assign(data.features, { code, explain: code, cmds: [code] });
+      data.order = order;
+      if (order === 1) data.program = "quickcompose";
+      db.put({ _id: "qc_" + code, data });
+    }
+    db.put({
+      _id: "qca_index_management-assistant",
+      data: {
+        active: "draft",
+        items: [
+          { id: "draft", title: "未发送", draft: "未发送" },
+          { id: "chat", title: "已发送", draft: "" },
+        ],
+      },
+    });
+    db.put({
+      _id: "qca_chat",
+      data: {
+        messages: [
+          { role: "user", content: "已发送" },
+          { role: "assistant", content: "历史回复" },
+        ],
+      },
+    });
+  });
+  await page.reload();
+  const flow = start.locator(".quickcomposer");
+  await flow.getByText("first", { exact: true }).waitFor();
+  await flow.locator(".next").click();
+  await flow.getByText("second", { exact: true }).click();
+  await page.waitForSelector(".composer-canvas.editor");
+  await page.getByLabel("返回", { exact: true }).first().click();
+  await page.locator(".config-page-container > .editor-container")
+    .waitFor({ state: "hidden" });
+  await flow.getByText("最近使用").waitFor();
+  await page.reload();
+  await flow.getByText("最近使用").waitFor();
+  assert.equal(await flow.locator(".link").getAttribute("title"), "second");
+  await start.getByText("已发送", { exact: true }).click();
+  await dialog.getByText("历史回复", { exact: true }).waitFor();
+  await dialog.getByLabel("关闭 AI 工作台").click();
+  await start.getByLabel("设置", { exact: true }).click();
+  const drawer = page.locator(".settings-drawer");
+  await drawer.waitFor();
+  assert.equal(await drawer.locator(".favorite").count(), 0);
+  await drawer.locator("nav button").filter({ hasText: "命令管理" }).click();
+  await drawer.getByText("导出所有命令").waitFor();
+  assert.equal(await drawer.getByText(/本页/).count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("首次进入、全屏 AI 草稿、脚本与编排入口和搜索通过");
 }
 
 async function main() {
@@ -341,6 +488,7 @@ async function main() {
     ]);
     assert.equal(counter.n, 11);
     await checkCanvas(browser);
+    await checkStartPage(browser);
     assert.deepEqual(errors, []);
     console.log(
       "跨进程同步调用、方法链、对象身份、循环引用、二进制、异步异常、回调通过"

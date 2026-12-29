@@ -1,6 +1,6 @@
 <template>
   <q-menu
-    target=".settings-trigger"
+    target=".config-page-container"
     no-parent-event
     :model-value="modelValue"
     class="settings-drawer"
@@ -191,7 +191,7 @@ export default {
       );
     },
     currentTag() {
-      return this.commandManager.state.currentTag;
+      return this.commandManager.state.activePageTag;
     },
     allQuickCommandsLength() {
       return Object.keys(this.commandManager.state.allQuickCommands).length;

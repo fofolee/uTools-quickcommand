@@ -23,6 +23,17 @@
       <div class="actions row no-wrap items-center">
         <q-btn
           flat
+          no-caps
+          icon="auto_awesome"
+          label="AI"
+          color="primary"
+          aria-label="AI 工作台"
+          @click="$emit('assistant')"
+        >
+          <q-tooltip>问 AI 或创建命令</q-tooltip>
+        </q-btn>
+        <q-btn
+          flat
           label="视图"
           :icon="
             views.find((v) => v.value === $root.profile.commandCardStyle)
@@ -76,7 +87,7 @@
           label="更多"
           class="settings-trigger"
           :aria-expanded="settings"
-          @click="settings = !settings"
+          @click="$emit('settings')"
         />
         <q-btn-group unelevated class="create" color="primary">
           <q-btn
@@ -99,24 +110,16 @@
         </q-btn-group>
       </div>
     </div>
-    <ConfigurationMenu
-      v-model="settings"
-      :footer-height="height"
-      @log-action="$emit('log-action', $event)"
-    />
   </div>
 </template>
 
 <script>
-import ConfigurationMenu from "components/menu";
 import { useCommandManager } from "js/commandManager.js";
 
 export default {
   name: "FooterBar",
-  components: {
-    ConfigurationMenu,
-  },
   props: {
+    settings: Boolean,
     height: {
       type: String,
       default: "40px",
@@ -126,7 +129,7 @@ export default {
       required: true,
     },
   },
-  emits: ["add-new", "log-action"],
+  emits: ["add-new", "settings", "assistant"],
   computed: {
     commandSearchKeyword() {
       return this.commandManager.state.commandSearchKeyword;
@@ -145,7 +148,6 @@ export default {
   },
   data() {
     return {
-      settings: false,
       commandManager: useCommandManager(),
       views: [
         { value: "normal", icon: "dashboard", label: "双列视图" },

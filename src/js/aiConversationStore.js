@@ -90,6 +90,7 @@ function saveThread(key, id, messages, draft = "") {
       old?.title ||
       titleOf(messages.length ? messages : [{ role: "user", content: draft }]),
     updatedAt: Date.now(),
+    hasMessages: messages.length > 0,
     draft,
   };
   writeDirectory(key, {
@@ -100,7 +101,11 @@ function saveThread(key, id, messages, draft = "") {
 }
 function changeThread(key, id, action, title) {
   const index = directory(key);
-  if (action === "select") index.active = id;
+  if (action === "select") {
+    index.active = id;
+    const item = index.items.find((i) => i.id === id);
+    if (item) item.viewedAt = Date.now();
+  }
   if (action === "rename") {
     const item = index.items.find((i) => i.id === id);
     if (item) item.title = title;
@@ -139,7 +144,20 @@ function migrateConversation(oldKey, newKey) {
   if (dbManager.getDB(directoryId(oldKey)).items)
     dbManager.delDB(directoryId(oldKey));
 }
+// 旧目录未标记纯草稿，只在不确定时检查消息文档，不用标题猜测。
+function recentConversations(items, limit = 3) {
+  const recent = [];
+  const lastUse = (item) => Math.max(item.viewedAt || 0, item.updatedAt || 0);
+  for (const item of [...items].sort((a, b) => lastUse(b) - lastUse(a))) {
+    const hasMessages = item.hasMessages ??
+      (!item.draft || !!dbManager.getDB(getDocumentId(item.id)).messages?.length);
+    if (hasMessages) recent.push(item);
+    if (recent.length === limit) break;
+  }
+  return recent;
+}
 export const aiConversationStore = {
+  recentConversations,
   directory,
   saveThread,
   changeThread,
