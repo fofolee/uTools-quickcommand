@@ -287,3 +287,5 @@ window.quickcommandHttpServer = () => {
     stop,
   };
 };
+
+if (window.utools.isDev?.()) require("./lib/webBridge").start(window);

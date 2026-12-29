@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset="utf-8" /><title>本地订单测试</title>
+<input id="city" /><input type="checkbox" id="agree" />
+<button id="add">加一</button><button id="submit">提交</button>
+<output id="result"></output>
+<script>
+  let count = 0;
+  document.querySelector("#add").onclick = () => count++;
+  document.querySelector("#submit").onclick = () => {
+    document.querySelector("#result").textContent = document.querySelector(
+      "#agree"
+    ).checked
+      ? document.querySelector("#city").value + "-" + count
+      : "未勾选";
+  };
+</script>
