@@ -37,10 +37,16 @@ for (const name of [
 ])
   assert(index[name]?.signatures.length, name);
 const { filterLite } = require("../plugin/lib/host/utoolsLite");
+const restored = ["getUser", "getPluginLocalDataPath", "getPluginTempPath", "localEncrypt", "localDecrypt"];
+for (const key of restored) {
+  const host = { [key]: () => key };
+  assert.equal(filterLite(host)[key](), key);
+  assert.equal(filterLite(Object.getOwnPropertyDescriptors(host))[key].value(), key);
+  assert(index["utools." + key]?.signatures.length, key);
+}
 for (const key of [
-  "getUser", "getFeatures", "onDbPull", "db", "dbStorage", "dbCryptoStorage",
+  "getFeatures", "onDbPull", "db", "dbStorage", "dbCryptoStorage",
   "openPurchase", "isPurchasedUser", "fetchUserPayments", "fetchUserServerTemporaryToken",
-  "localEncrypt", "localDecrypt", "getPluginLocalDataPath", "getPluginTempPath",
   "requestSchedule", "removeSchedule", "getSchedules", "onScheduleTrigger",
   "onPluginReady", "onPluginDetach", "registerTool", "sendToParent"
 ]) {
@@ -167,10 +173,13 @@ async function test() {
   const run = (approve) => agentCall(internal, "run_snippet", snippet, approve);
   assert.match((await run(() => true)).error, /权限/);
   assert.equal(getPermissions().run, "deny");
-  window.getuToolsLite = () => window.utools;
+  for (const key of restored) window.utools[key] = () => key;
+  window.getuToolsLite = () => filterLite(window.utools);
   const mcpApi = require("../plugin/lib/mcp/api");
   window.quickcommand = { runCode: () => {} };
   window.quickcomposer = {};
+  for (const key of restored)
+    assert.equal(mcpApi.get({ name: "utools." + key }).available, true, key);
   assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);
   assert.equal((await internal.call("qc_get_environment")).scriptGuide, undefined);
   const profile = { envPath: "  /test-secret-do-not-send  ", alias: "alias python=hidden" };

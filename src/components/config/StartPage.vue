@@ -359,10 +359,15 @@ h1 {
     transform: translateY(-3px);
   }
 }
+.ai {
+  --action: #8661e8;
+}
 .quickcommand {
+  --action: #5286ee;
   --tone: color-mix(in srgb, var(--left) 64%, var(--theme));
 }
 .quickcomposer {
+  --action: #f39747;
   --tone: color-mix(in srgb, var(--right) 72%, var(--theme));
 }
 .body--dark .path {
@@ -417,13 +422,16 @@ p {
   margin: auto 0 0;
 }
 .path .create {
-  background: color-mix(in srgb, var(--tone) 13%, var(--base));
-  color: var(--ink);
+  background: color-mix(in srgb, var(--action) 15%, var(--base));
+  color: color-mix(in srgb, var(--action) 64%, #101621);
   font-size: 14px;
   font-weight: 600;
 }
+.body--dark .path .create {
+  color: color-mix(in srgb, var(--action) 58%, white);
+}
 .path .create:hover {
-  background: color-mix(in srgb, var(--tone) 21%, var(--base));
+  background: color-mix(in srgb, var(--action) 23%, var(--base));
 }
 .create i {
   font-size: 18px;
@@ -447,12 +455,15 @@ p {
 }
 .ask button {
   justify-content: center;
-  background: var(--ink);
-  color: var(--base);
+  background: var(--action);
+  color: white;
   border-radius: 8px;
   height: 28px;
   width: 28px;
   font-size: 17px;
+}
+.ask button:hover {
+  background: color-mix(in srgb, var(--action) 88%, black);
 }
 .ask:focus-within,
 .find:focus-within {

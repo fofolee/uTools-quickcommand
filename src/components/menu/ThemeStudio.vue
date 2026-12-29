@@ -32,7 +32,7 @@
           backgroundImage: themeBackground(t, $q.dark.isActive),
           '--tint': t.accent,
         }"
-        @click="$root.previewTheme = t"
+        @click="$root.previewTheme = { ...t, shade: 0 }"
       >
         <span class="swatch" />{{ t.name }}
         <q-icon
@@ -42,6 +42,39 @@
           class="q-ml-auto"
         />
       </button>
+    </div>
+    <div v-if="!cards && (preview || $root.isVIP)" class="shade">
+      <div class="row items-center">
+        <span class="swatch" :style="{ '--tint': $root.accentColor }" />
+        主题色深浅
+        <q-space />
+        <small>{{ shade > 0 ? "+" : "" }}{{ shade }}%</small>
+        <q-btn
+          flat
+          dense
+          icon="restart_alt"
+          label="重置"
+          aria-label="重置主题色深浅"
+          :disable="!shade"
+          @click="
+            setShade(0);
+            saveShade();
+          "
+        />
+      </div>
+      <div class="row items-center no-wrap">
+        深
+        <q-slider
+          class="col q-mx-md"
+          aria-label="主题色深浅"
+          :min="-45"
+          :max="45"
+          :model-value="shade"
+          @update:model-value="setShade"
+          @change="saveShade"
+        />
+        浅
+      </div>
     </div>
     <div class="row items-center justify-end q-mt-sm">
       <q-btn v-if="preview" flat dense label="取消预览" @click="clearPreview" />
@@ -80,6 +113,11 @@ export default {
     preview() {
       return this.cards ? this.$root.previewCard : this.$root.previewTheme;
     },
+    shade() {
+      return (
+        (this.preview ? this.preview.shade : this.profile.primaryShade) || 0
+      );
+    },
     profile() {
       return this.$root.profile;
     },
@@ -92,6 +130,13 @@ export default {
   },
   methods: {
     themeBackground,
+    setShade(value) {
+      if (this.preview) this.preview.shade = value;
+      else if (this.$root.isVIP) this.profile.primaryShade = value;
+    },
+    saveShade() {
+      if (!this.preview && this.$root.isVIP) this.$root.saveProfile();
+    },
     clearPreview() {
       this.$root.previewTheme = null;
       this.$root.previewCard = null;
@@ -105,10 +150,12 @@ export default {
       } else {
         if (!p.themeId) {
           p.previousAccent = p.primaryColor;
+          p.previousShade = p.primaryShade;
           p.previousGlassEffect = p.glassEffect;
         }
         p.themeId = selected.id;
         p.primaryColor = selected.accent;
+        p.primaryShade = selected.shade || 0;
         p.glassEffect = selected.glassEffect;
       }
       this.clearPreview();
@@ -120,6 +167,8 @@ export default {
         p.cardAppearance = null;
       } else {
         p.primaryColor = p.previousAccent || p.defaultPrimaryColor;
+        p.primaryShade = p.previousShade || 0;
+        delete p.previousShade;
         if ("previousGlassEffect" in p) {
           p.glassEffect = p.previousGlassEffect;
           delete p.previousGlassEffect;
@@ -133,6 +182,19 @@ export default {
 };
 </script>
 <style scoped>
+.shade {
+  margin-top: 12px;
+  padding: 6px 8px 0;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.shade .swatch {
+  margin-right: 7px;
+}
+.shade .q-btn {
+  margin-left: 8px;
+  font-size: 12px;
+}
 .studio {
   padding: 6px 4px 10px;
   border-bottom: 1px solid var(--wash);

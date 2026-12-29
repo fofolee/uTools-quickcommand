@@ -1,12 +1,7 @@
 <template>
-  <q-btn
-    flat
-    dense
-    color="primary"
-    icon="auto_awesome"
-    label="AI 绘制"
-    @click="start"
-  />
+  <button type="button" class="canvas-action draw" @click="start">
+    <q-icon name="auto_awesome" />AI 绘制
+  </button>
   <q-dialog v-model="open" :persistent="busy || execution || changed">
     <q-card
       class="composer-canvas ai-flow"

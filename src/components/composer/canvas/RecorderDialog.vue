@@ -1,12 +1,8 @@
 <template>
-  <q-btn
-    flat
-    dense
-    icon="fiber_manual_record"
-    label="录制"
-    color="negative"
-    @click="visible = true"
-  />
+  <button type="button" class="canvas-action" :class="{ recording: busy }"
+    :aria-pressed="busy" @click="visible = true">
+    <q-icon name="radio_button_checked" />{{ busy ? "录制中" : "录制" }}
+  </button>
   <q-dialog v-model="visible" :persistent="busy">
     <q-card style="width: 680px; max-width: 94vw">
       <q-card-section class="row items-center">

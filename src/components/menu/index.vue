@@ -205,7 +205,32 @@ export default {
       this.$refs.sheet?.scrollTo(0, 0);
     },
   },
+  mounted() {
+    window.addEventListener("blur", this.closeMenu);
+    document.addEventListener("focusin", this.checkFocus, true);
+    document.addEventListener("pointerdown", this.checkFocus, true);
+  },
+  beforeUnmount() {
+    window.removeEventListener("blur", this.closeMenu);
+    document.removeEventListener("focusin", this.checkFocus, true);
+    document.removeEventListener("pointerdown", this.checkFocus, true);
+  },
   methods: {
+    closeMenu() {
+      // 系统选图窗口会暂时拿走焦点，保留文件输入以接收选择结果。
+      if (this.$refs.sheet?.querySelector(".q-file:focus-within")) return;
+      if (this.modelValue) this.$emit("update:modelValue", false);
+    },
+    checkFocus(event) {
+      // Quasar 将子菜单和对话框挂载到 body。
+      if (
+        this.modelValue &&
+        this.$refs.sheet &&
+        !event.target.closest(".q-menu, .q-dialog, .settings-trigger")
+      ) {
+        this.$emit("update:modelValue", false);
+      }
+    },
     navigate(id) {
       const { dialog } = this.sections[id];
       if (dialog) this[dialog] = true;

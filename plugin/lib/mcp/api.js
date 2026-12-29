@@ -1,6 +1,6 @@
 // 只探测类型索引中的已知路径，不调用 API，不向模型返回宿主对象或属性值。
 const guide =
-  "命令不可访问插件数据库、用户与会员信息、支付、本地加密和插件私有目录，也不能管理动态功能、定时任务、宿主事件或注册 MCP 工具。优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。脚本指南中已有的签名可直接使用。缺少接口才用 qc_api，合并关键词搜索或用 names 批量查询。以上指 program=quickcommand；普通 HTML iframe 注入 quickcommand 和精简版 utools；桌面组件 HTML 额外不包含主窗口弹窗（showInputBox/showButtonBox/showConfirmBox/showTextArea/showSelectList/updateSelectList/showWaitButton/closeWaitButton/listenKeydown/removeListener）、sleep 和 enterData/payload，如需弹窗请用 showSystem*Box 或 showProcessBar，执行系统命令可用 quickcommand.runCode，也保留 loadRemoteScript 与 userData；外部解释器没有这些全局对象。";
+  "可按宿主支持情况使用 utools.getUser、getPluginLocalDataPath、getPluginTempPath、localEncrypt 和 localDecrypt。命令不可访问插件数据库、支付和会员管理接口，也不能管理动态功能、定时任务、宿主事件或注册 MCP 工具。优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。脚本指南中已有的签名可直接使用。缺少接口才用 qc_api，合并关键词搜索或用 names 批量查询。以上指 program=quickcommand；普通 HTML iframe 注入 quickcommand 和精简版 utools；桌面组件 HTML 额外不包含主窗口弹窗（showInputBox/showButtonBox/showConfirmBox/showTextArea/showSelectList/updateSelectList/showWaitButton/closeWaitButton/listenKeydown/removeListener）、sleep 和 enterData/payload，如需弹窗请用 showSystem*Box 或 showProcessBar，执行系统命令可用 quickcommand.runCode，也保留 loadRemoteScript 与 userData；外部解释器没有这些全局对象。";
 
 // 这里只选高频入口，不复制签名。新增 API 请补充类型声明并运行
 // scripts/buildApiIndex.cjs；普通接口自动进入 qc_api，无需加入此列表。

@@ -46,7 +46,7 @@
         :aria-label="showAIAssistant ? '收起 AI 助手' : '打开 AI 助手'"
         @click="toggleAIAssistant(!showAIAssistant)"
       >
-        <q-icon name="smart_toy" /> AI 助手
+        <q-icon name="auto_awesome" /> AI 助手
       </button>
     </Teleport>
     <div
@@ -57,7 +57,7 @@
         round
         dense
         color="primary"
-        icon="smart_toy"
+        icon="auto_awesome"
         aria-label="打开 AI 助手"
         @click="toggleAIAssistant(true)"
         v-if="!showAIAssistant"

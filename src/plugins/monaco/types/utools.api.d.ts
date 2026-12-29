@@ -878,4 +878,16 @@ interface UToolsApi {
   screenColorPick(): Promise<{ hex: string; rgb: string }>;
   /** 8.0+ 查询指令的全局快捷键，未设置时返回 null。 */
   getCmdHotKey(cmdLabel: string): string | null;
+  /**
+   * 获取用户
+   */
+  getUser(): { avatar: string; nickname: string; type: string } | null;
+  /** 8.0+ 插件本地持久化目录。 */
+  getPluginLocalDataPath(): string;
+  /** 8.0+ 插件退出时自动清理的临时目录。 */
+  getPluginTempPath(): string;
+  /** 8.1.1+ 使用本机密钥加密，调用前检查当前版本是否支持。 */
+  localEncrypt(data: unknown): unknown;
+  /** 8.1.1+ 解密本机加密的数据。 */
+  localDecrypt(data: unknown): unknown;
 }

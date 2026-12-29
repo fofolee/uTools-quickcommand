@@ -5,7 +5,6 @@ const os = require("os");
 const pluginHost = typeof window !== "undefined" && window.utools;
 function resolveHost(host) {
   if (host) return host;
-  // App 初始化后 window.utools 已精简，内部存储仍使用预加载时的目录。
   if (pluginHost?.getPluginLocalDataPath || pluginHost?.getPluginTempPath) return pluginHost;
   return typeof window !== "undefined" ? window.utools : global.utools;
 }

@@ -9,7 +9,7 @@
 
 <script>
 import { defineComponent } from "vue";
-import { setCssVar } from "quasar";
+import { colors, setCssVar } from "quasar";
 import { utoolsFull, dbManager } from "./js/utools.js";
 import { autoStartDock } from "./js/commandDock";
 import {
@@ -70,12 +70,13 @@ export default defineComponent({
       return this.membership.active;
     },
     activeTheme() {
-      return (
-        this.previewTheme || themes.find((t) => t.id === this.profile.themeId)
-      );
+      const theme = this.previewTheme || themes.find((t) => t.id === this.profile.themeId);
+      return theme && { ...theme, accent: this.accentColor };
     },
     accentColor() {
-      return this.previewTheme?.accent || this.profile.primaryColor;
+      const base = this.previewTheme?.accent || this.profile.primaryColor;
+      const shade = this.previewTheme ? this.previewTheme.shade : this.profile.primaryShade;
+      return shade ? colors.lighten(base, shade) : base;
     },
     wallpaper() {
       return this.$q.dark.isActive

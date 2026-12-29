@@ -314,6 +314,21 @@ async function checkStartPage(browser) {
       await page.setViewportSize({ width: 1280, height: 800 });
     }
     await page.waitForSelector(selector);
+    if (entry === "新建流程") {
+      await page.evaluate(() => {
+        window.workflowRecorder = { start: (_, end) => () => end() };
+      });
+      const record = page.locator(".canvas-action[aria-pressed]");
+      const color = () => record.evaluate((el) => getComputedStyle(el).color);
+      const idle = await color();
+      await record.click();
+      await page.getByText("开始录制").click();
+      assert.notEqual(await color(), idle);
+      await page.getByText("停止录制", { exact: true }).click();
+      assert.equal(await color(), idle);
+      await page.keyboard.press("Escape");
+      await page.locator(".q-dialog").waitFor({ state: "hidden" });
+    }
     if (canvas) {
       await page.setViewportSize({ width: 800, height: 550 });
       await page.waitForSelector(".compact-canvas");
@@ -383,9 +398,24 @@ async function checkStartPage(browser) {
   const drawer = page.locator(".settings-drawer");
   await drawer.waitFor();
   assert.equal(await drawer.locator(".favorite").count(), 0);
+  await drawer.locator("nav button").filter({ hasText: "外观" }).click();
+  await drawer.getByText("日落", { exact: true }).click();
+  const shade = drawer.locator(".shade .q-slider");
+  const accent = () => start.evaluate((el) => el.style.getPropertyValue("--theme"));
+  const original = await accent();
+  await shade.click({ position: { x: 24, y: 12 } });
+  assert.notEqual(await accent(), original);
+  await drawer.getByLabel("重置主题色深浅").click();
+  assert.equal(await accent(), original);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await drawer.waitFor({ state: "hidden" });
+  assert.notEqual(await accent(), original);
+  await start.getByLabel("设置", { exact: true }).click();
   await drawer.locator("nav button").filter({ hasText: "命令管理" }).click();
   await drawer.getByText("导出所有命令").waitFor();
   assert.equal(await drawer.getByText(/本页/).count(), 0);
+  await start.locator("h1").click();
+  await drawer.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   await page.close();
   console.log("首次进入、全屏 AI 草稿、脚本与编排入口和搜索通过");

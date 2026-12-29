@@ -184,6 +184,31 @@
 .composer-canvas button .q-icon {
   font-size: 17px;
 }
+.composer-canvas .top .canvas-action {
+  --tint: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--tint) 15%, transparent);
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
+  transition: background 150ms, border-color 150ms;
+}
+.composer-canvas .top .canvas-action.draw {
+  --tint: var(--blue);
+  color: color-mix(in srgb, var(--tint) 60%, var(--ink));
+  background: linear-gradient(115deg, var(--wash), var(--soft));
+}
+.composer-canvas .top .canvas-action.recording {
+  --tint: var(--q-negative);
+  color: var(--tint);
+}
+.composer-canvas .top .canvas-action:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--tint) 40%, transparent);
+  background: color-mix(in srgb, var(--tint) 14%, transparent);
+}
 .composer-canvas .danger {
   color: #df4159;
 }
