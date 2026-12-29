@@ -455,3 +455,17 @@ for (const [argvs, code, expected] of [
   assert.equal(replacement.nodes[1].note, undefined);
   assert.equal(replacement.nodes[0].label, "显示消息");
 }
+
+{
+  const { member, expr, print } = await import("../src/blueprint/core/ast.js");
+  const read = (path, rows) =>
+    vm.runInNewContext(print(member(expr("rows"), path)), { rows });
+  assert.equal(read("[0]?.handle", [{ handle: 123 }]), 123);
+  assert.equal(read("[0]?.handle", []), undefined);
+  assert.equal(read("[0]?.handle.id", []), undefined);
+  assert.throws(() => read("[0]?.handle.id", [{}]), /undefined/);
+  assert.equal(read("items?.[0]?.名称", { items: null }), undefined);
+  assert.equal(read("items[0].名称", { items: [{ 名称: "窗口" }] }), "窗口");
+  for (const path of ["?.", "a..b", "[x]", "?.run()", "[0]?.a;run()"])
+    assert.throws(() => read(path, []), /字段路径无效/);
+}

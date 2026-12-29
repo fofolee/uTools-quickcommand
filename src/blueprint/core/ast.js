@@ -17,17 +17,23 @@ export function identifier(name) {
 export function member(base, path) {
   if (!path) return base;
   const suffix = String(path);
-  const parts = suffix.match(/(?:^|\.)[\p{L}$_][\p{L}\d_$]*|\[\d+\]/gu);
+  const parts = suffix.match(
+    /(?:^|\??\.)[\p{L}$_][\p{L}\d_$]*|(?:\?\.)?\[\d+\]/gu
+  );
   if (!parts || parts.join("") !== suffix) throw Error("字段路径无效 " + path);
-  for (const key of parts) {
+  let chain = false;
+  for (const part of parts) {
+    const optional = part.startsWith("?.");
+    chain ||= optional;
+    const key = part.replace(/^\??\./, "");
     const index = key.startsWith("[");
-    base = t.memberExpression(
-      base,
-      index
-        ? t.numericLiteral(Number(key.slice(1, -1)))
-        : t.identifier(key.replace(/^\./, "")),
-      index
-    );
+    const property = index
+      ? t.numericLiteral(Number(key.slice(1, -1)))
+      : t.identifier(key);
+    // Keep subsequent accesses within the same short-circuiting chain.
+    base = chain
+      ? t.optionalMemberExpression(base, property, index, optional)
+      : t.memberExpression(base, property, index);
   }
   return base;
 }
