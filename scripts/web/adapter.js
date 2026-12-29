@@ -1,7 +1,7 @@
 import { connect } from "./proxy";
 import { storage } from "./storage";
 import { runtime } from "./runtime";
-import lodashM from "../../plugin/lib/lodashMini";
+import lodashM from "../../plugin/lib/shared/lodashMini";
 import { createHost } from "./host";
 import { installApis } from "./apis";
 

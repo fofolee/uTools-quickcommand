@@ -1,1 +1,1 @@
-module.exports = require("../../plugin/lib/commandRules.js");
+module.exports = require("../../plugin/lib/command/rules.js");

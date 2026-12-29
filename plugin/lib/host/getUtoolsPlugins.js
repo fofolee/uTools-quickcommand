@@ -4,7 +4,7 @@ const os = require("os");
 
 const pluginInfo = () => {
   return JSON.parse(
-    fs.readFileSync(path.resolve(__dirname, "..", "plugin.json"))
+    fs.readFileSync(path.resolve(__dirname, "../..", "plugin.json"))
   );
 };
 

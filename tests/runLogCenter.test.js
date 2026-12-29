@@ -12,10 +12,10 @@ const {
   resolveLocalDataDir,
   getQuickcommandDataDir,
   getQuickcommandFolderFile,
-} = require("../plugin/lib/getQuickcommandFile");
+} = require("../plugin/lib/files/paths");
 const { createRunContext, createLogStore, createRunManager } = require("../plugin/lib/run");
 const { runSandboxCode } = require("../plugin/lib/run/sandboxRunner");
-const { runCodeFile } = require("../plugin/lib/runCodeFile");
+const { runCodeFile } = require("../plugin/lib/run/runCodeFile");
 
 // 提供最小化的 SES Compartment 替身以便在纯 Node 环境验证沙箱编排与隔离逻辑
 const vm = require("vm");

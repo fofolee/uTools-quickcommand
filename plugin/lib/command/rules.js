@@ -4,7 +4,7 @@ const {
   isWidgetCommand,
   createDefaultWidget,
   normalizeWidget,
-} = require("./widget/schema");
+} = require("../widget/schema");
 
 // uTools 要求至少一条指令。仅在保存和注册时展开默认名称，草稿保留空规则。
 function resolveTriggers({ cmds = [], explain }, isWidget = false) {
@@ -63,7 +63,7 @@ const getFeatureCode = (cmds, isWidget = false) => {
     .padEnd(8, "0")}`;
 };
 
-const programs = require("./programs");
+const programs = require("../run/programs");
 const platforms = ["win32", "linux", "darwin"];
 
 function getDefaultCommand(program = "quickcommand") {

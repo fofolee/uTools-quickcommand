@@ -70,7 +70,7 @@ function buildApiIndex() {
           walk(variable.name.text, variable.type);
     }
   }
-  const dest = path.join(__dirname, "../plugin/lib/apiIndex.json");
+  const dest = path.join(__dirname, "../plugin/lib/mcp/apiIndex.json");
   const json = JSON.stringify(index);
   if (!fs.existsSync(dest) || fs.readFileSync(dest, "utf8") !== json)
     fs.writeFileSync(dest, json);

@@ -27,7 +27,7 @@ global.window = {
 };
 global.localStorage = { length: 0, key: () => null, removeItem: () => {} };
 
-const store = require("../plugin/lib/commandStore.js");
+const store = require("../plugin/lib/command/store.js");
 
 const draft = {
   program: "quickcommand",
@@ -139,7 +139,7 @@ async function testMergedTools() {
   db.set("cfg_test_profile", { mcpPermissions: { delete: true } });
   const external = {};
   window.utools.registerTool = (name, handler) => (external[name] = handler);
-  const { internal: { call } } = require("../plugin/lib/quickcommandMcp");
+  const { internal: { call } } = require("../plugin/lib/mcp");
   const history = [];
   window.qcBridge = {
     history: {
@@ -241,7 +241,7 @@ async function testMergedTools() {
   await new Promise(setImmediate);
   assert.equal(store.get(imported.code).features.icon, png);
   db.set("cfg_test_profile", {mcpPermissions:{write:true}});
-  const {scheduleIcon} = require("../plugin/lib/mcpIcon");
+  const {scheduleIcon} = require("../plugin/lib/mcp/icon");
   scheduleIcon({icon:{type:"ai"}}, {...imported,revision:"outdated"}, false, store, ()=>true);
   complete(png + "changed");
   await new Promise(setImmediate);

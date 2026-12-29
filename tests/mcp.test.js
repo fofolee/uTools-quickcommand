@@ -14,7 +14,7 @@ const {
   internal,
   TOOL_GROUPS,
   getPermissions,
-} = require("../plugin/lib/quickcommandMcp");
+} = require("../plugin/lib/mcp");
 const names = internal.tools.map((t) => t.function.name).sort();
 assert.equal(names.length, 10);
 assert.deepEqual(Object.keys(tools).sort(), names);
@@ -25,7 +25,7 @@ assert.deepEqual(getPermissions(), {
   run: "ask",
   delete: false,
 });
-const index = require("../plugin/lib/apiIndex.json");
+const index = require("../plugin/lib/mcp/apiIndex.json");
 for (const name of [
   "quickcommand.payload",
   "quickcommand.simulateCopy",
@@ -134,7 +134,7 @@ async function test() {
   assert.match((await run(() => true)).error, /权限/);
   assert.equal(getPermissions().run, "deny");
   window.getuToolsLite = () => window.utools;
-  const mcpApi = require("../plugin/lib/mcpApi");
+  const mcpApi = require("../plugin/lib/mcp/api");
   window.quickcommand = { runCode: () => {} };
   window.quickcomposer = {};
   assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);

@@ -1,1 +1,1 @@
-module.exports = require("../../../plugin/lib/programs.js");
+module.exports = require("../../../plugin/lib/run/programs.js");

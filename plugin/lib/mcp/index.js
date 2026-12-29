@@ -1,10 +1,10 @@
 // uTools、开发服务和内置 AI 共用声明、处理器和本机权限。
-const { prepareIcon, scheduleIcon, withIconStatus } = require("./mcpIcon");
-const store = require("./commandStore");
-const api = require("./mcpApi");
-const schema = require("./commandSchema");
-const { tools } = require("../plugin.json");
-const { normalizePermissions } = require("./agentPermissions");
+const { prepareIcon, scheduleIcon, withIconStatus } = require("./icon");
+const store = require("../command/store");
+const api = require("./api");
+const schema = require("../command/schema");
+const { tools } = require("../../plugin.json");
+const { normalizePermissions } = require("../ai/agentPermissions");
 const host = window.utools;
 const labels = { read: "读取", write: "写入", run: "运行", delete: "删除" };
 const TOOL_GROUPS = {
@@ -271,7 +271,7 @@ function applyPermissions() {
   return getPermissions();
 }
 applyPermissions();
-if (host.isDev?.()) require("../../tests/dev-mcp.cjs")(withPermissionCheck);
+if (host.isDev?.()) require("../../../tests/dev-mcp.cjs")(withPermissionCheck);
 module.exports = {
   applyPermissions,
   getPermissions,

@@ -1,4 +1,4 @@
-const { getDefaultCommand } = require("./commandRules");
+const { getDefaultCommand } = require("../command/rules");
 const jobs = new Map();
 // 旧客户端的 ai 请求也只查 Icons8，不再调用生图模型。
 const isLookup = (type) => type === "icons8" || type === "ai";

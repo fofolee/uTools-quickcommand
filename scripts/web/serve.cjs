@@ -36,7 +36,7 @@ const compiler = webpack({
     alias: {
       electron: false,
       child_process: false,
-      "../../tests/dev-mcp.cjs$": path.join(__dirname, "noDev.cjs"),
+      "../../../tests/dev-mcp.cjs$": path.join(__dirname, "noDev.cjs"),
       fs: require.resolve("memfs"),
       "./processKill$": path.join(__dirname, "noProcess.js"),
       "./zlib$": path.join(__dirname, "compression.js"),

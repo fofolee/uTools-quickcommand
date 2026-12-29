@@ -105,7 +105,7 @@ import { computed, ref } from "vue";
 import { Notify } from "quasar";
 import { generateFlowsCode } from "src/blueprint/runtime";
 import { useCommandManager } from "js/commandManager";
-import apiIndex from "../../plugin/lib/apiIndex.json";
+import apiIndex from "../../plugin/lib/mcp/apiIndex.json";
 const props = defineProps({ router: Object, root: Object });
 const web = window.qcWeb,
   count = ref(web.count),

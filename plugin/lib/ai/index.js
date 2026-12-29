@@ -1,4 +1,4 @@
-const { userMessage } = require("./aiImages");
+const { userMessage } = require("./images");
 const DOMPurify = require("dompurify");
 const marked = require("marked");
 

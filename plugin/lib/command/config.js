@@ -3,8 +3,8 @@ const {
   resolveTriggers,
   getFeatureCode,
   platforms: PLATFORM_TYPES,
-} = require("./commandRules");
-const { isWidgetCommand, normalizeWidget } = require("./widget/schema");
+} = require("./rules");
+const { isWidgetCommand, normalizeWidget } = require("../widget/schema");
 const OUTPUT_TYPES = [
   "ignore",
   "nothing",

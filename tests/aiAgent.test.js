@@ -4,7 +4,7 @@ global.window = {};
 const {
   parseToolArguments,
   mergeToolCall,
-} = require("../plugin/lib/ai.js");
+} = require("../plugin/lib/ai/index.js");
 const {
   editorTools,
   draftParams,
@@ -25,7 +25,7 @@ const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
 test("图片按服务格式发送，历史记录只存张数", () => {
-  const { userMessage } = require("../plugin/lib/aiImages");
+  const { userMessage } = require("../plugin/lib/ai/images");
   const { sanitizeConversationMessage } = require("../src/js/aiConversationUtils");
   const url = "data:image/jpeg;base64,YWJj";
   const text = {role:"user",content:"说明"};
@@ -270,7 +270,7 @@ test("已存 AI 配置只执行一次 v1 迁移", () => {
 
 let failed = 0;
 async function runAll() {
-  const { chatAgent } = require("../plugin/lib/ai.js");
+  const { chatAgent } = require("../plugin/lib/ai/index.js");
   const makeSseResponse = (delta) => {
     const line = `data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`;
     const encoded = new TextEncoder().encode(line);

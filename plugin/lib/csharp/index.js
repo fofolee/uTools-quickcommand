@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const iconv = require("iconv-lite");
 const child_process = require("child_process");
-const { getQuickcommandFolderFile } = require("../getQuickcommandFile");
+const { getQuickcommandFolderFile } = require("../files/paths");
 
 let currentChild = null;
 

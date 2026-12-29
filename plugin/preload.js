@@ -19,17 +19,17 @@ const md5 = (input) => {
 
 window.openCommandDock = require("./lib/dock");
 window.desktopWidgets = require("./lib/widget");
-window.lodashM = require("./lib/lodashMini");
+window.lodashM = require("./lib/shared/lodashMini");
 window.pinyinMatch = require("pinyin-match");
 window.DOMPurify = DOMPurify;
 
-const { ensureShellPath, runCodeFile } = require("./lib/runCodeFile");
-const { getQuickcommandTempFile, getQuickcommandDataDir } = require("./lib/getQuickcommandFile");
+const { ensureShellPath, runCodeFile } = require("./lib/run/runCodeFile");
+const { getQuickcommandTempFile, getQuickcommandDataDir } = require("./lib/files/paths");
 const { createRunManager, createRunContext } = require("./lib/run");
 const { runSandboxCode } = require("./lib/run/sandboxRunner");
 const { formatError } = require("./lib/run/format");
-const shortCodes = require("./lib/shortCodes");
-const { pluginInfo, getUtoolsPlugins } = require("./lib/getUtoolsPlugins");
+const shortCodes = require("./lib/quickcommand/shortCodes");
+const { pluginInfo, getUtoolsPlugins } = require("./lib/host/getUtoolsPlugins");
 const {
   resolveFileToBase64,
   getFileInfo,
@@ -37,26 +37,26 @@ const {
   saveFile,
   getSelectFile,
   convertFilePathToUtoolsPayload,
-} = require("./lib/utils");
+} = require("./lib/files/utils");
 window.pluginInfo = pluginInfo;
 window.getUtoolsPlugins = getUtoolsPlugins;
 window.resolveFileToBase64 = resolveFileToBase64;
-window.readIconSource = require("./lib/iconSource");
+window.readIconSource = require("./lib/files/iconSource");
 window.getFileInfo = getFileInfo;
 window.getCurrentFolderPathFix = getCurrentFolderPathFix;
 window.saveFile = saveFile;
 window.getSelectFile = getSelectFile;
 window.convertFilePathToUtoolsPayload = convertFilePathToUtoolsPayload;
 
-window.getuToolsLite = require("./lib/utoolsLite");
+window.getuToolsLite = require("./lib/host/utoolsLite");
 window.quickcommand = require("./lib/quickcommand");
 window.quickcomposer = require("./lib/quickcomposer");
 window.workflowRecorder = require("./lib/recorder");
 window.quickcomposer.focusRecordedWindow = window.workflowRecorder.focus;
 window.quickcomposer.pressRecordedControl = window.workflowRecorder.press;
 // 注册 AI Agent 可调用的 MCP 工具（声明在 plugin.json 的 tools 字段里）
-window.qcMcp = require("./lib/quickcommandMcp").internal;
-window.showUb = require("./lib/showDocs");
+window.qcMcp = require("./lib/mcp").internal;
+window.showUb = require("./lib/host/showDocs");
 window.getQuickcommandTempFile = getQuickcommandTempFile;
 window.getQuickcommandDataDir = getQuickcommandDataDir;
 window.qcRunManager = createRunManager();

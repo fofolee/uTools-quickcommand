@@ -1,7 +1,7 @@
 import {
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,
-} from "../../plugin/lib/quickcommandProfile";
+} from "../../plugin/lib/quickcommand/profile";
 
 function formatError(err) {
   if (!err) return "未知错误";

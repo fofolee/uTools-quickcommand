@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { getQuickcommandDataDir } = require("../getQuickcommandFile");
+const { getQuickcommandDataDir } = require("../files/paths");
 
 const DEFAULT_MAX_RECORDS = 500;
 

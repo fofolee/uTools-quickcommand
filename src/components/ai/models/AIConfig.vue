@@ -147,7 +147,7 @@ import {
 import { getUniqueId } from "js/common/uuid";
 const {
   normalizePermissions,
-} = require("../../../../plugin/lib/agentPermissions");
+} = require("../../../../plugin/lib/ai/agentPermissions");
 import ModelIcon from "./ModelIcon.vue";
 import ModelForm from "./ModelForm.vue";
 import AgentPermissions from "./AgentPermissions.vue";

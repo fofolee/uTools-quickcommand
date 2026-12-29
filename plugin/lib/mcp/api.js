@@ -96,7 +96,7 @@ function environment() {
   return {
     platform: process.platform,
     utoolsVersion: root.utools.getAppVersion(),
-    pluginVersion: require("../plugin.json").version,
+    pluginVersion: require("../../plugin.json").version,
     nodeVersion: process.versions.node,
     electronModules,
     guide,

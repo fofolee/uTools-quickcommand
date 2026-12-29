@@ -2,9 +2,9 @@ const fs = require("fs");
 const child_process = require("child_process");
 const iconv = require("iconv-lite");
 const createTerminalCommand = require("./createTerminalCommand");
-const { getQuickcommandTempFile } = require("./getQuickcommandFile");
+const { getQuickcommandTempFile } = require("../files/paths");
 const programs = require("./programs");
-const { killProcessTree } = require("./run/processKill");
+const { killProcessTree } = require("./processKill");
 
 function ensureShellPath(host = global.utools) {
   const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";

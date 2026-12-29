@@ -71,7 +71,7 @@ const context = {
 };
 vm.runInNewContext(fs.readFileSync(require.resolve("../plugin/lib/dock"), "utf8"), context);
 const lite = { module: {}, utools, window: { lodashM: require("lodash") } };
-vm.runInNewContext(fs.readFileSync(require.resolve("../plugin/lib/utoolsLite"), "utf8"), lite);
+vm.runInNewContext(fs.readFileSync(require.resolve("../plugin/lib/host/utoolsLite"), "utf8"), lite);
 context.utools = lite.module.exports();
 assert.equal(context.utools.createBrowserWindow, undefined);
 

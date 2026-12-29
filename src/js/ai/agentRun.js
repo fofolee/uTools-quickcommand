@@ -1,4 +1,4 @@
-const programs = require("../../../plugin/lib/programs");
+const programs = require("../../../plugin/lib/run/programs");
 const languages = Object.keys(programs).filter(
   (key) => programs[key].bin || ["quickcommand", "cmd"].includes(key)
 );

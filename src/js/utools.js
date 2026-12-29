@@ -3,7 +3,7 @@
  * 防止输出html输出时，通过script标签调用utools执行危险函数
  */
 
-import { createUserData } from "../../plugin/lib/userData";
+import { createUserData } from "../../plugin/lib/quickcommand/userData";
 
 // 禁用危险函数
 export const utoolsFull = window.utools;

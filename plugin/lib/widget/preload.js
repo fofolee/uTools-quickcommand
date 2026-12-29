@@ -2,11 +2,11 @@ const { ipcRenderer } = require("electron");
 const {
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,
-} = require("../quickcommandProfile");
+} = require("../quickcommand/profile");
 
 // 先加载 quickcommand（内部复用宿主 db / 平台能力），随后将全局 utools 替换为精简版以防泄漏特权 API。
-window.lodashM = require("../lodashMini");
-const safeUtools = require("../utoolsLite")();
+window.lodashM = require("../shared/lodashMini");
+const safeUtools = require("../host/utoolsLite")();
 const rawQuickcommand = require("../quickcommand");
 
 const widgetQuickcommand = omitQuickcommandApis(

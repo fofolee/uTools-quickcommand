@@ -5,7 +5,7 @@ import {
   resolveFileToBase64,
   getFileInfo,
   convertFilePathToUtoolsPayload,
-} from "../../plugin/lib/utils";
+} from "../../plugin/lib/files/utils";
 
 export function installFiles(api, quickcommand) {
   for (const dir of ["imports", "temp", "desktop", "downloads", "plugin"])

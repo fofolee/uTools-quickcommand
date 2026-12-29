@@ -25,7 +25,7 @@ const commonComponentGuide = {
       },
     },
     "3. Interface Registration": {
-      location: "plugin/lib/quickcomposer.js",
+      location: "plugin/lib/quickcomposer/index.js",
       description: "将接口注册到quickcomposer对象",
       format: "quickcomposer.xxx = require('./quickcomposer/xxx')",
     },

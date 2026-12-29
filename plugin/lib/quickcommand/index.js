@@ -7,8 +7,8 @@ const iconv = require("iconv-lite");
 const path = require("path");
 const axios = require("axios");
 const marked = require("marked");
-const { chat, chatAgent, getModels } = require("./ai");
-const { ensureShellPath, runCode } = require("./runCodeFile");
+const { chat, chatAgent, getModels } = require("../ai");
+const { ensureShellPath, runCode } = require("../run/runCodeFile");
 const { createUserData } = require("./userData");
 
 const { dbStorage } = utools;
@@ -22,14 +22,14 @@ window.askAIAgent = async function (content, apiConfig, options) {
   return await chatAgent(content, apiConfig, options);
 };
 
-const systemDialog = require("./dialog/service");
+const systemDialog = require("../dialog/service");
 
 const {
   getQuickcommandTempFile,
   getQuickcommandFolderFile,
-} = require("./getQuickcommandFile");
+} = require("../files/paths");
 
-const createTerminalCommand = require("./createTerminalCommand");
+const createTerminalCommand = require("../run/createTerminalCommand");
 
 const ctlKey = window.utools.isMacOs() ? "command" : "control";
 
@@ -97,7 +97,7 @@ const quickcommand = {
     if (typeof cb === "function") {
       return kill(pid, signal, cb);
     }
-    return require("./run/processKill").killProcessTree(pid, { signal });
+    return require("../run/processKill").killProcessTree(pid, { signal });
   },
 
   // dom 解析

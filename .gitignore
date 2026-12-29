@@ -35,4 +35,4 @@ yarn-error.log*
 .vscode/**
 
 # Generated from Monaco declarations
-/plugin/lib/apiIndex.json
+/plugin/lib/mcp/apiIndex.json

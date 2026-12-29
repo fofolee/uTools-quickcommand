@@ -3,18 +3,18 @@ const {
   getDefaultCommand,
   editableTriggers,
   isWidgetCommand,
-} = require("./commandRules");
+} = require("./rules");
 const {
   getEnabledWidgetCodes,
   setWidgetEnabled,
   removeWidgetState,
-} = require("./widget/state");
+} = require("../widget/state");
 const {
   finalizeCommand,
   PLATFORM_TYPES,
   OUTPUT_TYPES,
-} = require("./commandConfig");
-const PROGRAMS = [...Object.keys(require("./programs")), "quickcomposer"];
+} = require("./config");
+const PROGRAMS = [...Object.keys(require("../run/programs")), "quickcomposer"];
 const utoolsFull = window.utools;
 const ICON_MAX_LENGTH = 32 * 1024;
 const isDefaultCommand = (code) => String(code).startsWith("default_");

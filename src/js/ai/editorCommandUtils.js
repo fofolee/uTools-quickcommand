@@ -1,1 +1,1 @@
-module.exports = require("../../../plugin/lib/commandConfig.js");
+module.exports = require("../../../plugin/lib/command/config.js");

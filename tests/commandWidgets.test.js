@@ -6,8 +6,8 @@ const vm = require("node:vm");
 const schema = require("../plugin/lib/widget/schema");
 const state = require("../plugin/lib/widget/state");
 const layout = require("../plugin/lib/widget/layout");
-const rules = require("../plugin/lib/commandRules");
-const config = require("../plugin/lib/commandConfig");
+const rules = require("../plugin/lib/command/rules");
+const config = require("../plugin/lib/command/config");
 
 // 1. schema 校验
 assert.equal(schema.isWidgetCommand({ program: "html" }), false);
@@ -173,7 +173,7 @@ global.window = {
   },
 };
 global.localStorage = { length: 0, key: () => null, removeItem: () => {} };
-const store = require("../plugin/lib/commandStore");
+const store = require("../plugin/lib/command/store");
 
 const created = store.create({
   program: "html",
@@ -300,7 +300,7 @@ vm.runInNewContext(
 // 模拟 App.init 将全局 utools 替换为无创窗权限的精简版
 const liteCtx = { module: {}, utools: fullHost, window: { lodashM: require("lodash") } };
 vm.runInNewContext(
-  fs.readFileSync(require.resolve("../plugin/lib/utoolsLite"), "utf8"),
+  fs.readFileSync(require.resolve("../plugin/lib/host/utoolsLite"), "utf8"),
   liteCtx
 );
 widgetCtx.utools = liteCtx.module.exports();
@@ -406,12 +406,12 @@ assert.deepEqual(events.slice(-3), [
 console.log("桌面组件 schema、本机状态隔离、布局、规则配置与窗口管理测试通过");
 
 // 7. 公共模块：userData / quickcommandProfile / runCode
-const { createUserData } = require("../plugin/lib/userData");
+const { createUserData } = require("../plugin/lib/quickcommand/userData");
 const {
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,
-} = require("../plugin/lib/quickcommandProfile");
-const { runCode } = require("../plugin/lib/runCodeFile");
+} = require("../plugin/lib/quickcommand/profile");
+const { runCode } = require("../plugin/lib/run/runCodeFile");
 
 const udDb = new Map();
 const udA = createUserData(createMockDbHost("dev-a", udDb));
@@ -439,7 +439,7 @@ const fullQc = {
   enterData: {},
   payload: "x",
 };
-const realLodashMini = require("../plugin/lib/lodashMini");
+const realLodashMini = require("../plugin/lib/shared/lodashMini");
 const widgetQc = omitQuickcommandApis(
   fullQc,
   WIDGET_BLOCKED_APIS,
@@ -484,7 +484,7 @@ assert.deepEqual(widgetQc.userData, udA);
   // getQuickcommandTempFile 优先使用 utools.getPluginTempPath，缺失或异常时回退 os.tmpdir()
   const os = require("node:os");
   const path = require("node:path");
-  const { getQuickcommandTempFile } = require("../plugin/lib/getQuickcommandFile");
+  const { getQuickcommandTempFile } = require("../plugin/lib/files/paths");
   const origUtools = global.window.utools;
   const customTmp = path.join(os.tmpdir(), "qc-plugin-temp-test");
   try {
