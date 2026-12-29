@@ -729,3 +729,43 @@ import { fromOption, toOption } from "../src/js/composer/core/legacy.js";
     { key: "scrollToPosition", value: "scroll", args: [0, 800] },
   ]);
 }
+
+import { buildFlow } from "../src/js/composer/core/aiFlow.js";
+{
+  const plan = (steps) => buildFlow(JSON.stringify({ steps }), new Map());
+  const show = (value) => ({ op: "log", args: [value] });
+  const loop = {
+    op: "each",
+    args: [{ ref: "成绩" }],
+    body: [
+      {
+        op: "branch",
+        args: [{ ref: "item" }, ">=", 60],
+        then: [show("通过")],
+        else: [show("继续练习")],
+      },
+    ],
+  };
+  const scores = { op: "set", args: [[85, 48, 98]], as: "成绩" };
+  const generated = plan([scores, loop]);
+  const messages = [];
+  await vm.runInNewContext(generateFlowsCode([generated]), {
+    console: { log: (m) => messages.push(m) },
+  });
+  assert.deepEqual(messages, ["通过", "继续练习", "通过"]);
+  assert.throws(
+    () => plan([scores, loop, show({ ref: "item" })]),
+    /变量不可用/
+  );
+  assert.throws(() => plan([scores, scores]), /输出名称/);
+  assert.throws(() => plan([{ op: "code", args: ["run()"] }]), /不支持/);
+  assert.throws(
+    () => plan([show({ type: "expression", value: "run()" })]),
+    /参数无效/
+  );
+  assert.throws(
+    () => plan([{ op: "repeat", args: [1001], body: [] }]),
+    /循环次数/
+  );
+  assert.throws(() => plan(Array(81).fill(show("a"))), /80/);
+}

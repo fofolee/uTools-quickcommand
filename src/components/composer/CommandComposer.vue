@@ -63,6 +63,12 @@
           <q-icon name="redo" />
         </button>
         <RecorderDialog :flow="recorderFlow" @append="append" />
+        <AIFlowDialog
+          :current="current"
+          :globals="globals"
+          :target="group.label"
+          @apply="appendNodes"
+        />
         <button @click="transfer = true">
           <q-icon name="code" /> 代码与导入
         </button>
@@ -223,6 +229,7 @@ import Manager from "./canvas/Manager.vue";
 import Transfer from "./canvas/Transfer.vue";
 import Inspector from "./canvas/Inspector.vue";
 import Board from "./canvas/Board.vue";
+import AIFlowDialog from "./canvas/AIFlowDialog.vue";
 import RecorderDialog from "./canvas/RecorderDialog.vue";
 import { useDocument } from "js/composer/canvas/useDocument";
 import { flow } from "js/composer/core/document";
@@ -267,6 +274,7 @@ const {
 
   replace,
   append,
+  appendNodes,
   demo,
   send,
   undo,
