@@ -43,10 +43,27 @@
           ]"
         />
         <div v-if="mode === 'desktop'" class="text-caption q-my-sm">
-          请先分离插件窗口。记录系统点击、应用切换、方向键、回车、Tab、Esc
-          和常用快捷键（全选、复制、剪切、粘贴、撤销、查找、保存）。不采集普通字符或剪贴板内容。macOS
-          需要输入监控权限，定位控件还需辅助功能权限。Linux 需要 Python 3 和
-          X11。录制时请勿处理敏感信息。
+          请先分离插件窗口。可记录应用切换、点击、方向键、回车、Tab、Esc
+          和常用快捷键。不记录普通字符或剪贴板内容。请勿操作敏感信息。
+          <div class="platform-note">
+            <template v-if="platform === 'linux'">
+              <b>Linux · X11 桌面</b>
+              <p>
+                需要 Python 3 和 libX11。Wayland 下请改用 uBrowser
+                网页录制，或注销后选择 X11 会话。
+              </p>
+              <span>Debian / Ubuntu 安装命令</span>
+              <code>sudo apt install python3 libx11-6</code>
+            </template>
+            <template v-else-if="platform === 'darwin'"
+              >macOS 使用系统脚本。请为 uTools
+              开启「输入监控」，定位控件还需「辅助功能」权限。</template
+            >
+            <template v-else-if="platform === 'win32'"
+              >Windows 首次使用会通过本机 .NET Framework
+              编译并缓存录制器，之后可直接启动。</template
+            >
+          </div>
         </div>
         <template v-else>
           <q-input
@@ -58,7 +75,7 @@
             :readonly="busy || !!events.length"
           />
           <div class="text-caption q-my-sm">
-            在新窗口中点击和填表，仅录制同源页面。表单值会写入流程，请勿输入敏感信息。密码框不录制。
+            在新窗口中点击、填表或滚动页面，仅录制同源操作。表单值会写入流程，请勿输入敏感信息。密码框不录制。
           </div>
         </template>
         <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
@@ -175,6 +192,7 @@ import { utoolsFull } from "js/utools";
 import { startBrowser } from "js/composer/recording/browser";
 import { lookup } from "js/composer/catalog";
 import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
+const platform = window.processPlatform;
 const props = defineProps({ flow: Object });
 const emit = defineEmits(["append"]);
 const visible = ref(false),
@@ -191,6 +209,7 @@ let cancel,
   timer,
   epoch = 0;
 function describe(e) {
+  if (e.kind === "scroll") return `页面滚动到 (${e.x}, ${e.y})`;
   if (e.kind === "control") return "点击控件 " + e.selector;
   if (e.kind === "focus") return "切换到 " + e.app;
   if (e.kind === "mouse")
@@ -299,6 +318,28 @@ function apply() {
 }
 </script>
 <style scoped>
+.platform-note {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--q-primary) 7%, transparent);
+  border-radius: 12px;
+  line-height: 1.75;
+}
+.platform-note b {
+  font-size: 14px;
+  color: var(--q-primary);
+}
+.platform-note p {
+  margin: 4px 0 10px;
+}
+.platform-note code {
+  display: block;
+  padding: 7px 10px;
+  margin-top: 4px;
+  border-radius: 7px;
+  background: var(--utools-bg-color, #ffffff80);
+  user-select: all;
+}
 .review {
   max-height: 36vh;
   overflow: auto;

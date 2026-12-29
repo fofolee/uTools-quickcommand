@@ -83,7 +83,10 @@ function mountSettings(container, change) {
   });
   return (state) => {
     updates.forEach((update) => update(state));
-    matchHint.textContent = state.matchError || "切换应用时自动显示匹配的窗口命令。";
+    const hint = state.matchError || "切换应用时自动显示匹配的窗口命令。";
+    matchHint.textContent = state.linux
+      ? hint + " Linux 前台匹配需要 X11、支持 _NET_ACTIVE_WINDOW 的窗口管理器和 xprop。Wayland 仍可使用固定命令。Debian / Ubuntu 可运行 sudo apt install x11-utils"
+      : hint;
   };
 }
 

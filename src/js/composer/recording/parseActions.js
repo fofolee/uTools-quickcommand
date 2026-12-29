@@ -19,6 +19,19 @@ function parseBrowser(call, input, text) {
     ) {
       return { goto: { url: input(args[0]) }, operations, run: {} };
     }
+    if (
+      method === "scroll" &&
+      args.length === 2 &&
+      args.every((a) => a.type === "NumericLiteral")
+    ) {
+      operations.unshift({
+        key: "scrollToPosition",
+        value: method,
+        args: args.map((a) => a.value),
+      });
+      link = link.callee.object;
+      continue;
+    }
     if (!Object.hasOwn({ wait: 1, click: 1, value: 2, check: 2 }, method))
       return;
     if (args.length !== (["value", "check"].includes(method) ? 2 : 1)) return;

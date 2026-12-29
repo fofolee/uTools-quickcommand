@@ -74,7 +74,7 @@ const getAssemblyPath = (assembly) => {
 const getFeatureReferences = (feature) => {
   let references = "";
   if (feature === "window") return "/reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll ";
-  if (feature === "automation") {
+  if (feature === "automation" || feature === "recorder") {
     const automationDll = getAssemblyPath("UIAutomationClient");
     const formsDll = getAssemblyPath("System.Windows.Forms");
     const typesDll = getAssemblyPath("UIAutomationTypes");
@@ -89,6 +89,7 @@ const getFeatureReferences = (feature) => {
       `/reference:"${automationDll}" /reference:"${formsDll}" ` +
       `/reference:"${typesDll}" /reference:"${baseDll}" ` +
       `/reference:"${drawingDll}" `;
+    if (feature === "recorder") references += "/reference:System.Web.Extensions.dll ";
   }
   return references;
 };

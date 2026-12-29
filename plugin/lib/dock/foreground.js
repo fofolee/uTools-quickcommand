@@ -34,6 +34,7 @@ async function source() {
   }
   if (process.env.XDG_SESSION_TYPE === "wayland" || process.env.WAYLAND_DISPLAY)
     throw new Error("Wayland 暂不支持匹配前台应用");
+  if (!process.env.DISPLAY) throw new Error("未连接到 X11 显示器，无法匹配当前应用");
   return ["xprop", ["-root", "-spy", "_NET_ACTIVE_WINDOW"], x11];
 }
 

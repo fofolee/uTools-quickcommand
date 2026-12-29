@@ -100,6 +100,26 @@ export function capturePage(session, origin, stop) {
         queue.pop();
       queue.push(step);
     }
+    // Only the document viewport can be replayed by uBrowser.scroll(x, y).
+    document.addEventListener(
+      "scroll",
+      (event) => {
+        if (
+          !event.isTrusted ||
+          event.target !== document ||
+          queue.length >= 500
+        )
+          return;
+        if (queue.at(-1)?.kind === "scroll") queue.pop();
+        queue.push({
+          kind: "scroll",
+          x: Math.round(window.scrollX),
+          y: Math.round(window.scrollY),
+          time: Date.now(),
+        });
+      },
+      { passive: true, signal: controller.signal }
+    );
     for (const name of ["click", "input", "change"])
       document.addEventListener(name, read, {
         capture: true,
@@ -135,6 +155,8 @@ export function startBrowser(api, url, append, end) {
       .goto(page.href)
       .evaluate(capturePage, session, page.origin, false)
       .run({ show: true });
+    const initial = Array.isArray(opened) && opened.find((v) => v?.outside);
+    if (initial) throw Error("页面跳转到了其他来源，未开始录制");
     const candidates = api
       .getIdleUBrowsers()
       .filter(
@@ -166,6 +188,11 @@ export function startBrowser(api, url, append, end) {
       }
       if (result?.outside) throw Error("已跨域，录制停止");
       for (const e of result?.events || []) {
+        if (e?.kind === "scroll") {
+          if (Number.isSafeInteger(e.x) && Number.isSafeInteger(e.y))
+            append({ kind: "scroll", x: e.x, y: e.y, time: Date.now() });
+          continue;
+        }
         if (
           !["click", "value", "check"].includes(e.kind) ||
           typeof e.selector !== "string" ||

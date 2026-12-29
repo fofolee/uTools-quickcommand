@@ -89,6 +89,7 @@ export function createDockModel(root) {
   };
   const snapshot = () => ({
     items: items(),
+    linux: window.processPlatform === "linux",
     matchApps: dock.matchApps ?? true,
     vertical: dock.vertical,
     size: dock.size,

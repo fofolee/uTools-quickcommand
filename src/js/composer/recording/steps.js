@@ -5,6 +5,7 @@ export function appendAction(events, e) {
   const action = { time: Date.now(), ...e };
   const prev = events.at(-1);
   if (prev?.kind === action.kind) {
+    if (action.kind === "scroll" && action.time - prev.time < 400) events.pop();
     if (
       action.selector &&
       prev.selector === action.selector &&
@@ -68,6 +69,14 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     const gap = last ? Math.min(1000, Math.max(0, e.time - last.time)) : 0;
     last = e;
     if (url) {
+      if (e.kind === "scroll") {
+        operations.push({
+          key: "scrollToPosition",
+          value: "scroll",
+          args: [e.x, e.y],
+        });
+        continue;
+      }
       const selector = input("str", e.selector);
       operations.push({ key: "waitElement", value: "wait", args: [selector] });
       const args = [{ ...selector }];
@@ -185,7 +194,7 @@ export async function suggest(events, ask) {
   return events.map((e, i) => {
     const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
     if (
-      !["value", "click", "check"].includes(e.kind) &&
+      !["value", "click", "check", "scroll"].includes(e.kind) &&
       Array.isArray(plan.skipWait)
     )
       next.skipWait = plan.skipWait.includes(i);

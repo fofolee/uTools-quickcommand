@@ -4,11 +4,14 @@ import json
 import sys
 import time
 
-x = c.CDLL('libX11.so.6')
+try:
+    x = c.CDLL('libX11.so.6')
+except OSError:
+    sys.exit('未找到 libX11.so.6，Debian / Ubuntu 请安装 libx11-6')
 x.XOpenDisplay.restype = c.c_void_p
 display = c.c_void_p(x.XOpenDisplay(None))
 if not display:
-    raise RuntimeError('X11 display unavailable')
+    sys.exit('无法连接 X11，请检查 DISPLAY 和会话权限')
 root = x.XDefaultRootWindow(display)
 win = c.c_ulong()
 ref = c.byref

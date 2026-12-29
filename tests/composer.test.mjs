@@ -706,3 +706,26 @@ import { fromOption, toOption } from "../src/js/composer/core/legacy.js";
   });
   assert.deepEqual(fromOption(toOption(dict)), dict);
 }
+
+// 连续滚动跨越采样周期时只保留最终位置，横坐标为零也应保留。
+{
+  const moves = [];
+  for (const y of [100, 450, 800])
+    appendAction(moves, { kind: "scroll", x: 0, y, time: y / 5 });
+  assert.equal(moves.length, 1);
+  const { generateUBrowserCode } = await import(
+    "../src/js/composer/generateUBrowserCode.js"
+  );
+  const { commands } = buildSteps(
+    moves,
+    "https://example.org",
+    recordingContext,
+    find,
+    generateUBrowserCode
+  );
+  assert.match(commands[0].code, /\.scroll\(0, 800\)/);
+  const [step] = parse("await " + commands[0].code)[0].nodes;
+  assert.deepEqual(step.settings.argvs.operations, [
+    { key: "scrollToPosition", value: "scroll", args: [0, 800] },
+  ]);
+}
