@@ -1,4 +1,4 @@
-import { stringifyVarInputVal, isVarInputVal } from "./varInputValManager";
+import { stringifyVarInputVal, isVarInputVal } from "./varInputValManager.js";
 
 const processString = (value) => {
   try {

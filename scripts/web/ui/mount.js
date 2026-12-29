@@ -56,6 +56,8 @@ const app = createApp({
         }
       } catch (e) {
         status.value = e.message;
+      } finally {
+        if (type === "run") data[editorRun]?.finish?.();
       }
     }
     return {

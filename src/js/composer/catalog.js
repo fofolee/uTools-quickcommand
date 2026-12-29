@@ -1,5 +1,5 @@
 import { commandCategories } from "./commands";
-import { control, node, port, literal, reference, copy } from "./core/document";
+import { control, node, port, literal, copy } from "./core/document";
 import { fromOption } from "./core/legacy";
 const registry = new Map(),
   aliases = new Map();
@@ -89,30 +89,4 @@ export function create(value, flows) {
       settings: preset ? { preset } : {},
     });
   return node("task", d.label, { ...common, op, inputs: defaults(d, op) });
-}
-export function sample() {
-  const source = control("set"),
-    repeat = control("repeat"),
-    branch = control("branch"),
-    yes = control("log"),
-    no = control("log"),
-    end = control("log");
-  source.label = "练习分数";
-  source.input = literal([85, 48, 98]);
-  repeat.mode = "array";
-  repeat.source = reference(source.output.id);
-  branch.sections[0].test = {
-    operator: ">=",
-    left: reference(repeat.item.id),
-    right: literal(60),
-  };
-  yes.input = literal("通过");
-  no.input = literal("继续练习");
-  branch.sections[0].nodes.push(yes);
-  branch.sections[1].nodes.push(no);
-  repeat.sections[0].nodes.push(branch);
-  repeat.sections[0].yield = reference(repeat.item.id);
-  repeat.output = port("汇总分数");
-  end.input = reference(repeat.output.id);
-  return [source, repeat, end];
 }

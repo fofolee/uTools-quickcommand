@@ -97,6 +97,10 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
   }
   if (n.sections) return n.sections.map((s) => s.label).join(" / ");
 
+  if (n.kind === "call") {
+    const args = Object.values(n.bindings || {}).map(show).filter(Boolean);
+    return args.length ? "传入 " + args.join("、") : "调用子流程";
+  }
   if (n.kind === "task") {
     const inputs = n.inputs || [];
     if (
@@ -181,5 +185,5 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
       "点击设置"
     );
   }
-  return show(n.input) || show(n.bindings) || show(n.script) || "点击设置";
+  return show(n.input) || show(n.script) || "点击设置";
 }

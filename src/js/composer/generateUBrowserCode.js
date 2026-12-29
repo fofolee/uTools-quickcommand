@@ -3,8 +3,8 @@
  * @param {Object} argvs UBrowser 配置对象
  * @returns {string} 生成的代码
  */
-import { stringifyVarInputVal } from "./varInputValManager";
-import { stringifyArgv } from "./formatString";
+import { stringifyVarInputVal } from "./varInputValManager.js";
+import { stringifyArgv } from "./formatString.js";
 
 // ubrowser 默认运行配置
 const defaultRunConfigs = {

@@ -15,7 +15,7 @@ import {
 import { upgrade } from "../core/legacy";
 import { connectInput } from "../core/connect";
 import { layout } from "../core/layout";
-import { create, sample, lookup } from "../catalog";
+import { create, lookup } from "../catalog";
 import { useTrace } from "./useTrace";
 import { compile } from "../core/compile";
 export function useDocument(props, emit) {
@@ -263,9 +263,12 @@ export function useDocument(props, emit) {
     list.value.push(...f.nodes);
     chosen.value = null;
   }
-  function demo() {
+  function demo(example) {
+    if (list.value.length) return;
+    const { nodes, child } = example.build(flows.value);
     remember();
-    list.value.push(...sample());
+    if (child) flows.value.push(child);
+    list.value.push(...nodes);
     chosen.value = null;
   }
   function send(action) {
@@ -314,6 +317,7 @@ export function useDocument(props, emit) {
   );
   return {
     flows,
+    running: trace.running,
     part,
     current,
     trail,

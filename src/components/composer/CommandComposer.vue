@@ -34,11 +34,13 @@
         <button
           v-for="f in flows"
           :key="f.id"
-          :class="{ on: f.id === part }"
+          :class="{ on: f.id === part, executing: running?.flow === f.id }"
+          :aria-busy="running?.flow === f.id"
           @click="focus(f.id)"
           @dblclick="manager = 'edit'"
         >
-          <q-icon :name="f.id === 'main' ? 'account_tree' : 'functions'" />
+          <q-spinner v-if="running?.flow === f.id" size="14px" title="执行中" />
+          <q-icon v-else :name="f.id === 'main' ? 'account_tree' : 'functions'" />
           {{ f.label }}
         </button>
         <button aria-label="新建子流程" @click="manager = 'add'">
@@ -98,6 +100,7 @@
         </div>
         <Board
           :key="current.id"
+          :flow-id="current.id"
           title="开始"
           :active-group="group.id"
           :list="current.nodes"
@@ -199,6 +202,7 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "action"]);
 const {
   flows,
+  running,
   part,
   current,
   trail,
@@ -253,6 +257,9 @@ defineExpose({ send });
   border-block: 1px solid var(--edge);
   padding: 9px 14px;
   min-height: 54px;
+}
+.tabs button.executing {
+  box-shadow: inset 0 -3px #e59018;
 }
 .tabs,
 .crumb {

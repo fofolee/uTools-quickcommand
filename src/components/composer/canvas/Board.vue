@@ -24,7 +24,8 @@
       <template #node-block="{ id }">
         <article
           v-if="entries.has(id)"
-          :class="{ active: selected === id, muted: item(id).disabled }"
+          :class="{ active: selected === id, muted: item(id).disabled, executing: currentStep === id }"
+          :aria-busy="currentStep === id"
         >
           <Handle
             type="target"
@@ -37,7 +38,19 @@
               :n="item(id)"
               @select="choose(id)"
               @rename="rename(id, $event)"
-            /><q-icon v-if="records.has(id)" name="timeline" color="primary" title="上次运行已进入 · 查看调试"/><small>{{
+            />
+            <span v-if="currentStep === id" class="running-label">
+              <q-spinner size="14px" /> 执行中
+            </span>
+            <q-icon
+              v-else-if="records.has(id)"
+              :key="records.get(id).count"
+              class="visited"
+              name="timeline"
+              color="primary"
+              title="上次运行已进入 · 查看调试"
+            />
+            <small v-if="currentStep !== id">{{
               item(id).disabled
                 ? "停用"
                 : String(entries.get(id).i + 1).padStart(2, "0")
@@ -93,7 +106,7 @@
             'lane-pill',
             'nodrag',
             data.role,
-            { chosen: activeGroup === id, traversed:lanes.has(id) },
+            { chosen: activeGroup === id, traversed: lanes.has(id), executing: currentLanes.has(id) },
           ]"
           :title="'在' + data.label + '中添加步骤'"
           @click.stop="emit('add', 'start', data.path)"
@@ -161,10 +174,22 @@
       </template>
     </VueFlow>
     <div v-if="!list.length" class="welcome">
-      <b>搭建你的第一个流程</b><small>点击左侧节点，或拖入画布</small>
-      <button class="jump" @click="$emit('demo')">
-        <q-icon name="route" /> 试用循环与条件分支
-      </button>
+      <b>从左侧添加节点，或试用案例</b>
+      <div class="examples">
+        <section v-for="group in examples" :key="group.label">
+          <small>{{ group.label }}</small>
+          <button
+            v-for="item in group.items"
+            :key="item.label"
+            :aria-label="'试用' + item.label"
+            :title="item.hint"
+            @click="$emit('demo', item)"
+          >
+            <q-icon :name="item.icon" size="19px" />
+            <span>{{ item.label }}<small>{{ item.hint }}</small></span>
+          </button>
+        </section>
+      </div>
     </div>
     <div class="dock line">
       <button aria-label="缩小" @click="zoomOut()">
@@ -204,16 +229,19 @@
 </template>
 <script setup>
 import Actions from "./Actions.vue";
+import { examples } from "js/composer/examples";
 import NodeName from "./NodeName.vue";
+import { walk } from "js/composer/core/document";
 import { layout } from "js/composer/core/layout";
 
 import { useNodePreview, nodeIcon, color, outputIcon } from "js/composer/canvas/nodePreview";
 import { inject, computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
-const {records,lanes}=inject("trace");
+const { records, lanes, running } = inject("trace");
 const props = defineProps({
   title: String,
+  flowId: String,
   vertical: Boolean,
   list: Array,
   selected: String,
@@ -232,11 +260,26 @@ const emit = defineEmits([
   "drop",
 ]);
 const area = ref(),
-  { viewport, setCenter, zoomIn, zoomOut, zoomTo, project } = useVueFlow();
+  { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } = useVueFlow();
 const graph = computed(() => layout(props.list, props.vertical)),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
   edges = computed(() => graph.value.edges);
+const currentStep = computed(() => {
+  const step = running.value;
+  if (!step) return null;
+  const id = step.flow === props.flowId ? step.id : step.callers.find((c) => c.flow === props.flowId)?.id;
+  if (!id || entries.value.has(id)) return id;
+  // When a loop is folded, indicate activity on its visible container.
+  for (const { n } of entries.value.values())
+    if (n.folded && n.sections?.some((s) => [...walk(s.nodes)].some((child) => child.id === id)))
+      return n.id;
+  return null;
+});
+const currentLanes = computed(() => {
+  const path = entries.value.get(currentStep.value)?.path || [];
+  return new Set([...path.map((p) => p.section), running.value?.section]);
+});
 const item = (id) => entries.value.get(id).n;
 function rename(id, name) {
   item(id).label = name;
@@ -336,8 +379,12 @@ function center(overview = false) {
     const focus =
       nodes.value.find((n) => n.id === props.selected) ||
       nodes.value.find((n) => n.id === props.activeGroup);
-    if (!props.list.length) setCenter(props.vertical ? 0 : 86, 80, { zoom: 1 });
-    else if (!overview && focus && zoom < 0.82)
+    if (!props.list.length) {
+      const offset = Math.min(180, area.value.clientHeight / 2 - 56);
+      setCenter(props.vertical ? 0 : 86, offset + (props.vertical ? 44 : 0), {
+        zoom: 1,
+      });
+    } else if (!overview && focus && zoom < 0.82)
       setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
     else if (!props.vertical && !overview && zoom < 0.6)
       setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
@@ -374,11 +421,18 @@ watch(
     });
   }
 );
+watch(
+  () => [dimensions.value.width, dimensions.value.height],
+  () => {
+    if (!props.list.length) center();
+  }
+);
 onMounted(() => center());
 onBeforeUnmount(() => cancelAnimationFrame(frame));
 </script>
 <style scoped>
 .field {
+  container-type: size;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -400,6 +454,31 @@ article:hover,
 .active {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px #3679fa24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visited {
+    animation: visited 650ms ease-out;
+  }
+  @keyframes visited {
+    from { box-shadow: 0 0 0 6px var(--wash); transform: scale(1.35); }
+    to { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+  }
+}
+article.executing,
+.lane-pill.executing {
+  border-color: #e59018;
+  box-shadow: 0 0 0 3px #e5901840, 0 4px 12px #e5901826;
+}
+.running-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #fff0cf;
+  color: #894701;
+  font-size: 12px;
 }
 .start {
   width: 168px;
@@ -484,7 +563,11 @@ article:hover .tools,
   min-width: 124px;
   border-radius: 20px;
 }
-.lane-pill.traversed{background:var(--wash);color:var(--blue);border:1px solid var(--blue)}
+.lane-pill.traversed:not(.executing) {
+  background: var(--wash);
+  color: var(--blue);
+  border: 1px solid var(--blue);
+}
 .lane-pill.catch {
   color: #c66329;
 }
@@ -522,16 +605,65 @@ article :deep(.vue-flow__handle-right) {
 }
 .welcome {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: max(122px, calc(50% - 108px)) 12px 68px;
+  overflow: auto;
   text-align: center;
-  display: grid;
-  gap: 10px;
-  width: max-content;
+  pointer-events: none;
 }
 .welcome b {
-  font-size: 16px;
+  font-size: 15px;
+}
+.examples {
+  margin: 14px auto 0;
+  max-width: 560px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  text-align: left;
+  pointer-events: auto;
+}
+.examples section {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+.examples button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  font-weight: 600;
+}
+.examples button:hover, .examples button:focus-visible {
+  border-color: var(--blue);
+  background: var(--wash);
+}
+.examples .q-icon {
+  color: var(--blue);
+}
+.examples button small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+@container (max-height: 490px) {
+  .welcome {
+    inset: 116px 12px 64px;
+  }
+  .examples {
+    margin-top: 6px;
+    gap: 8px;
+  }
+  .examples button {
+    padding: 6px 10px;
+  }
+  .examples button small {
+    display: none;
+  }
 }
 .dock {
   white-space: nowrap;

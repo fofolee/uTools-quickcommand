@@ -82,7 +82,7 @@ async function test() {
     await click(".top .primary");
     await page.getByText('["上游"]', { exact: true }).waitFor();
     await page.reload();
-    await btn("试用循环");
+    await click('[aria-label="试用循环与条件分支"]');
     const run = async () => {
       await click(".top .primary");
       await page.waitForFunction(

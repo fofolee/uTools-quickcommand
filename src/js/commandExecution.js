@@ -51,7 +51,7 @@ export function executeCommand(command, enterData, profile, callback, options = 
       window.runCodeInSandbox(
         code,
         callback,
-        { enterData, ...command[editorRun]?.start(enterData) },
+        { enterData, ...command[editorRun]?.start(enterData, runContext) },
         { runContext }
       );
       return makeHandle(null);

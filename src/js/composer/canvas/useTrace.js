@@ -1,4 +1,10 @@
-import { provide, shallowReactive, ref, onBeforeUnmount } from "vue";
+import {
+  provide,
+  shallowReactive,
+  shallowRef,
+  ref,
+  onBeforeUnmount,
+} from "vue";
 import { walk, results, hostPorts, flow, id } from "../core/document.js";
 import { sample, editorRun } from "../core/trace.js";
 import { compile } from "../core/compile.js";
@@ -14,6 +20,7 @@ export function createTrace() {
   const records = shallowReactive(new Map()),
     values = shallowReactive(new Map()),
     lanes = shallowReactive(new Set()),
+    running = shallowRef(null),
     focus = ref("");
   let generation = 0;
   function clear() {
@@ -22,6 +29,7 @@ export function createTrace() {
     values.clear();
     lanes.clear();
     focus.value = "";
+    running.value = null;
   }
 
   function prepare(command, mode, current, selected, sources, path) {
@@ -31,11 +39,13 @@ export function createTrace() {
     const all = command.flows;
     const active = all.find((f) => f.id === current);
     const nodes = new Map(),
+      owners = new Map(),
       labels = new Map();
     for (const f of all) {
       for (const p of [...f.params, ...f.locals]) labels.set(p.id, p.label);
       for (const n of walk(f.nodes)) {
         nodes.set(n.id, n);
+        owners.set(n.id, f.id);
         for (const p of results(n)) labels.set(p.id, p.label);
       }
     }
@@ -86,7 +96,7 @@ export function createTrace() {
     });
     command[editorRun] = {
       code,
-      start(entry) {
+      start(entry, context) {
         if (!single) clear();
         else
           for (const n of walk([nodes.get(selected)])) {
@@ -95,12 +105,36 @@ export function createTrace() {
             for (const s of n.sections || []) lanes.delete(s.id);
           }
         const run = ++generation;
+        running.value = null;
+        const finish = () => {
+          if (run !== generation) return;
+          generation++;
+          running.value = null;
+        };
+        this.finish = finish;
+        context?.trackDisposer(finish);
         if (entry)
           for (const p of hostPorts)
             values.set(p.id, sample(entry[p.id.split(".")[1]]));
         let budget = 2000000;
+        const callers = [];
+        function enter(key, section) {
+          const flow = owners.get(key),
+            previous = running.value;
+          if (previous && previous.flow !== flow) {
+            const parent = callers.findIndex((step) => step.flow === flow);
+            if (parent >= 0) callers.length = parent;
+            else if (nodes.get(previous.id)?.target === flow)
+              callers.push({ flow: previous.flow, id: previous.id });
+            else callers.length = 0;
+          }
+          running.value = { id: key, flow, section, callers };
+        }
         function probe(key, event, field, value) {
-          if (generation !== run || budget <= 0) return value;
+          if (generation !== run) return value;
+          if (event === "start" || event === "section")
+            enter(key, event === "section" ? field : null);
+          if (budget <= 0) return value;
           if (event === "start") {
             const last = records.get(key);
             const visit = { inputs: [], outputs: [], steps: [], rounds: 0 };
@@ -161,5 +195,5 @@ export function createTrace() {
     };
     return command;
   }
-  return { records, values, lanes, focus, clear, prepare };
+  return { records, values, lanes, focus, running, clear, prepare };
 }

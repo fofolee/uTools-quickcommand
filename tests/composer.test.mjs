@@ -348,3 +348,184 @@ import nodePath from "node:path";
   }
   console.log("列表、树形数据、映射、剪贴板和文件类型测试通过");
 }
+
+import vm from "node:vm";
+import { createHash } from "node:crypto";
+import coding from "../plugin/lib/quickcomposer/coding/hash.js";
+import { createRunContext } from "../plugin/lib/run/runContext.js";
+import { examples } from "../src/js/composer/examples.js";
+import stringOps from "../plugin/lib/quickcomposer/data/string.js";
+
+{
+  const gallery = new Map(
+    examples.flatMap((group) =>
+      group.items.map((item) => [item.label, item.build])
+    )
+  );
+  async function runExample(label, options = {}) {
+    const main = doc.flow();
+    const { nodes, child } = gallery.get(label)([main]);
+    main.nodes = nodes;
+    const flows = child ? [main, child] : [main];
+    flows.forEach(doc.namePorts);
+    const code = generateFlowsCode(doc.copy(flows));
+    const messages = [];
+    const data = {
+      array: listOps,
+      string: stringOps,
+      htmlParser(html, selector, field) {
+        assert.equal(selector, "article.product_pod h3 a");
+        assert.equal(field, "title");
+        return Array.from(html.matchAll(/title="([^"]+)"/g), (m) => m[1]);
+      },
+    };
+    const axios = {
+      async get(url, config) {
+        assert.equal(url, "https://books.toscrape.com/");
+        assert.equal(config.responseType, "text");
+        if (options.offline) throw Error("offline");
+        return {
+          data: '<article class="product_pod"><h3><a title="示例书"></a></h3></article>',
+        };
+      },
+    };
+    await vm.runInNewContext(code, {
+      quickcomposer: { data, invoke: options.invoke },
+      utools: { ubrowser: options.browser },
+      axios,
+      console: { log: (v) => messages.push(structuredClone(v)) },
+    });
+    return messages;
+  }
+  assert.deepEqual(await runExample("循环与条件分支"), [
+    "通过",
+    "继续练习",
+    "通过",
+    [85, 48, 98],
+  ]);
+  assert.deepEqual(await runExample("调用子流程"), ["编号 AB-01、CD-02"]);
+  const first = gallery.get("调用子流程")([]);
+  const second = gallery.get("调用子流程")([first.child]);
+  assert.notEqual(first.child.name, second.child.name);
+  assert.notEqual(first.child.id, second.child.id);
+  assert.deepEqual(await runExample("网页爬虫"), [["示例书"]]);
+  assert.deepEqual(await runExample("网页爬虫", { offline: true }), [
+    "网页请求失败，以下书名来自内置样本",
+    ["海边日记", "漫步星空", "城市速写"],
+  ]);
+  const steps = [];
+  const browser = { run: async () => [] };
+  for (const method of ["goto", "wait", "click", "value"]) {
+    browser[method] = (...args) => {
+      steps.push([method, ...args]);
+      return browser;
+    };
+  }
+  assert.deepEqual(await runExample("uBrowser 模拟操作", { browser }), [
+    "已填写练习表单，未提交",
+  ]);
+  assert.deepEqual(
+    steps.filter(([action]) => action !== "wait"),
+    [
+      ["goto", "https://www.selenium.dev/selenium/web/web-form.html"],
+      ["click", "#my-check-2"],
+      ["click", "#my-radio-2"],
+      ["value", "#my-text-id", "QuickCommand"],
+      ["value", 'textarea[name="my-textarea"]', "已完成两次点击和两处输入。"],
+    ]
+  );
+  const builtIn = JSON.parse(
+    await nodeFs.readFile(
+      new URL("../src/json/default_textManipulation.json", import.meta.url),
+      "utf8"
+    )
+  );
+  const copies = [];
+  async function invoke(id, payload) {
+    assert.equal(id, builtIn.features.code);
+    const output = [];
+    await vm.runInNewContext(builtIn.cmd, {
+      Buffer,
+      quickcomposer: { coding },
+      quickcommand: {
+        enterData: { payload },
+        showSelectList: async (items) => {
+          assert.equal(
+            items.find((item) => item.title === "计算 MD5").description,
+            createHash("md5").update(payload).digest("hex")
+          );
+          return items.find((item) => item.title === "全部大写");
+        },
+      },
+      utools: { copyText: (text) => copies.push(text) },
+      console: { log: (v) => output.push(v) },
+    });
+    return output;
+  }
+  assert.deepEqual(await runExample("调用已有命令", { invoke }), [
+    "你好，QUICKCOMMAND 2026！",
+  ]);
+  assert.deepEqual(copies, ["你好，QUICKCOMMAND 2026！"]);
+  assert.deepEqual(
+    await runExample("调用已有命令", { invoke: async () => [] }),
+    ["未选择处理结果"]
+  );
+  assert.deepEqual(await runExample("标签去重"), ["设计、开发、测试"]);
+  console.log("画布案例、子流程重名和离线样本测试通过");
+}
+
+{
+  // Keep the child suspended while checking both the current step and its caller.
+  const trace = createTrace(),
+    main = doc.flow(),
+    child = doc.flow("child");
+  const wait = doc.node("task", "等待", {
+    op: "pause",
+    wait: "await",
+    inputs: [],
+  });
+  const call = doc.node("call", "调用", { target: child.id, bindings: {} });
+  const end = doc.control("log");
+  main.nodes.push(call, end);
+  child.nodes.push(wait);
+  function start() {
+    const command = trace.prepare({ flows: [main, child] }, "run");
+    const plan = command[editorRun],
+      context = createRunContext();
+    let release;
+    const done = vm.runInNewContext(plan.code, {
+      ...plan.start({}, context),
+      pause: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      console: { log() {} },
+    });
+    assert.equal(trace.running.value.flow, child.id);
+    assert.equal(trace.running.value.id, wait.id);
+    assert.equal(trace.running.value.callers[0].id, call.id);
+    return { context, release, done };
+  }
+  const old = start(),
+    next = start();
+  old.context.abort();
+  old.release();
+  await old.done;
+  assert.equal(trace.running.value.id, wait.id);
+  next.release();
+  await next.done;
+  assert.equal(trace.running.value.id, end.id);
+  next.context.finish();
+  assert.equal(trace.running.value, null);
+  const stopped = start();
+  stopped.context.abort();
+  assert.equal(trace.running.value, null);
+  stopped.release();
+  await stopped.done;
+  assert.equal(trace.running.value, null);
+  const failed = start();
+  failed.context.finish({ status: "error" });
+  failed.release();
+  await failed.done;
+  assert.equal(trace.running.value, null);
+}
