@@ -684,12 +684,13 @@ async function executeAgentTool(toolCall, executeTool, callbacks) {
   }
 }
 
+const toolHost = window.utools;
 const utoolsToolHandlers = new Map();
 const registeredUToolsToolNames = new Set();
 
 function ensureUToolsToolRegistered(name) {
   if (registeredUToolsToolNames.has(name)) return;
-  utools.registerTool(name, async (params = {}) => {
+  toolHost.registerTool(name, async (params = {}) => {
     const active = utoolsToolHandlers.get(name);
     if (!active) {
       throw new Error(`工具 ${name} 当前没有激活的执行器`);

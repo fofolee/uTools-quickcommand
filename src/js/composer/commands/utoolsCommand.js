@@ -64,20 +64,6 @@ export const utoolsCommands = {
       },
     },
     {
-      value: "utools.getUser",
-      label: "获取用户信息",
-      icon: "person",
-      outputs: {
-        label: "用户信息",
-        suggestName: "userInfo",
-        structure: {
-          avatar: { label: "头像", suggestName: "userAvatar" },
-          nickname: { label: "昵称", suggestName: "userNickname" },
-          type: { label: "类型", suggestName: "userType" },
-        },
-      },
-    },
-    {
       value: "utools.redirect",
       label: "转至指定插件",
       neverHasOutput: true,

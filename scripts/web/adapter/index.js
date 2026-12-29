@@ -102,12 +102,6 @@ export async function install() {
     const { filterLite } = window.getuToolsLite;
     window.getuToolsLite = () => {
       const descriptors = Object.getOwnPropertyDescriptors(full);
-      // Only explicitly registered script callbacks should reach the desktop scheduler.
-      if (remote.utools.onScheduleTrigger)
-        descriptors.onScheduleTrigger = Object.getOwnPropertyDescriptor(
-          remote.utools,
-          "onScheduleTrigger"
-        );
       return Object.freeze(
         Object.defineProperties({}, filterLite(descriptors))
       );

@@ -34,6 +34,19 @@ for (const name of [
   "electron.clipboard.readText",
 ])
   assert(index[name]?.signatures.length, name);
+const { filterLite } = require("../plugin/lib/host/utoolsLite");
+for (const key of [
+  "getUser", "getFeatures", "onDbPull", "db", "dbStorage", "dbCryptoStorage",
+  "openPurchase", "isPurchasedUser", "fetchUserPayments", "fetchUserServerTemporaryToken",
+  "localEncrypt", "localDecrypt", "getPluginLocalDataPath", "getPluginTempPath",
+  "requestSchedule", "removeSchedule", "getSchedules", "onScheduleTrigger",
+  "onPluginReady", "onPluginDetach", "registerTool", "sendToParent"
+]) {
+  const host = { copyText() {}, get [key]() { throw Error("不可读取 " + key); } };
+  assert.deepEqual(Object.keys(filterLite(host)), ["copyText"]);
+  assert.deepEqual(Object.keys(filterLite(Object.getOwnPropertyDescriptors(host))), ["copyText"]);
+  assert(!Object.keys(index).some(n=>n.split(".").slice(0,2).join(".")==="utools."+key),key);
+}
 assert(!index["electron.app.quit"]);
 assert(!index["quickcommand.askAIAgent"]);
 

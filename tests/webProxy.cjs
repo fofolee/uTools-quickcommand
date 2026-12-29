@@ -306,7 +306,19 @@ async function checkStartPage(browser) {
     ["模拟点击和填写表单", ".vue-flow__node-block"],
   ]) {
     await start.getByText(entry).click();
+    const canvas = entry === "新建流程" || entry === "模拟点击和填写表单";
+    if (canvas) {
+      await page.waitForSelector(".compact-canvas");
+      assert.equal(await page.locator(".composer-canvas .field").count(), 0);
+      await page.getByLabel("命令名称").fill("小窗口测试");
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
     await page.waitForSelector(selector);
+    if (canvas) {
+      await page.setViewportSize({ width: 800, height: 550 });
+      await page.waitForSelector(".compact-canvas");
+      assert.equal(await page.getByLabel("命令名称").inputValue(), "小窗口测试");
+    }
     await page.getByLabel("返回", { exact: true }).first().click();
     await page
       .locator(".config-page-container > .editor-container")
@@ -433,21 +445,15 @@ async function main() {
       "false",
     ]);
     const filtered = await page.evaluate(async () => {
-      const response = new Promise((resolve) =>
-        utools.onScheduleTrigger(({ code }) => resolve(code))
-      );
       return [
         utools.hideMainWindowTypeString("A"),
         utools.hideMainWindowPasteFile(["test.txt"]),
         utools.hideMainWindowPasteImage(new Uint8Array([12]))[0],
         utools.hideMainWindowPasteText("B"),
-        await Promise.race([
-          response,
-          new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
-        ]),
+        typeof utools.onScheduleTrigger,
       ];
     });
-    assert.deepEqual(filtered, ["A", ["test.txt"], 12, "B", "test-only"]);
+    assert.deepEqual(filtered, ["A", ["test.txt"], 12, "B", "undefined"]);
     const result = await page.evaluate(async () => {
       const obj = quickcommand.counter().add(4).add(7);
       const seen = new Promise((resolve) => obj.notify(resolve));

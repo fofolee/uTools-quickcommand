@@ -247,28 +247,9 @@ interface Display {
   workAreaSize: { width: number; height: number };
 }
 
-interface PluginFeature {
-  code: string;
-  explain?: string;
-  platform?:
-    | ("darwin" | "win32" | "linux")
-    | Array<"darwin" | "win32" | "linux">;
-  icon?: string;
-  cmds: (
-    | string
-    | {
-        type: "img" | "files" | "regex" | "over" | "window";
-        label: string;
-      }
-  )[];
-  mainHide?: boolean;
-  mainPush?: boolean;
-}
-
 type PluginEnterFrom = "main" | "panel" | "hotkey" | "redirect";
 
 interface UToolsApi {
-  onPluginDetach(callback: () => void): void;
   /**
    * 隐藏主窗口
    * @param isRestorePreWindow 是否焦点回归到前面的活动窗口，默认 true
@@ -328,14 +309,6 @@ interface UToolsApi {
    * 是否深色模式
    */
   isDarkColors(): boolean;
-  /**
-   * 获取用户
-   */
-  getUser(): { avatar: string; nickname: string; type: string } | null;
-  /**
-   * 获取插件应用动态功能，参数为空获取所有动态功能
-   */
-  getFeatures(codes?: string[]): PluginFeature[];
   /**
    * 插件应用间跳转
    * @todo 创建针对type的多个重载
@@ -831,18 +804,6 @@ interface UBrowser {
   endWhen(): this;
 }
 
-interface UToolsSchedule {
-  code: string;
-  label: string;
-  /** 一次性任务传毫秒时间戳，重复任务使用五段 Cron。 */
-  trigger: number | { cron: string; startTime?: number; endTime?: number };
-}
-interface UToolsScheduleInfo extends UToolsSchedule {
-  successCount: number;
-  failureCount: number;
-  lastExecuteAt?: number;
-  lastStatus?: "success" | "failure";
-}
 interface UToolsFFmpegProgress {
   bitrate: string;
   fps: number;
@@ -889,21 +850,6 @@ interface UToolsApi {
     input?: string | Uint8Array | ArrayBuffer | object,
     options?: object
   ): UToolsSharp;
-  /** 7.6+ 注册 plugin.json 已声明的 MCP 工具。 */
-  registerTool(
-    name: string,
-    handler: (
-      params: Record<string, any>,
-      context?: {
-        requestId: string | number;
-        sendProgress?: (event: {
-          progress: number;
-          total?: number;
-          message?: string;
-        }) => Promise<void>;
-      }
-    ) => any
-  ): void;
   /** 7.6+ 传入进度回调或日志和进度选项。 */
   runFFmpeg(
     args: string[],
@@ -932,25 +878,4 @@ interface UToolsApi {
   screenColorPick(): Promise<{ hex: string; rgb: string }>;
   /** 8.0+ 查询指令的全局快捷键，未设置时返回 null。 */
   getCmdHotKey(cmdLabel: string): string | null;
-  /** 8.0+ 插件本地持久化目录。 */
-  getPluginLocalDataPath(): string;
-  /** 8.0+ 插件退出时自动清理的临时目录。 */
-  getPluginTempPath(): string;
-  /** 8.0+ 请求创建定时任务，授权结果请通过 getSchedules 核实。 */
-  requestSchedule(schedule: UToolsSchedule): Promise<void>;
-  /** 8.0+ 接收定时任务触发事件。 */
-  onScheduleTrigger(
-    callback: (action: { code: string }) => void | Promise<void>
-  ): void;
-  /** 8.0+ 获取当前插件的定时任务和执行记录。 */
-  getSchedules(): UToolsScheduleInfo[];
-  /** 8.0+ 按任务唯一标识删除。 */
-  removeSchedule(code: string): void;
-}
-
-interface UToolsApi {
-  /** 8.1.1+ 使用本机密钥加密，调用前检查当前版本是否支持。 */
-  localEncrypt(data: unknown): unknown;
-  /** 8.1.1+ 解密本机加密的数据。 */
-  localDecrypt(data: unknown): unknown;
 }
