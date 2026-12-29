@@ -20,6 +20,7 @@
       @suggest="suggest"
     />
     <div v-if="progress" role="status" class="q-px-md q-py-xs text-caption text-primary">{{ progress }}</div>
+    <TaskStatus v-if="activeTask" :task="activeTask" />
     <ContextStatus v-if="chatHistory.length"
       :usage="contextUsage" :summary="contextSummary" />
     <RunApproval ref="approval" :mode="$root.nativeProfile.mcpPermissions?.run" />
@@ -47,6 +48,7 @@
 </template>
 <script>
 import { defineComponent } from "vue";
+import TaskStatus from "./chat/TaskStatus.vue";
 import ContextStatus from "./chat/ContextStatus.vue";
 const { checkpointContext } = require("js/aiConversationUtils.js");
 import RunApproval from "./chat/RunApproval.vue";
@@ -77,6 +79,7 @@ export default defineComponent({
     AssistantWelcome,
     AIChatHistory,
     ContextStatus,
+    TaskStatus,
   },
   props: {
     management: Boolean,
@@ -121,6 +124,9 @@ export default defineComponent({
     };
   },
   computed: {
+    activeTask() {
+      return this.chatHistory.findLast(m=>m.role==="user")?.task;
+    },
     contextSummary() {
       return this.chatHistory.findLast(m => m.contextSummary)?.contextSummary || "";
     },
@@ -177,6 +183,7 @@ export default defineComponent({
         imageCount: images.length,
         fileNames: documents.map((file) => file.name),
       });
+      const owner = this.chatHistory.at(-1);
       this.$refs.composer.reset();
       this.prompt = "";
       this.streamingResponse = true;
@@ -219,6 +226,8 @@ export default defineComponent({
             this.currentRequest = controller;
           },
           ...timeline,
+          taskPrompt: userPrompt,
+          onTask: task => { owner.task = task; },
           onContext: (event) => {
             this.contextUsage = event;
             if (event.state !== "compressed") return;
@@ -251,14 +260,14 @@ export default defineComponent({
 
       this.streamingResponse = false;
       this.currentRequest = null;
-      if (this.progress.includes("仅余")) this.progress = "";
+      if (/仅余|正在收尾|稍后重试/.test(this.progress)) this.progress = "";
       if (response.cancelled) {
         if (this.contextUsage?.state === "compressing") this.contextUsage = null;
         timeline.finish("已停止本次任务。");
       } else if (!response.success) {
         timeline.finish(`Agent 执行失败：${response.error}`);
       } else {
-        timeline.finish(response.reachedMaxSteps ? "已达到本轮步骤上限，可在本对话继续。" : undefined);
+        timeline.finish(response.stalled ? "连续尝试未取得进展，已暂停。" : response.reachedMaxSteps ? "已达到本轮步骤上限，可在本对话继续。" : undefined);
       }
       this.saveChatHistory();
     },

@@ -675,6 +675,255 @@ async function runAll() {
       global.fetch = orig;
     }
   });
+  test("运行时的大结果可检索和分页，跨请求隔离且限制内存", () => {
+    const { artifacts } = require("../plugin/lib/ai/agentRuntime");
+    const a = artifacts();
+    const { id } = a.store(
+      "read",
+      "x".repeat(15000) + "关键字" + "y".repeat(4000)
+    );
+    assert(a.read({ id, query: "关键字" }).text.includes("关键字"));
+    assert.equal(a.read({ id, length: 5000 }).next, 5000);
+    assert.equal(a.read({}).files.length, 1);
+    assert.throws(() => artifacts().read({ id }));
+    for (let i = 0; i < 16; i++) a.store("read", "foo");
+    assert.throws(() => a.read({ id }));
+  });
+  test("三个入口使用同一计划、工具结果及统计逻辑，按步骤回查验收", async () => {
+    const orig = global.fetch;
+    const api = {
+      model: "test",
+      apiType: "openai",
+      apiUrl: "https://example.test",
+    };
+    try {
+      for (const scope of ["management", "editor", "canvas"]) {
+        let snapshot,
+          call = 0;
+        const requests = [];
+        const invoke = (name, args) =>
+          makeSseResponse({
+            tool_calls: [
+              {
+                index: 0,
+                id: "tool-" + call,
+                function: { name, arguments: JSON.stringify(args) },
+              },
+            ],
+          });
+        global.fetch = async (_, init) => {
+          requests.push(JSON.parse(init.body));
+          call++;
+          if (call === 1)
+            return invoke("update_plan", {
+              steps: [{ title: "读取结果", status: "active" }],
+            });
+          if (call === 2) return invoke("inspect", {});
+          if (call === 3)
+            return invoke("read_artifact", { id: "a1", query: "关键字" });
+          if (call === 4) return makeSseResponse({ content: "已查询" });
+          if (call === 5)
+            return invoke("update_plan", {
+              steps: [{ title: "读取结果", status: "done" }],
+            });
+          return makeSseResponse({ content: "已核对" });
+        };
+        const r = await chatAgent(
+          {
+            prompt: "test",
+            tools: [{ type: "function", function: { name: "inspect" } }],
+          },
+          api,
+          {
+            scope,
+            runtime: true,
+            onTask: (t) => (snapshot = t),
+            executeTool: async () => ({
+              data: "x".repeat(7000) + "关键字" + "y".repeat(7000),
+            }),
+          }
+        );
+        assert(r.success, r.error);
+        assert(
+          requests[1].messages.some((m) => m.content?.includes("读取结果"))
+        );
+        assert(!requests[2].messages.at(-1).content.includes("关键字"));
+        assert(requests[3].messages.at(-1).content.includes("关键字"));
+        assert(requests[4].messages.at(-1).content.includes("自动验收"));
+        assert.equal(snapshot.plan[0].status, "done");
+        assert.equal(snapshot.stats.requests, 6);
+        assert.equal(snapshot.stats.tools, 4);
+        assert(!JSON.stringify(snapshot).includes("关键字"));
+      }
+    } finally {
+      global.fetch = orig;
+    }
+  });
+  test("用户禁止保存或执行时，即使模型仍然调用也无法写入或运行", async () => {
+    const { createRuntime } = require("../plugin/lib/ai/agentRuntime");
+    let calls = 0;
+    const names = [
+      "qc_create_command",
+      "qc_run_command",
+      "qc_create_flow_command",
+      "run_snippet",
+      "run_canvas",
+    ];
+    const ctx = createRuntime(
+      {
+        taskPrompt: "只要草稿，不要保存，不用再运行。",
+        executeTool: () => {
+          calls++;
+          return { ok: true };
+        },
+      },
+      names.map((name) => ({ function: { name } })),
+      []
+    );
+    assert(!ctx.visible().some((t) => t.function.name.startsWith("qc_create")));
+    for (const name of names)
+      await assert.rejects(ctx.dispatch(name, {}), /用户禁止/);
+    assert.equal(calls, 0);
+    await ctx.dispatch("run_canvas", { validateOnly: true });
+    assert.equal(calls, 1);
+  });
+  test("自动验收校验最新编辑器草稿，失败的校验不会触发保存", async () => {
+    const { createRuntime } = require("../plugin/lib/ai/agentRuntime");
+    const called = [];
+    let latest;
+    const rt = createRuntime(
+      {
+        taskPrompt: "请实际跑一下",
+        onTask: (t) => (latest = t),
+        executeTool: async (n) => {
+          called.push(n);
+          return { ok: false, error: "语法错误" };
+        },
+      },
+      [
+        "qc_create_command",
+        "write_code",
+        "get_diagnostics",
+        "run_current_command",
+      ].map((name) => ({ function: { name } })),
+      []
+    );
+    const res = await rt.dispatch("qc_create_command", {
+      command: { program: "quickcommand", cmd: "(" },
+    });
+    assert.equal(res.success, false);
+    assert.deepEqual(called, ["qc_run_command"]);
+    await rt.dispatch("write_code", {});
+    rt.observe({ name: "write_code", args: {}, result: {}, success: true });
+    assert(rt.diagnostics());
+    assert.equal(latest.plan.length, 2);
+    rt.observe({
+      name: "run_current_command",
+      args: {},
+      result: {},
+      success: true,
+    });
+    assert(!rt.diagnostics());
+    assert(latest.plan.every((s) => s.status === "done"));
+    rt.observe({ name: "write_code", args: {}, result: {}, success: true });
+    assert(!latest.checks.execution);
+    assert(rt.review());
+    assert(!rt.review());
+  });
+  test("短追问不重复压缩，超出安全余量后仍可生成新摘要", async () => {
+    const { memoryMessage } = require("../plugin/lib/ai/contextWindow");
+    const history = [
+      { role: "system", content: "a".repeat(18000) },
+      memoryMessage("b".repeat(1050)),
+      { role: "user", content: "短追问" },
+      { role: "user", content: "现在" },
+    ];
+    let count = 0;
+    const ctx = createContextWindow(history, { contextK: 8 }, async () => {
+      count++;
+      return { content: "短摘要" };
+    });
+    await ctx.prepare([]);
+    assert.equal(count, 0);
+    history.push(
+      { role: "assistant", tool_calls: [{ id: "call" }] },
+      { role: "tool", tool_call_id: "call", content: "c".repeat(2700) }
+    );
+    await ctx.prepare([]);
+    assert.equal(count, 1);
+  });
+  test("限流按 Retry-After 重试一次，用量兼容回退不多计，额度不足不重试", async () => {
+    const before = global.fetch;
+    const api = {
+      model: "test",
+      apiType: "openai",
+      apiUrl: "https://example.test",
+    };
+    let snapshot;
+    const ask = () =>
+      chatAgent({ prompt: "hello" }, api, {
+        runtime: true,
+        onTask: (t) => (snapshot = t),
+      });
+    let requests = 0;
+    try {
+      global.fetch = async (_, init) => {
+        requests++;
+        if (requests === 1)
+          return {
+            ok: false,
+            status: 429,
+            headers: { get: () => "0.001" },
+            json: async () => ({ error: "rate limit" }),
+          };
+        if (requests === 2)
+          return {
+            ok: false,
+            status: 400,
+            json: async () => ({ error: "unknown stream_options" }),
+          };
+        assert(!JSON.parse(init.body).stream_options);
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":345,"completion_tokens":11,"prompt_tokens_details":{"cached_tokens":100}}}\n\ndata: [DONE]\n\n'
+        );
+      };
+      assert((await ask()).success);
+      assert.equal(snapshot.stats.retries, 2);
+      assert.equal(snapshot.stats.requests, 3);
+      assert.equal(snapshot.stats.reported, 1);
+      assert.equal(snapshot.stats.cached, 100);
+      assert.equal(snapshot.stats.input, 345);
+      global.fetch = async () => ({
+        ok: false,
+        status: 429,
+        json: async () => ({ error: { code: "AccountQuotaExceeded" } }),
+      });
+      assert.match((await ask()).error, /额度/);
+      assert.equal(snapshot.stats.requests, 1);
+    } finally {
+      global.fetch = before;
+    }
+  });
+  test("获得拒绝后不能通过切换执行工具重试，静态校验仍可用", async () => {
+    const { createRuntime } = require("../plugin/lib/ai/agentRuntime");
+    const rt = createRuntime(
+      { executeTool: () => ({ ok: true }) },
+      ["run_canvas", "run_snippet", "qc_run_command"].map((name) => ({
+        function: { name },
+      })),
+      []
+    );
+    rt.observe({
+      name: "run_canvas",
+      args: {},
+      result: { error: "未获准执行" },
+      success: false,
+    });
+    await assert.rejects(rt.dispatch("run_snippet", {}), /未获准/);
+    await assert.rejects(rt.dispatch("qc_run_command", {}), /未获准/);
+    assert((await rt.dispatch("run_canvas", { validateOnly: true })).ok);
+    assert(!rt.review());
+  });
   test("长任务保留工具配对和指南，提前提醒收尾，连续失败停止", async () => {
     const before = global.fetch;
     const requests = [];

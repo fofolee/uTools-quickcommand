@@ -11,8 +11,11 @@ function clip(text, limit) {
   );
 }
 
-function toolContent(name, result) {
-  if (typeof result === "string") return JSON.stringify(clip(result, 12000));
+function toolContent(name, result, store) {
+  if (typeof result === "string")
+    return result.length > 12000 && store
+      ? JSON.stringify({ ...store(name, result), preview: clip(result, 1600) })
+      : JSON.stringify(clip(result, 12000));
   if (!result || typeof result !== "object")
     return JSON.stringify(result ?? null);
   const data = Array.isArray(result) ? result : { ...result };
@@ -23,17 +26,22 @@ function toolContent(name, result) {
   const text = JSON.stringify(data);
   const limit = name === "read_code" || name === "query_nodes" ? 16000 : 12000;
   if (text.length <= limit) return text;
+  const ref = store?.(name, text);
   return JSON.stringify({
     success: data.success,
     ok: data.ok,
-    code: name === "read_code" ? undefined : data.code,
+    code:
+      typeof data.code === "string" && data.code.length < 200
+        ? data.code
+        : undefined,
     revision: data.revision,
     lastNode: data.lastNode,
     next: data.next,
     error: data.error && clip(String(data.error), 500),
     truncated: true,
     hint: "按需缩小范围读取，运行时只打印必要字段。",
-    preview: clip(text, limit - 1000),
+    ...ref,
+    preview: clip(text, ref ? 2000 : limit - 1000),
   });
 }
 

@@ -103,6 +103,7 @@
               class="expand-btn"
               @click="toggleExpanded(message, index)"
             />
+            <TaskStatus v-if="message.task && index < messages.findLastIndex(m=>m.role==='user')" :task="message.task"/>
           </template>
           <AssistantReply v-else :content="message.content" :render-md="renderMd" />
         </div>
@@ -118,10 +119,13 @@
 import { defineComponent } from "vue";
 import CodeDiffViewer from "components/common/CodeDiffViewer.vue";
 import CreatedCommand from "./chat/CreatedCommand.vue";
+import TaskStatus from "./chat/TaskStatus.vue";
 import AssistantReply from "./chat/AssistantReply.vue";
 
 const isRun = (name) => ["qc_run_command", "run_current_command", "run_snippet", "run_canvas"].includes(name);
 const toolLabels = {
+  update_plan: "更新任务计划",
+  read_artifact: "读取暂存结果",
   run_canvas: "运行编排草稿",
   run_snippet: "执行代码片段",
   run_current_command: "运行当前草稿",
@@ -156,6 +160,7 @@ export default defineComponent({
     CodeDiffViewer,
     CreatedCommand,
     AssistantReply,
+    TaskStatus,
   },
   props: {
     messages: {

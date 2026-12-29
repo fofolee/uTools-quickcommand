@@ -18,6 +18,14 @@ function sanitizeConversationMessage(message) {
   if (["user", "assistant"].includes(message.role)) {
     return {
       role: message.role,
+      ...(message.role === "user" && message.task
+        ? {
+            task: toPlainData({
+              ...message.task,
+              status: message.task.status || "stopped",
+            }),
+          }
+        : {}),
       ...(message.contextSummary
         ? { contextSummary: message.contextSummary }
         : {}),

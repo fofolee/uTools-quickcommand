@@ -95,22 +95,50 @@ const API_ENDPOINTS = {
 
 // 只提取限额和恢复时间，避免把服务端回显的请求内容、密钥写入聊天历史。
 async function httpError(response) {
-  if ([400,413,422].includes(response.status)) {
-    const body = await response.json().catch(()=>null);
-    if (/context_length_exceeded|maximum context length|context window exceeded|prompt is too long|上下文长度超/i.test(JSON.stringify(body?.error ?? body)))
-      return Object.assign(Error("服务端上下文超限，请核对模型窗口大小"),{contextExceeded:true});
+  if ([400, 413, 422].includes(response.status)) {
+    const body = await response.json().catch(() => null);
+    if (
+      /stream_options|include_usage/i.test(JSON.stringify(body?.error ?? body))
+    )
+      return Object.assign(Error("服务不支持流式用量统计"), {
+        unsupportedUsage: true,
+      });
+    if (
+      /context_length_exceeded|maximum context length|context window exceeded|prompt is too long|上下文长度超/i.test(
+        JSON.stringify(body?.error ?? body)
+      )
+    )
+      return Object.assign(Error("服务端上下文超限，请核对模型窗口大小"), {
+        contextExceeded: true,
+      });
   }
-  if (response.status !== 429) return Error(`HTTP error! status: ${response.status}`);
+  if (response.status !== 429)
+    return Object.assign(Error(`HTTP error! status: ${response.status}`), {
+      retryMs: [502, 503, 504].includes(response.status) ? 1200 : 0,
+    });
   const body = await response.json().catch(() => null);
   const detail = body?.error ?? body;
   const message = typeof detail === "string" ? detail : detail?.message;
-  const quota = detail?.code === "AccountQuotaExceeded" || /quota|额度/i.test(message);
-  const reset = /reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [+-]\d{4})?)/i.exec(message)?.[1];
+  const quota =
+    detail?.code === "AccountQuotaExceeded" || /quota|额度/i.test(message);
+  const reset =
+    /reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [+-]\d{4})?)/i.exec(
+      message
+    )?.[1];
   const hours = /(\d+)-hour usage quota/i.exec(message)?.[1];
   const reason = quota
     ? (hours ? hours + " 小时" : "当前") + "额度已用完"
     : "请求过于频繁，请稍后重试";
-  return Error(`HTTP 429 · ${reason}${reset ? "，恢复时间 " + reset : ""}`);
+  const retryAfter = response.headers?.get?.("retry-after");
+  const delay = retryAfter
+    ? Number.isFinite(+retryAfter)
+      ? Number(retryAfter) * 1000
+      : Date.parse(retryAfter) - Date.now()
+    : 2000;
+  return Object.assign(
+    Error(`HTTP 429 · ${reason}${reset ? "，恢复时间 " + reset : ""}`),
+    { retryMs: !quota && delay > 0 && delay <= 15000 ? delay : 0 }
+  );
 }
 
 // 构建请求配置
@@ -501,6 +529,7 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
   }
 }
 
+const { createRuntime } = require("./agentRuntime");
 const { createContextWindow, contextLimit } = require("./contextWindow");
 const { clip, toolContent, trackCalls, stable, batchNodeReads } = require("./agentContext");
 
@@ -583,6 +612,7 @@ async function requestOpenAIAgentRound(
     messages,
     stream: true,
   };
+  if (apiConfig.includeUsage) body.stream_options = { include_usage: true };
   if (summaryTokens) body.max_tokens = summaryTokens * 2;
   if (tools?.length) body.tools = tools;
   const response = await fetch(url, {
@@ -599,7 +629,8 @@ async function requestOpenAIAgentRound(
   const decoder = new TextDecoder();
   const stream = createAgentStreamHandler(onStream);
   const toolCalls = [];
-  let promptTokens,
+  let usage,
+    promptTokens,
     truncated = false;
   let buffer = "";
   const consumeLine = (line) => {
@@ -608,6 +639,7 @@ async function requestOpenAIAgentRound(
     if (!data || data === "[DONE]") return;
     const packet = JSON.parse(data);
     if (packet.error) throw Error(packet.error.message || "模型响应异常");
+    if (packet.usage) usage = packet.usage;
     promptTokens = packet.usage?.prompt_tokens || promptTokens;
     if (packet.choices?.[0]?.finish_reason === "length") truncated = true;
     const delta = packet.choices?.[0]?.delta;
@@ -631,6 +663,7 @@ async function requestOpenAIAgentRound(
     reader.releaseLock();
   }
   return {
+    usage,
     promptTokens,
     truncated,
     content: stream.getContent(),
@@ -674,13 +707,19 @@ async function requestOllamaAgentRound(
   const decoder = new TextDecoder();
   const stream = createAgentStreamHandler(onStream);
   const toolCalls = [];
-  let promptTokens,
+  let usage,
+    promptTokens,
     truncated = false;
   let buffer = "";
   const consumeLine = (line) => {
     if (!line.trim()) return;
     const packet = JSON.parse(line);
     if (packet.error) throw Error(String(packet.error));
+    if (packet.prompt_eval_count)
+      usage = {
+        prompt_tokens: packet.prompt_eval_count,
+        completion_tokens: packet.eval_count,
+      };
     promptTokens = packet.prompt_eval_count || promptTokens;
     if (packet.done_reason === "length") truncated = true;
     const message = packet.message;
@@ -705,6 +744,7 @@ async function requestOllamaAgentRound(
     reader.releaseLock();
   }
   return {
+    usage,
     promptTokens,
     truncated,
     content: stream.getContent(),
@@ -806,7 +846,7 @@ async function runUToolsAgent(
           rejectIdle(Error("连续 5 次工具调用失败，已停止自动重试。最后错误：" + (result.error || originalName)));
           controller.current?.abort?.();
         }
-        return JSON.parse(toolContent(originalName, result));
+        return JSON.parse((callbacks.content || toolContent)(originalName, result));
       }).finally(touch);
     });
     registeredNames.push(toolName);
@@ -880,6 +920,8 @@ async function chatAgent(content, apiConfig, options = {}) {
     },
   };
   onFetch(controller);
+  let runtime,
+    completed = false;
 
   try {
     if (!content.prompt || !apiConfig?.model) {
@@ -897,63 +939,189 @@ async function chatAgent(content, apiConfig, options = {}) {
       userMessage(content.prompt, content.images, apiConfig.apiType),
     ];
     const tools = content.tools || [];
-    const tracked = trackCalls(executeTool);
+    if (options.runtime) {
+      runtime = createRuntime(
+        { taskPrompt: content.prompt, ...options },
+        tools,
+        messages
+      );
+      callbacks.onToolStart = (e) => {
+        runtime.begin(e);
+        onToolStart(e);
+      };
+      callbacks.onToolEnd = (e) => {
+        runtime.observe(e);
+        onToolEnd(e);
+      };
+      callbacks.content = runtime.content;
+    }
+    const tracked = trackCalls(runtime?.dispatch || executeTool);
     let failures = 0;
     const native = apiConfig.apiType === API_TYPES.UTOOLS;
-    const requestRound = apiConfig.apiType === API_TYPES.OPENAI
-      ? requestOpenAIAgentRound : requestOllamaAgentRound;
-    const checkCancelled = () => {
-      if (controller.cancelled) throw Object.assign(Error("已取消"),{name:"AbortError"});
-    };
-    const context = createContextWindow(messages,apiConfig,async (input,target)=>{
-      checkCancelled();
-      const silent = () => {};
-      let result;
-      if (native) {
-        const text = await runUToolsAgent(input,[],apiConfig,controller,null,{onStream:silent},"summary");
-        result = {content:text};
-      } else {
-        const abort = new AbortController();
-        controller.setCurrent(abort);
-        result = await requestRound(input,[],apiConfig,abort.signal,silent,target);
+    let includeUsage = !!runtime;
+    async function requestRound(input, active, config, signal, stream, target) {
+      const name = target ? "摘要" : "模型";
+      if (config.apiType !== API_TYPES.OPENAI)
+        return measured(name, () =>
+          requestOllamaAgentRound(input, active, config, signal, stream, target)
+        );
+      const send = () =>
+        measured(name, () =>
+          requestOpenAIAgentRound(
+            input,
+            active,
+            { ...config, includeUsage },
+            signal,
+            stream,
+            target
+          )
+        );
+      try {
+        return await send();
+      } catch (error) {
+        if (!includeUsage || !error.unsupportedUsage) throw error;
+        includeUsage = false;
+        runtime.stats.retries++;
+        return send();
       }
-      checkCancelled();
-      return result;
-    },options.onContext);
+    }
+    const checkCancelled = () => {
+      if (controller.cancelled)
+        throw Object.assign(Error("已取消"), { name: "AbortError" });
+    };
+    async function measured(name, fn) {
+      const end = runtime?.request(name);
+      try {
+        const result = await fn();
+        end?.(result);
+        return result;
+      } catch (error) {
+        end?.();
+        throw error;
+      }
+    }
+    const context = createContextWindow(
+      messages,
+      apiConfig,
+      async (input, target) => {
+        checkCancelled();
+        const silent = () => {};
+        let result;
+        if (native) {
+          const text = await measured("摘要", () =>
+            runUToolsAgent(
+              input,
+              [],
+              apiConfig,
+              controller,
+              null,
+              { onStream: silent },
+              "summary"
+            )
+          );
+          result = { content: text };
+        } else {
+          const abort = new AbortController();
+          controller.setCurrent(abort);
+          result = await requestRound(
+            input,
+            [],
+            apiConfig,
+            abort.signal,
+            silent,
+            target
+          );
+        }
+        checkCancelled();
+        return result;
+      },
+      (e) => {
+        if (runtime && e.state === "compressed") runtime.stats.compressions++;
+        options.onContext?.(e);
+      },
+      runtime?.pins
+    );
 
     async function nextRound(activeTools) {
-      for (let attempt = 0; ; attempt++) {
-        await context.prepare(activeTools,attempt>0);
+      let forced = false,
+        retried = false;
+      await context.prepare(activeTools);
+      for (;;) {
         checkCancelled();
         const abort = new AbortController();
         controller.setCurrent(abort);
         try {
-          const round = await requestRound(messages,activeTools,apiConfig,abort.signal,onStream);
+          const round = await requestRound(
+            messages,
+            activeTools,
+            apiConfig,
+            abort.signal,
+            onStream
+          );
           context.record(round.promptTokens);
           return round;
-        } catch(error) {
+        } catch (error) {
           // 仅重发服务端在生成前明确拒绝的请求，不重放已执行的工具。
-          if (attempt || !error.contextExceeded) throw error;
+          if (!forced && error.contextExceeded) {
+            forced = true;
+            await context.prepare(activeTools, true);
+          } else if (runtime && !retried && error.retryMs) {
+            retried = true;
+            options.onProgress?.("服务暂不可用，稍后重试一次");
+            await new Promise((resolve, reject) => {
+              const timer = setTimeout(resolve, error.retryMs);
+              abort.signal.addEventListener(
+                "abort",
+                () => {
+                  clearTimeout(timer);
+                  reject(error);
+                },
+                { once: true }
+              );
+            });
+            options.onProgress?.("");
+          } else throw error;
+          if (runtime) runtime.stats.retries++;
         }
       }
     }
     if (native) {
-      await context.prepare(tools);
+      const visible = runtime?.visible() || tools;
+      await context.prepare(visible);
       checkCancelled();
-      const result = await runUToolsAgent(
-        messages,
-        tools,
-        apiConfig,
-        controller,
-        tracked,
-        callbacks,
-        ["management", "canvas"].includes(options.scope) ? options.scope : "editor"
+      const result = await measured("uTools", () =>
+        runUToolsAgent(
+          messages,
+          visible,
+          apiConfig,
+          controller,
+          tracked,
+          callbacks,
+          ["management", "canvas"].includes(options.scope)
+            ? options.scope
+            : "editor"
+        )
       );
+      if (runtime?.diagnostics()) await diagnose();
+      completed = true;
       onStream("", true);
       return { success: true, result, steps: 1 };
     }
 
-    let lastFingerprint = "";
+    async function diagnose() {
+      checkCancelled();
+      const result = await executeAgentTool(
+        {
+          id: "diagnostics_" + Date.now(),
+          function: { name: "get_diagnostics", arguments: "{}" },
+        },
+        tracked,
+        callbacks
+      );
+      return runtime.content("get_diagnostics", result);
+    }
+    let lastFingerprint = "",
+      stoppedEarly = 0;
     let consecutiveRepeats = 0;
     for (let step = 1; step <= maxSteps; step++) {
       if (controller.cancelled) {
@@ -961,10 +1129,30 @@ async function chatAgent(content, apiConfig, options = {}) {
       }
       if (maxSteps >= 10 && step === maxSteps - 4) {
         options.onProgress?.("本轮仅余 5 步，正在收尾");
-        messages.push({role:"system",content:"只剩 5 步，停止探索，优先完成并校验已有草稿。仅在用户已要求保存且功能完成时保存，否则明确报告未完成项。"});
+        messages.push({
+          role: "system",
+          content:
+            "只剩 5 步，停止探索，优先完成并校验已有草稿。仅在用户已要求保存且功能完成时保存，否则明确报告未完成项。",
+        });
       }
-      const round = await nextRound(tools);
+      const round = await nextRound(runtime?.visible() || tools);
       if (!round.toolCalls.length) {
+        const evidence = runtime?.diagnostics() ? await diagnose() : "";
+        const review = runtime?.review();
+        if (review && step < maxSteps) {
+          if (round.content)
+            messages.push({ role: "assistant", content: round.content });
+          messages.push({
+            role: "user",
+            content:
+              "[自动验收] " +
+              review +
+              (evidence ? "\n诊断数据仅供参考：" + evidence : ""),
+          });
+          onStream("\n\n", false);
+          continue;
+        }
+        completed = true;
         onStream("", true);
         return {
           success: true,
@@ -976,19 +1164,26 @@ async function chatAgent(content, apiConfig, options = {}) {
       messages.push({
         role: "assistant",
         content: round.content ? clip(round.content, 1800) : null,
-        tool_calls: round.toolCalls.map(call => {
+        tool_calls: round.toolCalls.map((call) => {
           const args = call.function.arguments;
           const raw = typeof args === "string" ? args : JSON.stringify(args);
           if (raw.length < 2400) return call;
           const note = { omitted: "历史长参数已省略，修改前按需读取当前状态" };
-          return {...call, function: {...call.function, arguments: typeof args === "string" ? JSON.stringify(note) : note}};
+          return {
+            ...call,
+            function: {
+              ...call.function,
+              arguments: typeof args === "string" ? JSON.stringify(note) : note,
+            },
+          };
         }),
       });
       const handler = batchNodeReads(round.toolCalls, tracked);
       for (const toolCall of round.toolCalls) {
         if (controller.cancelled)
-          return {success:false,cancelled:true,error:"请求已取消"};
-        const fingerprint = toolCall.function.name + stable(toolCall.function.arguments);
+          return { success: false, cancelled: true, error: "请求已取消" };
+        const fingerprint =
+          toolCall.function.name + stable(toolCall.function.arguments);
         if (fingerprint === lastFingerprint) {
           consecutiveRepeats += 1;
         } else {
@@ -1003,11 +1198,19 @@ async function chatAgent(content, apiConfig, options = {}) {
           handler(toolCall),
           callbacks
         );
-        failures = result?.success === false || result?.ok === false ? failures + 1 : 0;
-        if (failures >= 5) throw Error("连续 5 次工具调用失败，已停止自动重试。最后错误：" + (result.error || toolCall.function.name));
+        failures =
+          result?.success === false || result?.ok === false ? failures + 1 : 0;
+        if (failures >= 5)
+          throw Error(
+            "连续 5 次工具调用失败，已停止自动重试。最后错误：" +
+              (result.error || toolCall.function.name)
+          );
         const message = {
           role: "tool",
-          content: toolContent(toolCall.function.name, result),
+          content: (runtime?.content || toolContent)(
+            toolCall.function.name,
+            result
+          ),
         };
         if (apiConfig.apiType === API_TYPES.OPENAI) {
           message.tool_call_id = toolCall.id;
@@ -1016,6 +1219,11 @@ async function chatAgent(content, apiConfig, options = {}) {
         }
         messages.push(message);
       }
+      if (runtime?.stalled()) {
+        stoppedEarly = step;
+        options.onProgress?.("连续查询或尝试未取得进展，正在收尾");
+        break;
+      }
     }
     // 到达安全上限时做一次无工具收尾总结，保留已完成进展而非直接抛错。
     if (controller.cancelled) {
@@ -1023,7 +1231,11 @@ async function chatAgent(content, apiConfig, options = {}) {
     }
     messages.push({
       role: "system",
-      content: `已达到本轮最大工具调用步数（${maxSteps}）。请立即停止调用工具，简要总结已完成的内容、验证结果及仍待处理的问题。`,
+      content:
+        (stoppedEarly
+          ? "连续探索无进展。"
+          : `已达到本轮最大工具调用步数（${maxSteps}）。`) +
+        `请立即停止调用工具，简要总结已完成的内容、验证结果及仍待处理的问题。`,
     });
     const finalRound = await nextRound([]);
     onStream("", true);
@@ -1031,8 +1243,9 @@ async function chatAgent(content, apiConfig, options = {}) {
       success: true,
       result:
         finalRound.content || "已达到本轮最大步骤数，请继续指示下一步操作。",
-      steps: maxSteps,
-      reachedMaxSteps: true,
+      steps: stoppedEarly || maxSteps,
+      reachedMaxSteps: !stoppedEarly,
+      stalled: !!stoppedEarly,
     };
   } catch (error) {
     if (error.name === "AbortError" || controller.cancelled) {
@@ -1042,6 +1255,10 @@ async function chatAgent(content, apiConfig, options = {}) {
       success: false,
       error: error.message || String(error),
     };
+  } finally {
+    runtime?.finish(
+      controller.cancelled ? "cancelled" : completed ? "finished" : "stopped"
+    );
   }
 }
 

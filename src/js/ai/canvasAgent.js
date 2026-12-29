@@ -181,6 +181,7 @@ export async function runCanvasAgent({
     },
     apiConfig,
     {
+      runtime: true,
       scope: "canvas",
       ...callbacks,
       async executeTool(name, args) {

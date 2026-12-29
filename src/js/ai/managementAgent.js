@@ -71,6 +71,7 @@ export async function runManagementAgent({
     },
     apiConfig,
     {
+      runtime: true,
       scope: "management",
       maxSteps: 60,
       async executeTool(name, args) {

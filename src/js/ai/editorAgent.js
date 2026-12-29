@@ -328,6 +328,7 @@ export async function runEditorAgent({
     },
     apiConfig,
     {
+      runtime: true,
       maxSteps: 60,
       executeTool,
       ...callbacks,
