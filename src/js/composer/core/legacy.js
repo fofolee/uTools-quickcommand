@@ -45,6 +45,28 @@ export function toOption(v, wrap = false) {
 }
 const binding = (s, known) =>
   known.has(s) ? reference(known.get(s)) : expression(String(s));
+
+// Old form editors kept blank rows in argvs even when the generated call
+// omitted them. Only prune blanks proven absent from a static object literal.
+function restoreOptions(input, arg) {
+  if (input?.type === "array" && arg?.type === "ArrayExpression") {
+    if (input.value.length === arg.elements.length)
+      input.value.forEach((v, i) => restoreOptions(v, arg.elements[i]));
+    return;
+  }
+  if (input?.type !== "object" || arg?.type !== "ObjectExpression") return;
+  const fields = new Map();
+  for (const p of arg.properties) {
+    if (p.type !== "ObjectProperty" || p.computed) return;
+    fields.set(String(p.key.name ?? p.key.value), p.value);
+  }
+  for (const [key, v] of Object.entries(input.value)) {
+    if (fields.has(key)) restoreOptions(v, fields.get(key));
+    else if (v.type === "literal" && (v.value === "" || v.value == null))
+      delete input.value[key];
+  }
+}
+
 export function legacyNodes(commands, find = () => {}, known = new Map()) {
   const root = [];
   const stack = [];
@@ -198,11 +220,11 @@ export function legacyNodes(commands, find = () => {}, known = new Map()) {
       if (c.code) {
         try {
           const parsed = expr(c.code);
-          if (
-            parsed.type === "CallExpression" &&
-            parsed.arguments.length !== inputs.length
-          )
-            n.original = c.code;
+          if (parsed.type === "CallExpression") {
+            if (parsed.arguments.length !== inputs.length) n.original = c.code;
+            else
+              inputs.forEach((v, i) => restoreOptions(v, parsed.arguments[i]));
+          }
         } catch {
           n.original = c.code;
         }
@@ -229,7 +251,13 @@ export function upgrade(flows, find) {
     if (f.version === 2) return copy(f);
     const out = flow(i === 0 ? "main" : f.name, f.label || f.name);
     if (i && f.id) out.id = f.id;
-    if (f.async) out.async = true;
+    // The old generator returned a Promise even for fire-and-forget calls.
+    // Keep that contract without awaiting the operation itself.
+    if (
+      f.async ||
+      f.commands?.some((c) => !c.disabled && c.asyncMode === "then")
+    )
+      out.async = true;
     for (const v of f.customVariables || []) {
       const p = port(v.name, v.name);
       if (v.type === "param") out.params.push(p);

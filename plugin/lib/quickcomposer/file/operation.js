@@ -68,7 +68,7 @@ async function write(config) {
     const options = {
       encoding,
       flag,
-      mode: mode ? parseInt(mode, 8) : undefined,
+      ...(mode != null && mode !== "" ? { mode: parseInt(mode, 8) } : {}),
     };
 
     await fs.writeFile(filePath, content, options);
@@ -260,7 +260,7 @@ async function copyFileWithProgress(src, dest, progressInfo) {
           const bytesCopied = currentCopiedSize - lastCopiedSize;
           const speed = bytesCopied / timeSpent;
 
-          quickcommand.updateProcessBar(
+          quickcommand.updateProcessBar?.(
             {
               value: progress,
               text:
@@ -318,7 +318,7 @@ async function copy(filePath, newPath) {
   const controller = new AbortController();
   let isCompleted = false; // 添加完成标志
 
-  const processBar = await quickcommand.showProcessBar({
+  const processBar = await quickcommand.showProcessBar?.({
     text: "正在计算文件大小...",
     value: 0,
     onClose: () => {
@@ -363,7 +363,7 @@ async function copy(filePath, newPath) {
     const averageSpeed = totalSize / totalTime;
 
     isCompleted = true; // 标记为已完成
-    quickcommand.updateProcessBar(
+    quickcommand.updateProcessBar?.(
       {
         value: 100,
         text:

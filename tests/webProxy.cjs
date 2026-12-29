@@ -157,6 +157,30 @@ async function checkCanvas(browser) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(origin + "/canvas?offline");
   await page.getByLabel("搜索节点").fill("ubrowser");
+  // Use only the offline in-memory filesystem. No native dialog is present.
+  const copied = await page.evaluate(async () => {
+    const filePath = "/temp/source.txt";
+    const newPath = "/temp/target.txt";
+    const { operation } = quickcomposer.file;
+    await operation({
+      operation: "write",
+      filePath,
+      content: "测试",
+      encoding: "utf8",
+    });
+    await operation({
+      operation: "transfer",
+      transferOperation: "copy",
+      filePath,
+      newPath,
+    });
+    return operation({
+      operation: "read",
+      filePath: newPath,
+      encoding: "utf8",
+    });
+  });
+  assert.equal(copied, "测试");
   const label = "ubrowser控制";
   await page
     .locator(".palette .op")

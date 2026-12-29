@@ -457,7 +457,9 @@ for (const [argvs, code, expected] of [
 }
 
 {
-  const { member, expr, print } = await import("../src/js/composer/core/ast.js");
+  const { member, expr, print } = await import(
+    "../src/js/composer/core/ast.js"
+  );
   const read = (path, rows) =>
     vm.runInNewContext(print(member(expr("rows"), path)), { rows });
   assert.equal(read("[0]?.handle", [{ handle: 123 }]), 123);
@@ -468,4 +470,74 @@ for (const [argvs, code, expected] of [
   assert.equal(read("items[0].名称", { items: [{ 名称: "窗口" }] }), "窗口");
   for (const path of ["?.", "a..b", "[x]", "?.run()", "[0]?.a;run()"])
     assert.throws(() => read(path, []), /字段路径无效/);
+}
+
+// Legacy forms can include placeholder fields that never reached the host.
+// Preserve explicit blanks, references and subsequent edits to sibling fields.
+{
+  const doc = upgrade([
+    {
+      name: "main",
+      customVariables: [{ name: "source", type: "var", value: "42" }],
+      commands: [
+        {
+          value: "capture",
+          argvs: [
+            {
+              defaultPath: "",
+              keep: "",
+              value: numeric("source"),
+              items: [{ searchValue: "", active: false }],
+            },
+            { "": "" },
+          ],
+          code: 'capture({ keep:"", value:source, items:[{active:false}] }, {})',
+        },
+      ],
+    },
+  ]);
+  const args = doc[0].nodes[0].inputs;
+  const capture = () => {
+    let output;
+    vm.runInNewContext(generateFlowsCode(doc), {
+      capture: (...values) => {
+        output = JSON.stringify(values);
+      },
+    });
+    return JSON.parse(output);
+  };
+  assert.deepEqual(capture(), [
+    { keep: "", value: 42, items: [{ active: false }] },
+    {},
+  ]);
+  args[0].value.value = literal(7);
+  assert.equal(capture()[0].value, 7);
+}
+
+// Callback mode preserves the Promise returned by the flow, without waiting
+// for the launched operation. Synchronous errors become rejections.
+{
+  const doc = upgrade([
+    {
+      name: "main",
+      commands: [
+        { value: "start", code: "start()", argvs: [], asyncMode: "then" },
+        { value: "return", code: "return 7" },
+      ],
+    },
+  ]);
+  const source = generateFlowsCode(doc);
+  const result = vm.runInNewContext(source, {
+    start: () => new Promise(() => {}),
+  });
+  assert.equal(typeof result.then, "function");
+  assert.equal(await result, 7);
+  await assert.rejects(
+    vm.runInNewContext(source, {
+      start() {
+        throw Error("launch failed");
+      },
+    }),
+    /launch failed/
+  );
 }
