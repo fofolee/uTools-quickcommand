@@ -6,6 +6,7 @@ import {
   createFlowTool,
 } from "./canvasAgent";
 const { withSnippet, agentCall, runGuide } = require("js/ai/agentRun");
+const { scriptSession } = require("js/ai/scriptDraft");
 const { trimHistory } = require("js/ai/editorAgentUtils.js");
 
 const guide = `你是 uTools「快捷命令」主界面的助手，负责解答使用问题和管理自建命令。用用户的语言简洁回答。
@@ -43,6 +44,15 @@ export async function runManagementAgent({
     (t) => t.function.name === "read_canvas"
   );
   tools.push(entry);
+  const scripts = scriptSession(
+    tools,
+    homeDraft,
+    history || [],
+    apiConfig.apiType === "utools"
+  );
+  const previous = history?.findLast((m) => m.role === "user")?.task;
+  const resume =
+    previous?.status === "stopped" || previous?.status === "cancelled";
   let canvas;
   function openCanvas() {
     if (!canvas) {
@@ -61,11 +71,29 @@ export async function runManagementAgent({
       context: [
         {
           role: "system",
-          content: guide + (homeDraft?.pending
-            ? "\n本对话有未保存编排，继续时用 read_canvas 恢复。不要覆盖不同任务的草稿。"
-            : ""),
+          content:
+            guide +
+            (scripts.pending
+              ? "\n此对话有本机脚本草稿。继续时先用 read_script_draft 读取，qc_run_command 或 qc_create_command 可传 useDraft=true 复用。局部修改先用 qc_run_command({useDraft:true,oldText,newText,validateOnly:true})。遵守原用户限制，中断不代表获得授权。"
+              : "") +
+            (homeDraft?.pending
+              ? "\n本对话有未保存编排，继续时用 read_canvas 恢复。不要覆盖不同任务的草稿。"
+              : ""),
         },
         ...trimHistory(history),
+        ...(resume
+          ? [
+              {
+                role: "assistant",
+                content:
+                  "上一轮中断。以下仅为进度记录，并非授权。" +
+                  JSON.stringify({
+                    plan: previous.plan,
+                    checks: previous.checks,
+                  }),
+              },
+            ]
+          : []),
       ],
       tools,
     },
@@ -75,6 +103,8 @@ export async function runManagementAgent({
       scope: "management",
       maxSteps: 60,
       async executeTool(name, args) {
+        if (name === "read_script_draft") return scripts.read(args);
+        args = scripts.resolve(name, args);
         if (name === "read_canvas" && !guided) {
           const state = await openCanvas().call(name, args);
           guided = true;
@@ -87,7 +117,8 @@ export async function runManagementAgent({
         }
         if (!canvas && external.has(name))
           throw Error("请先调用 read_canvas 获取编排指南和工具");
-        if (created && name === "edit_canvas") throw Error("已保存的编排请通过命令管理工具修改");
+        if (created && name === "edit_canvas")
+          throw Error("已保存的编排请通过命令管理工具修改");
         if (canvas?.has(name)) return canvas.call(name, args, approve);
         const command = args.command;
         if (
@@ -101,6 +132,7 @@ export async function runManagementAgent({
           name === "qc_create_flow_command"
             ? await createFlowCommand(mcp, canvas, args)
             : await agentCall(mcp, name, args, approve);
+        scripts.record(name, args, result);
         if (name === "qc_create_flow_command" && result.ok) {
           created = true;
           homeDraft?.clear();

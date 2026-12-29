@@ -1,6 +1,7 @@
 import { getUniqueId } from "js/common/uuid";
 import { dbManager } from "js/utools.js";
 
+const { loadScript, saveScript } = require("js/ai/scriptDraft");
 const PREFIX = "qca_";
 const { storedHistory } = require("js/aiConversationUtils.js");
 const getDocumentId = (sessionKey) =>
@@ -56,11 +57,16 @@ function saveCanvas(id, snapshot) {
 function loadCanvas(id) {
   if (!id) return;
   const snapshot = JSON.parse(localStorage.getItem(snapshotKey(id)));
-  if (snapshot && Array.isArray(snapshot.flows) && Array.isArray(snapshot.history))
+  if (
+    snapshot &&
+    Array.isArray(snapshot.flows) &&
+    Array.isArray(snapshot.history)
+  )
     return snapshot;
 }
 function deleteMessages(sessionKey) {
   saveCanvas(sessionKey, null);
+  saveScript(sessionKey, null);
   const id = getDocumentId(sessionKey);
   const stored = dbManager.getDB(id);
   if (Object.keys(stored).length) dbManager.delDB(id);
@@ -141,10 +147,13 @@ function moveCanvasThread(id, code) {
   if (!item) return;
   const key = "canvas:" + code;
   const target = directory(key);
-  if (writeDirectory(key, {
-    active: id,
-    items: [item, ...target.items.filter((t) => t.id !== id)],
-  })?.ok === false) return;
+  if (
+    writeDirectory(key, {
+      active: id,
+      items: [item, ...target.items.filter((t) => t.id !== id)],
+    })?.ok === false
+  )
+    return;
   writeDirectory("canvas:new", {
     active: source.active === id ? "" : source.active,
     items: source.items.filter((t) => t.id !== id),
@@ -177,14 +186,18 @@ function recentConversations(items, limit = 3) {
   const recent = [];
   const lastUse = (item) => Math.max(item.viewedAt || 0, item.updatedAt || 0);
   for (const item of [...items].sort((a, b) => lastUse(b) - lastUse(a))) {
-    const hasMessages = item.hasMessages ??
-      (!item.draft || !!dbManager.getDB(getDocumentId(item.id)).messages?.length);
+    const hasMessages =
+      item.hasMessages ??
+      (!item.draft ||
+        !!dbManager.getDB(getDocumentId(item.id)).messages?.length);
     if (hasMessages) recent.push(item);
     if (recent.length === limit) break;
   }
   return recent;
 }
 export const aiConversationStore = {
+  loadScript,
+  saveScript,
   moveCanvasThread,
   hasCanvas: (id) => !!id && !!localStorage.getItem(snapshotKey(id)),
   saveCanvas,

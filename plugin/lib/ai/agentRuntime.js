@@ -19,14 +19,16 @@ function tool(name, description, properties, required = []) {
 const taskTools = [
   tool(
     "update_plan",
-    "复杂任务开始时列出可验收的步骤。进展或方案变化时传完整列表，运行或保存必须有工具证据，受阻标 blocked。简单问题跳过。",
+    "复杂任务开始时列出可验收的步骤。进展或方案变化时传完整列表，运行或保存必须有工具证据，状态仅用 pending、active、done、blocked，最多一项 active。简单问题跳过。",
     {
       steps: {
         type: "array",
+        minItems: 1,
+        maxItems: 16,
         items: {
           type: "object",
           properties: {
-            title: { type: "string" },
+            title: { type: "string", minLength: 1, maxLength: 120 },
             status: {
               type: "string",
               enum: ["pending", "active", "done", "blocked"],
@@ -158,6 +160,41 @@ const writes = new Set([
   "qc_restore_version",
   "qc_delete_command",
 ]);
+// 兼容常见工具协议的状态名，内部和存档始终使用原有四种状态。
+function normalizePlan(steps) {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 16)
+    throw Error("计划参数 steps 需提供 1 到 16 个步骤");
+  const aliases = new Map([
+    ["in_progress", "active"],
+    ["running", "active"],
+    ["completed", "done"],
+    ["complete", "done"],
+    ["todo", "pending"],
+    ["not_started", "pending"],
+  ]);
+  let active = 0;
+  return steps.map((step, i) => {
+    const title = step?.title;
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 120)
+      throw Error("计划参数 steps[" + i + "].title 应为 1 到 120 个字符");
+    const raw = String(step.status ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[ -]+/g, "_");
+    const status = aliases.get(raw) || raw;
+    if (!["pending", "active", "done", "blocked"].includes(status))
+      throw Error(
+        "计划参数 steps[" + i + "].status 仅支持 pending、active、done、blocked"
+      );
+    if (status === "active" && ++active > 1)
+      throw Error(
+        "计划参数 steps[" +
+          i +
+          "] 重复标记 active，最多一项 active，后续请用 pending"
+      );
+    return { title: title.trim(), status };
+  });
+}
 function createRuntime(options, tools, messages) {
   const current = messages.at(-1);
   const pins = new WeakSet();
@@ -263,27 +300,7 @@ function createRuntime(options, tools, messages) {
   let latestCommand;
   const inflight = new Map();
   function update({ steps }) {
-    if (
-      !Array.isArray(steps) ||
-      !steps.length ||
-      steps.length > 16 ||
-      steps.some(
-        (s) =>
-          !s ||
-          typeof s.title !== "string" ||
-          !s.title.trim() ||
-          s.title.length > 120 ||
-          !["active", "pending", "done", "blocked"].includes(s.status)
-      ) ||
-      steps.filter((s) => s.status === "active").length > 1
-    )
-      throw Error(
-        "计划请提供 1 到 16 个步骤，每项需简短 title 和有效 status，最多一个 active"
-      );
-    state.plan = steps.map(({ title, status }) => ({
-      title: title.trim(),
-      status,
-    }));
+    state.plan = normalizePlan(steps);
     // 计划独立保留，不能把模型写入的内容提升为系统指令。
     const pin = {
       role: "assistant",

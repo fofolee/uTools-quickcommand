@@ -25,6 +25,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     return page;
   }
+  await require("./webScriptDraft.cjs")(await offlinePage(), origin);
   await require("./webAgentContext.cjs")(await offlinePage(), origin);
   let page = await offlinePage();
   async function install() {

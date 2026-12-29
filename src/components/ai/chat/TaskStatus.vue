@@ -9,7 +9,7 @@
       <strong v-if="task.plan.length">{{ done }}/{{ task.plan.length }}</strong>
       <span class="col ellipsis">{{ headline }}</span>
       <span class="muted"
-        >{{ (task.ms / 1000).toFixed(1) }}s · {{ stats.tools }} 次工具调用</span
+        >{{ formatTaskDuration(task.ms) }} · {{ stats.tools }} 次工具调用</span
       >
       <q-icon :name="open ? 'expand_less' : 'expand_more'" size="16px" />
       <q-tooltip>任务计划、验收记录和请求统计</q-tooltip>
@@ -61,13 +61,14 @@
         />
         <span class="col ellipsis">{{ t.name }}</span>
         <span v-if="t.input != null">{{ t.input }} ↑ {{ t.output }} ↓</span>
-        <span>{{ t.ms }} ms</span>
+        <span>{{ formatTaskDuration(t.ms, true) }}</span>
       </div>
     </section>
   </div>
 </template>
 <script setup>
 import { computed, ref } from "vue";
+const { formatTaskDuration } = require("js/aiConversationUtils.js");
 const props = defineProps({ task: { type: Object, required: true } });
 const open = ref(false);
 const stats = computed(() => props.task.stats);

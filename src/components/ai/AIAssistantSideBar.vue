@@ -193,6 +193,23 @@ export default defineComponent({
       let homeId = this.threadId;
       const homeDraft = this.management ? {
         pending: aiConversationStore.hasCanvas(homeId),
+        readScript: () => aiConversationStore.loadScript(homeId),
+        saveScript: (command) => {
+          try {
+            if (!homeId) {
+              this.saveChatHistory();
+              homeId = this.threadId;
+            }
+            aiConversationStore.saveScript(homeId, command);
+            this.progress = command
+              ? "脚本草稿已保存在本机，可在本对话继续"
+              : "";
+          } catch {
+            this.progress = command
+              ? "脚本草稿未能保存在本机，请勿关闭对话"
+              : "本机脚本草稿清理失败";
+          }
+        },
         read: () => homeId ? aiConversationStore.loadCanvas(homeId)?.flows : undefined,
         preview: (flows) => {
           if (!homeId) {
@@ -325,8 +342,14 @@ export default defineComponent({
       this.$refs.composer?.reset();
       this.contextUsage = null;
       this.threadId = id;
-      this.progress = this.management && aiConversationStore.hasCanvas(id)
-        ? "已找到本机编排草稿，可继续编辑" : "";
+      this.progress = "";
+      if (this.management) {
+        const drafts = [];
+        if (aiConversationStore.loadScript(id)) drafts.push("脚本");
+        if (aiConversationStore.hasCanvas(id)) drafts.push("编排");
+        if (drafts.length)
+          this.progress = "已找到本机" + drafts.join("和") + "草稿，可继续编辑";
+      }
       this.canvasAdapter?.restore(id, fresh);
       this.prompt = this.threads.find((t) => t.id === id)?.draft || "";
       this.chatHistory = id ? aiConversationStore.loadConversation(id) : [];

@@ -127,7 +127,22 @@ function storedHistory(messages) {
   );
 }
 
+function formatTaskDuration(ms, detail = false) {
+  const total = Math.max(0, Math.floor(Number(ms) || 0));
+  const pad = (n) => String(n).padStart(2, "0");
+  const clock = [
+    Math.floor(total / 3600000),
+    Math.floor(total / 60000) % 60,
+    Math.floor(total / 1000) % 60,
+  ]
+    .map(pad)
+    .join(":");
+  return detail || total < 1000
+    ? clock + "." + String(total % 1000).padStart(3, "0")
+    : clock;
+}
 module.exports = {
+  formatTaskDuration,
   checkpointContext,
   storedHistory,
   createTimeline,

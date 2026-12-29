@@ -225,7 +225,9 @@ export default {
       for (const [i, c] of configs.entries()) {
         if (c.contextK == null || c.contextK === "") delete c.contextK;
         else {
-          c.contextK = Number(c.contextK);
+          c.contextK = /^\d+$/.test(String(c.contextK).trim())
+            ? Number(c.contextK)
+            : NaN;
           if (
             !Number.isInteger(c.contextK) ||
             c.contextK < 4 ||

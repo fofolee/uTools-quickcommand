@@ -41,6 +41,8 @@ module.exports = async function testAgentContext(page, origin) {
     await btn("mock").click();
     await page.getByText("添加和管理模型").click();
     const field = page.locator('input[placeholder="默认 256"]');
+    assert.equal(await field.getAttribute("type"),"text");
+    assert.equal(await field.getAttribute("inputmode"),"numeric");
     await field.fill("1");
     await btn("保存").click();
     await page.getByText(/上下文窗口请填写/).waitFor();

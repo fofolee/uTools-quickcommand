@@ -78,10 +78,9 @@
       outlined
       dense
       clearable
-      type="number"
-      min="4"
-      max="10000"
-      step="1"
+      type="text"
+      inputmode="numeric"
+      pattern="[0-9]*"
       label="Agent 上下文窗口（可选）"
       placeholder="默认 256"
       suffix="K tokens"

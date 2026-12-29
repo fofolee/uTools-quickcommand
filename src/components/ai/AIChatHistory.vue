@@ -122,9 +122,11 @@ import CreatedCommand from "./chat/CreatedCommand.vue";
 import TaskStatus from "./chat/TaskStatus.vue";
 import AssistantReply from "./chat/AssistantReply.vue";
 
+const {formatTaskDuration}=require("js/aiConversationUtils.js");
 const isRun = (name) => ["qc_run_command", "run_current_command", "run_snippet", "run_canvas"].includes(name);
 const toolLabels = {
   update_plan: "更新任务计划",
+  read_script_draft: "读取脚本草稿",
   read_artifact: "读取暂存结果",
   run_canvas: "运行编排草稿",
   run_snippet: "执行代码片段",
@@ -246,7 +248,7 @@ export default defineComponent({
         return count ? `发现 ${count} 条诊断信息` : "未发现语法问题";
       }
       if (isRun(message.toolName) && message.result?.durationMs != null)
-        return `耗时 ${message.result.durationMs} ms`;
+        return `耗时 ${formatTaskDuration(message.result.durationMs,true)}`;
       return message.result?.description || "";
     },
     getItemKey(message, index) {

@@ -924,6 +924,88 @@ async function runAll() {
     assert((await rt.dispatch("run_canvas", { validateOnly: true })).ok);
     assert(!rt.review());
   });
+  test("任务计划允许常见状态名，错误时不覆盖有效计划", async () => {
+    const { createRuntime } = require("../plugin/lib/ai/agentRuntime");
+    let latest;
+    const rt = createRuntime(
+      { onTask: (t) => (latest = t) },
+      [],
+      [{ role: "user", content: "测试" }]
+    );
+    const steps = ["completed", "in_progress", "pending", "blocked"].map(
+      (status, i) => ({ title: "任务" + i, status })
+    );
+    await rt.dispatch("update_plan", { steps });
+    rt.emit();
+    const before = latest.plan;
+    assert.deepEqual(
+      before.map((s) => s.status),
+      ["done", "active", "pending", "blocked"]
+    );
+    await assert.rejects(
+      rt.dispatch("update_plan", {
+        steps: [...steps, { title: "重复", status: "active" }],
+      }),
+      /steps\[4\]/
+    );
+    await assert.rejects(
+      rt.dispatch("update_plan", { steps: [{ title: "未知", status: "bad" }] }),
+      /steps\[0\].status/
+    );
+    rt.emit();
+    assert.deepEqual(latest.plan, before);
+  });
+  test("任务耗时支持时分秒和明细毫秒，跨天不回绕", () => {
+    const { formatTaskDuration } = require("../src/js/aiConversationUtils");
+    assert.equal(formatTaskDuration(338024), "00:05:38");
+    assert.equal(formatTaskDuration(3662019, true), "01:01:02.019");
+    assert.equal(formatTaskDuration(6, true), "00:00:00.006");
+    assert.equal(formatTaskDuration(90000000), "25:00:00");
+  });
+  test("脚本草稿分段读取，失败的替换保留原稿，仅在对应命令创建成功时清理", () => {
+    const { scriptSession } = require("../src/js/ai/scriptDraft");
+    let snapshot;
+    const storage = {
+      readScript: () => snapshot,
+      saveScript: (c) => (snapshot = c),
+    };
+    const create = () => scriptSession([], storage, [], false);
+    const a = create();
+    const command = {
+      program: "html",
+      cmd: "x".repeat(10000) + "宠物",
+      features: { explain: "宠物" },
+    };
+    a.record("qc_run_command", { command, input: "secret" }, { ok: true });
+    assert(!snapshot.input);
+    const b = create();
+    assert(b.read({ query: "宠物" }).code.includes("宠物"));
+    assert.throws(() =>
+      b.resolve("qc_run_command", { useDraft: true, code: "other" })
+    );
+    const patch = b.resolve("qc_run_command", {
+      useDraft: true,
+      oldText: "宠物",
+      newText: "测试",
+      validateOnly: true,
+    });
+    b.record("qc_run_command", patch, { ok: false });
+    assert.deepEqual(snapshot, command);
+    b.record(
+      "qc_create_command",
+      { command: { ...command, cmd: "other" } },
+      { ok: true }
+    );
+    assert.deepEqual(snapshot, command);
+    const saved = b.resolve("qc_create_command", {
+      useDraft: true,
+      icon: { type: "default" },
+    });
+    assert.deepEqual(saved.command, command);
+    b.record("qc_create_command", saved, { ok: true });
+    assert.equal(snapshot, null);
+    assert(!create().pending);
+  });
   test("长任务保留工具配对和指南，提前提醒收尾，连续失败停止", async () => {
     const before = global.fetch;
     const requests = [];
