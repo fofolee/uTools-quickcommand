@@ -25,6 +25,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     return page;
   }
+  await require("./webAgentCache.cjs")(await offlinePage(), origin);
   await require("./webScriptDraft.cjs")(await offlinePage(), origin);
   await require("./webAgentContext.cjs")(await offlinePage(), origin);
   let page = await offlinePage();
@@ -267,7 +268,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
       },
       icon: params.icon,
     });
-    if (Object.keys(localStorage).some(k=>k.startsWith("qc_canvas_draft:")))
+    if (window.qcAgentFiles.usage().drafts.count || Object.keys(localStorage).some(k=>k.startsWith("qc_canvas_draft:")))
       throw Error("保存成功后首页临时草稿未清理");
     return { denied: denied.ok, blocked, command, script: script.command };
   });

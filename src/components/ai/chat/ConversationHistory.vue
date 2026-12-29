@@ -89,7 +89,7 @@ export default {
         .dialog({
           title: remove ? "删除这段对话？" : "重命名对话",
           ...(remove
-            ? { message: item.title }
+            ? { message: item.title + "（同时清除此对话的本机草稿、检查点和缓存）" }
             : { prompt: { model: item.title, isValid: (s) => !!s.trim() } }),
           cancel: "取消",
           ok: remove ? "删除" : "保存",

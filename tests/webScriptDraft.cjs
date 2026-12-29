@@ -76,15 +76,10 @@ module.exports = async function testScriptDraft(page, origin) {
       /\d\d:\d\d:\d\d/
     );
     const draft = () =>
-      page.evaluate(() =>
-        JSON.parse(
-          localStorage.getItem(
-            Object.keys(localStorage).find((k) =>
-              k.startsWith("qc_script_draft:")
-            )
-          )
-        )
-      );
+      page.evaluate(() => {
+        const id=JSON.parse(localStorage.getItem("qc:doc:qca_index_management-assistant")).data.active;
+        return window.qcAgentFiles.read("drafts",id,"script");
+      });
     assert.equal((await draft()).cmd, command.cmd);
     assert(
       !(await page.evaluate(() =>
@@ -95,6 +90,9 @@ module.exports = async function testScriptDraft(page, origin) {
         )
       ))
     );
+    const usage=()=>page.evaluate(()=>window.qcAgentFiles.usage());
+    assert.equal((await usage()).checkpoints.count,1);
+    assert((await usage()).traces.count>0);
     await page.reload();
     await page.getByText("宠物中断测试", { exact: true }).first().click();
     await page
@@ -112,6 +110,12 @@ module.exports = async function testScriptDraft(page, origin) {
       command.cmd
     );
     assert.equal((await draft()).cmd, "<main>draft-check-02</main>");
+    assert.equal((await usage()).checkpoints.count,0);
+    assert(await page.evaluate(()=>{
+      const id=JSON.parse(localStorage.getItem("qc:doc:qca_index_management-assistant")).data.active;
+      const messages=JSON.parse(localStorage.getItem("qc:doc:qca_"+id)).data.messages;
+      return messages.filter(m=>m.task).every(m=>m.task.stats.trace.length===0 && m.task.stats.requests>0)
+    }));
     console.log("计划别名、校验后断网、刷新恢复、局部修改及本机存储隔离通过");
   } finally {
     await page.close();

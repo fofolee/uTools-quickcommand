@@ -59,8 +59,10 @@ import { attachDocuments } from "js/ai/chatFiles";
 import { runManagementAgent } from "js/ai/managementAgent.js";
 import { runCanvasAgent } from "js/ai/canvasAgent";
 import { runEditorAgent } from "js/ai/editorAgent.js";
+import { getUniqueId } from "js/common/uuid";
 import { aiConversationStore } from "js/aiConversationStore.js";
 
+const localAgent = require("js/ai/localAgent");
 const { createTimeline } = require("js/aiConversationUtils.js");
 
 const SESSION_IDLE_MS = 30 * 60 * 1000;
@@ -178,6 +180,7 @@ export default defineComponent({
       const history = this.chatHistory.slice();
       this.chatHistory.push({
         role: "user",
+        turnKey: getUniqueId(),
         content: userPrompt,
         images,
         imageCount: images.length,
@@ -188,6 +191,17 @@ export default defineComponent({
       this.prompt = "";
       this.streamingResponse = true;
       this.progress = "";
+      // 在首个模型请求前固定对话 ID，确保中途退出也能找到本机检查点。
+      try {
+        this.saveChatHistory();
+      } catch {
+        this.streamingResponse = false;
+        this.chatHistory.pop();
+        this.prompt = userPrompt;
+        this.$q.notify({type:"warning",message:"对话保存失败，请检查存储空间"});
+        return;
+      }
+      const session = this.threadId;
       const timeline = createTimeline(this.chatHistory);
       // 首页对话只在打开画布工具后读草稿，不把节点配置附加到普通脚本请求。
       let homeId = this.threadId;
@@ -244,7 +258,11 @@ export default defineComponent({
           },
           ...timeline,
           taskPrompt: userPrompt,
-          onTask: task => { owner.task = task; },
+          artifactStore: localAgent.artifacts(session),
+          onTask: task => {
+            owner.task = task;
+            localAgent.checkpoint(session, owner);
+          },
           onContext: (event) => {
             this.contextUsage = event;
             if (event.state !== "compressed") return;
@@ -287,6 +305,7 @@ export default defineComponent({
         timeline.finish(response.stalled ? "连续尝试未取得进展，已暂停。" : response.reachedMaxSteps ? "已达到本轮步骤上限，可在本对话继续。" : undefined);
       }
       this.saveChatHistory();
+      if (owner.task?.status === "finished") localAgent.finish(session, owner.turnKey);
     },
     stopStreaming() {
       this.$refs.approval.reset();
@@ -359,8 +378,26 @@ export default defineComponent({
       aiConversationStore.changeThread(this.scopeKey, id, "rename", title);
       this.refreshThreads();
     },
+    cacheCleared({ detail: groups }) {
+      if (groups.includes("drafts") && this.management && this.progress.includes("草稿"))
+        this.progress = "";
+      if (groups.includes("traces")) {
+        for (const m of this.chatHistory) {
+          if (m.task?.traceStored) m.task.stats.trace = [];
+          if (m.detailKey) {
+            delete m.args;
+            delete m.result.diagnostics;
+          }
+        }
+      }
+    },
     removeThread(id) {
-      aiConversationStore.changeThread(this.scopeKey, id, "delete");
+      try {
+        aiConversationStore.changeThread(this.scopeKey, id, "delete");
+      } catch {
+        this.$q.notify({ type: "warning", message: "删除未完成，请检查本机存储权限后重试" });
+        return;
+      }
       if (id === this.threadId) this.loadThread("");
       this.refreshThreads();
     },
@@ -396,6 +433,8 @@ export default defineComponent({
     },
   },
   mounted() {
+    window.addEventListener("qc-agent-cleared", this.cacheCleared);
+    localAgent.maintain();
     const { items, active } = aiConversationStore.directory(this.scopeKey);
     this.threads = items;
     const current = items.find((i) => i.id === active);
@@ -406,6 +445,7 @@ export default defineComponent({
     );
   },
   beforeUnmount() {
+    window.removeEventListener("qc-agent-cleared", this.cacheCleared);
     this.currentRequest?.abort?.();
     if (this.streamingResponse || this.prompt) this.saveChatHistory();
   },

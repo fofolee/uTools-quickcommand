@@ -11,27 +11,15 @@ function isScript(command) {
     !!command.cmd.trim()
   );
 }
-const key = (id) => "qc_script_draft:" + id;
-function loadScript(id) {
-  if (!id) return;
-  try {
-    const command = JSON.parse(localStorage.getItem(key(id)));
-    if (isScript(command)) return command;
-  } catch {
-    /* 本地数据不可用时不阻止打开会话 */
-  }
-}
-function saveScript(id, command) {
-  if (!id) return;
-  if (command == null) localStorage.removeItem(key(id));
-  else if (isScript(command))
-    localStorage.setItem(key(id), JSON.stringify(command));
-}
+const { loadDraft, saveDraft } = require("./localAgent");
+const loadScript = (id) => loadDraft("script", id);
+const saveScript = (id, command) => saveDraft("script", id, command);
 
 // 热更新前已打开的会话可能仍在内存中保留原始工具参数。
 function liveDraft(history) {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
+    if (m.turnKey) break;
     if (m.role !== "tool" || m.status !== "success") continue;
     if (m.toolName === "qc_create_command") break;
     if (m.toolName === "qc_run_command" && isScript(m.args?.command))

@@ -2,13 +2,19 @@ import { getUniqueId } from "js/common/uuid";
 import { dbManager } from "js/utools.js";
 
 const { loadScript, saveScript } = require("js/ai/scriptDraft");
+const localAgent = require("js/ai/localAgent");
 const PREFIX = "qca_";
 const { storedHistory } = require("js/aiConversationUtils.js");
 const getDocumentId = (sessionKey) =>
   `${PREFIX}${encodeURIComponent(sessionKey)}`;
 
 function saveConversation(sessionKey, messages) {
-  const sanitized = storedHistory(messages);
+  const sanitized = localAgent.archive(
+    sessionKey,
+    messages,
+    storedHistory,
+    getUniqueId
+  );
   if (!sanitized.length) {
     deleteMessages(sessionKey);
     return;
@@ -31,15 +37,16 @@ function saveConversation(sessionKey, messages) {
 function loadConversation(sessionKey) {
   const id = getDocumentId(sessionKey);
   const stored = dbManager.getDB(id);
-  if (Array.isArray(stored.messages)) return stored.messages;
+  if (Array.isArray(stored.messages))
+    return localAgent.restore(sessionKey, stored.messages);
 
   const legacyKey = `ai_agent_history_${sessionKey}`;
   const legacy = localStorage.getItem(legacyKey);
   if (!legacy) return [];
   try {
     const messages = JSON.parse(legacy);
-    saveConversation(sessionKey, messages);
-    localStorage.removeItem(legacyKey);
+    if (saveConversation(sessionKey, messages))
+      localStorage.removeItem(legacyKey);
     return messages;
   } catch (error) {
     console.error("Failed to migrate AI conversation:", error);
@@ -48,28 +55,15 @@ function loadConversation(sessionKey) {
 }
 
 // 画布可能含请求头、脚本等敏感配置，快照只保留在本机，不写入同步对话。
-const snapshotKey = (id) => "qc_canvas_draft:" + id;
-function saveCanvas(id, snapshot) {
-  if (!id) return;
-  if (!snapshot) localStorage.removeItem(snapshotKey(id));
-  else localStorage.setItem(snapshotKey(id), JSON.stringify(snapshot));
-}
-function loadCanvas(id) {
-  if (!id) return;
-  const snapshot = JSON.parse(localStorage.getItem(snapshotKey(id)));
-  if (
-    snapshot &&
-    Array.isArray(snapshot.flows) &&
-    Array.isArray(snapshot.history)
-  )
-    return snapshot;
-}
+const saveCanvas = (id, snapshot) =>
+  localAgent.saveDraft("canvas", id, snapshot);
+const loadCanvas = (id) => localAgent.loadDraft("canvas", id);
 function deleteMessages(sessionKey) {
-  saveCanvas(sessionKey, null);
-  saveScript(sessionKey, null);
+  localAgent.drop(sessionKey);
   const id = getDocumentId(sessionKey);
   const stored = dbManager.getDB(id);
-  if (Object.keys(stored).length) dbManager.delDB(id);
+  if (Object.keys(stored).length && dbManager.delDB(id)?.ok === false)
+    throw Error("删除对话失败");
   localStorage.removeItem(`ai_agent_history_${sessionKey}`);
 }
 
@@ -132,7 +126,7 @@ function changeThread(key, id, action, title) {
     if (index.active === id) index.active = "";
     deleteMessages(id);
   }
-  writeDirectory(key, index);
+  if (writeDirectory(key, index)?.ok === false) throw Error("更新对话目录失败");
 }
 function clearConversation(key) {
   for (const item of directory(key).items) deleteMessages(item.id);
@@ -167,6 +161,7 @@ function migrateConversation(oldKey, newKey) {
   for (const item of source.items) {
     if (item.id === oldKey) {
       const id = getUniqueId();
+      localAgent.copy(oldKey, id);
       if (!saveConversation(id, loadConversation(oldKey))) return;
       if (source.active === oldKey) source.active = id;
       item.id = id;
@@ -199,7 +194,7 @@ export const aiConversationStore = {
   loadScript,
   saveScript,
   moveCanvasThread,
-  hasCanvas: (id) => !!id && !!localStorage.getItem(snapshotKey(id)),
+  hasCanvas: (id) => !!loadCanvas(id),
   saveCanvas,
   loadCanvas,
   recentConversations,

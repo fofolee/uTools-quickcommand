@@ -675,7 +675,7 @@ async function runAll() {
       global.fetch = orig;
     }
   });
-  test("运行时的大结果可检索和分页，跨请求隔离且限制内存", () => {
+  test("缓存的工具输出可检索和分页，跨请求隔离且限制内存", () => {
     const { artifacts } = require("../plugin/lib/ai/agentRuntime");
     const a = artifacts();
     const { id } = a.store(

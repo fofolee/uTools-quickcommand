@@ -106,7 +106,7 @@
   </q-dialog>
 </template>
 <script setup>
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useQuasar } from "quasar";
 import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
 import FlowOutline from "./FlowOutline.vue";
@@ -162,6 +162,12 @@ const source = computed(() => {
     return e.message;
   }
 });
+function clearLocalDraft({ detail }) {
+  if (open.value && detail.includes("drafts")) restore(thread, blank.value);
+}
+window.addEventListener("qc-agent-cleared", clearLocalDraft);
+onUnmounted(() => window.removeEventListener("qc-agent-cleared", clearLocalDraft));
+
 let version = 0;
 const adapter = shallowRef();
 // 编辑成功、撤销后立即保存。关闭时再保存一次以记录预览位置，失败时保留放弃确认。

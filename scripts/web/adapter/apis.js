@@ -1,3 +1,4 @@
+import { browserAgentFiles } from "./agentFiles";
 import { clipboardContent } from "../../../plugin/lib/quickcommand/clipboard";
 import { installFiles } from "./files";
 import DOMPurify from "dompurify";
@@ -61,6 +62,7 @@ export function installApis(api, preload) {
   quickcommand.askAI = (content, c, options) =>
     chat(content, c, options, () => api.dbStorage.getItem("cfg_aiConfigs") || []);
   Object.assign(window, {
+    qcAgentFiles: browserAgentFiles(),
     getModelsFromAiApi: getModels,
     askAIAgent: (content, c, options) => chatAgent(content, config(c), options),
     quickcommand,

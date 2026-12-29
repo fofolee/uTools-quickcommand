@@ -65,6 +65,15 @@
           :class="{ selected: page === 'permissions' }"
           @click="page = 'permissions'"
         />
+        <q-btn
+          flat
+          align="left"
+          icon="storage"
+          label="缓存管理"
+          class="nav"
+          :class="{ selected: page === 'cache' }"
+          @click="page = 'cache'"
+        />
       </aside>
       <main :key="page">
         <ImageModelForm
@@ -72,6 +81,7 @@
           v-model="image"
           :configs="configs"
         />
+        <AgentCache v-else-if="page === 'cache'" />
         <AgentPermissions
           v-else-if="page === 'permissions'"
           v-model="permissions"
@@ -150,6 +160,7 @@ const {
 } = require("../../../../plugin/lib/ai/agentPermissions");
 import ModelIcon from "./ModelIcon.vue";
 import ModelForm from "./ModelForm.vue";
+import AgentCache from "./AgentCache.vue";
 import AgentPermissions from "./AgentPermissions.vue";
 import ImageModelForm from "./ImageModelForm.vue";
 import { readIconConfig, saveIconConfig } from "js/commandIcon";
@@ -162,6 +173,7 @@ export default {
     ModelForm,
     ImageModelForm,
     AgentPermissions,
+    AgentCache,
   },
   props: {
     initialPage: String,

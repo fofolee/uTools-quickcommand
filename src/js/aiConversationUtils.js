@@ -18,6 +18,7 @@ function sanitizeConversationMessage(message) {
   if (["user", "assistant"].includes(message.role)) {
     return {
       role: message.role,
+      ...(message.turnKey ? { turnKey: message.turnKey } : {}),
       ...(message.role === "user" && message.task
         ? {
             task: toPlainData({
@@ -41,6 +42,7 @@ function sanitizeConversationMessage(message) {
   return {
     role: "tool",
     id: message.id,
+    ...(message.detailKey ? { detailKey: message.detailKey } : {}),
     toolName: message.toolName,
     status: message.status === "running" ? "error" : message.status,
     args: ARGUMENT_TOOLS.includes(message.toolName)
