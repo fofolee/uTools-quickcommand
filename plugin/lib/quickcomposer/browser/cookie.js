@@ -34,7 +34,20 @@ const getCookie = async (tab, name) => {
   return cookies.find((cookie) => cookie.name === name);
 };
 
+async function deleteCookie(tab, name) {
+  if (typeof name !== "string" || !name) throw Error("请指定 Cookie 名称");
+  const target = await searchTarget(tab);
+  const session = await initCDP(target.id);
+  try {
+    const { frameTree } = await session.Page.getFrameTree();
+    await session.Network.deleteCookies({ name, url: frameTree.frame.url });
+  } finally {
+    await cleanupCDP(session);
+  }
+}
+
 module.exports = {
+  deleteCookie,
   setCookie,
   getCookie,
 };

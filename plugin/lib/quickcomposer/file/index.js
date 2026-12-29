@@ -3,5 +3,5 @@ const archive = require("./archive");
 
 module.exports = {
   operation: operation.operation,
-  archive: archive.archive,
+  archive,
 };

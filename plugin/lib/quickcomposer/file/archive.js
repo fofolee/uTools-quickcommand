@@ -1,5 +1,7 @@
 const { spawn } = require("child_process");
-const path = require("path");
+const fs = require("fs");
+const zlib = require("zlib");
+const { pipeline } = require("stream/promises");
 const os = require("os");
 
 /**
@@ -21,8 +23,35 @@ async function archive(
   const isWindows = os.platform() === "win32";
 
   // 验证必要参数
-  if (!source || !destination) {
+  if (
+    !sources.length ||
+    !sources.every((s) => typeof s === "string" && s.length > 0) ||
+    typeof destination !== "string" ||
+    !destination
+  ) {
     throw new Error("源文件和目标路径不能为空");
+  }
+
+  if ([...sources, destination].some((file) => file.startsWith("-")))
+    throw Error("以 - 开头的文件名请使用完整路径");
+  if (format === "gzip" && ["compress", "extract"].includes(operation)) {
+    if (sources.length !== 1) throw Error("GZIP格式只支持单个文件");
+    const output = fs.createWriteStream(destination, { flags: "wx" });
+    let created = false;
+    output.once("open", () => {
+      created = true;
+    });
+    try {
+      await pipeline(
+        fs.createReadStream(sources[0]),
+        operation === "compress" ? zlib.createGzip() : zlib.createGunzip(),
+        output
+      );
+    } catch (error) {
+      if (created) await fs.promises.unlink(destination).catch(() => {});
+      throw error;
+    }
+    return;
   }
 
   return new Promise((resolve, reject) => {
@@ -33,12 +62,17 @@ async function archive(
         if (isWindows) {
           // Windows使用PowerShell的Compress-Archive
           command = "powershell.exe";
-          const sourceList = sources.map((s) => `'${s}'`).join(",");
+          const sourceList = sources
+            .map((s) => `'${s.replaceAll("'", "''")}'`)
+            .join(",");
           args = [
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            `Compress-Archive -Path ${sourceList} -DestinationPath '${destination}' -Force`,
+            `Compress-Archive -Path ${sourceList} -DestinationPath '${destination.replaceAll(
+              "'",
+              "''"
+            )}' -Force`,
           ];
         } else {
           // Unix系统使用zip命令
@@ -52,17 +86,6 @@ async function archive(
         }
         command = "tar";
         args = ["-czf", destination, ...sources];
-      } else if (format === "gzip") {
-        if (sources.length > 1) {
-          reject(new Error("GZIP格式只支持单个文件"));
-          return;
-        }
-        if (isWindows) {
-          reject(new Error("Windows系统不支持GZIP格式"));
-          return;
-        }
-        command = "gzip";
-        args = ["-c", sources[0]];
       }
     } else if (operation === "extract") {
       if (format === "zip") {
@@ -73,7 +96,10 @@ async function archive(
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            `Expand-Archive -Path '${sources[0]}' -DestinationPath '${destination}' -Force`,
+            `Expand-Archive -Path '${sources[0].replaceAll(
+              "'",
+              "''"
+            )}' -DestinationPath '${destination.replaceAll("'", "''")}' -Force`,
           ];
         } else {
           // Unix系统使用unzip命令
@@ -87,13 +113,6 @@ async function archive(
         }
         command = "tar";
         args = ["-xzf", sources[0], "-C", destination];
-      } else if (format === "gzip") {
-        if (isWindows) {
-          reject(new Error("Windows系统不支持GZIP格式"));
-          return;
-        }
-        command = "gunzip";
-        args = ["-c", sources[0]];
       }
     }
 

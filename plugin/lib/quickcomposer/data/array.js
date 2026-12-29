@@ -1,4 +1,49 @@
+function setOperation(a, b, field, operation) {
+  const key = (item) => (field === undefined ? item : item?.[field]);
+  const right = new Set(b.map(key));
+  const seen = new Set();
+  const source = operation === "union" ? a.concat(b) : a;
+  return source.filter((item) => {
+    const k = key(item);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return (
+      operation === "union" || right.has(k) === (operation === "intersect")
+    );
+  });
+}
+
 const array = {
+  group(items, field) {
+    const groups = Object.create(null);
+    for (const item of items) (groups[item[field]] ??= []).push(item);
+    return { ...groups };
+  },
+  aggregate(items, operation, field) {
+    if (operation === "count") return items.length;
+    if (!["sum", "avg", "min", "max"].includes(operation))
+      throw Error("不支持的聚合操作");
+    if (!items.length) return 0;
+    const numbers = items.map((item) =>
+      Number(field === undefined ? item : item[field])
+    );
+    if (!numbers.every(Number.isFinite)) throw Error("聚合字段需要有效数字");
+    if (operation === "min") return numbers.reduce((a, b) => Math.min(a, b));
+    if (operation === "max") return numbers.reduce((a, b) => Math.max(a, b));
+    const sum = numbers.reduce((a, b) => a + b, 0);
+    return operation === "avg" ? sum / numbers.length : sum;
+  },
+  diff: (a, b, field) => setOperation(a, b, field, "diff"),
+  intersect: (a, b, field) => setOperation(a, b, field, "intersect"),
+  union: (a, b, field) => setOperation(a, b, field, "union"),
+  chunk(items, size) {
+    if (!Number.isSafeInteger(size) || size <= 0)
+      throw Error("分块大小必须为正整数");
+    const result = [];
+    for (let i = 0; i < items.length; i += size)
+      result.push(items.slice(i, i + size));
+    return result;
+  },
   // 安全的条件解析器
   _parseCondition: function (item, condition) {
     // 支持的操作符

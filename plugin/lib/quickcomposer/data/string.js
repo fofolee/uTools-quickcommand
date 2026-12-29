@@ -1,4 +1,5 @@
 const string = {
+  join: require("./array").join,
   // 字符串反转
   reverse: function (text) {
     return text.split("").reverse().join("");

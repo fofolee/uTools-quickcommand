@@ -33,7 +33,26 @@ const controlService = async function (name, operation) {
   return true;
 };
 
+async function restartService(name) {
+  const services = await listServices();
+  const find = (items) =>
+    items?.find((item) => item.name.toLowerCase() === name.toLowerCase());
+  const service = find(services);
+  if (!service) throw Error("未找到服务");
+  if (service.status !== "Stopped") {
+    if (service.status !== "StopPending") await controlService(name, "stop");
+    const deadline = Date.now() + 30000;
+    while (find(await listServices())?.status !== "Stopped") {
+      if (Date.now() >= deadline) throw Error("等待服务停止超时");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  return controlService(name, "start");
+}
 module.exports = {
+  startService: (name) => controlService(name, "start"),
+  stopService: (name) => controlService(name, "stop"),
+  restartService,
   listServices,
   controlService,
 };

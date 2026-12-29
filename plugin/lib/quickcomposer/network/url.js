@@ -81,7 +81,40 @@ function isAbsolute(urlString) {
   return url.parse(urlString).protocol !== null;
 }
 
+function parsePath(path) {
+  const { pathname, search, hash } = url.parse(path);
+  return { pathname: pathname || "", search: search || "", hash: hash || "" };
+}
+function parseHost(host) {
+  const { hostname, port } = new URL("qc://" + host);
+  return { hostname, port };
+}
+function parseComponents(input) {
+  const {
+    protocol,
+    username,
+    password,
+    hostname,
+    port,
+    pathname,
+    search,
+    hash,
+  } = new URL(input);
+  return {
+    protocol,
+    username,
+    password,
+    hostname,
+    port,
+    pathname,
+    search,
+    hash,
+  };
+}
 module.exports = {
+  parsePath,
+  parseHost,
+  parseComponents,
   parse,
   format,
   parseQuery,
