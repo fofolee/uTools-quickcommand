@@ -22,6 +22,12 @@
 
 运行 `npm test` 验证编译和往返。浏览器验收见 [Web 调试说明](../../../scripts/web/README.md)。
 
+## AI 绘制
+
+画布和首页助手共用 `js/ai/canvasAgent.js` 的工具。通过 `query_nodes` 搜索节点并按操作名查询参数，通过 `read_canvas` 获取结构或单个节点配置，再由 `edit_canvas` 在副本上应用一组修改。编译通过后才更新草稿。画布应用草稿会创建一个可撤销的快照。首页创建编排命令时使用 `qc_create_flow_command`，内部沿用命令校验和写入权限。
+
+`aiCatalog.js` 读取画布节点库和表单定义。普通节点、子操作和预设跟随节点库更新。专用编辑器复用 `defaultArgvs` 和 `generateCode`，它们应当能在组件挂载前使用。采用 setup 的编辑器可以像 `UBrowserEditor.vue` 一样导出 `createForm`。离线浏览器测试 `tests/webCanvasAgent.cjs` 会逐项查询并编译，必填参数样例放在测试中。
+
 ## AI 问答的模型配置
 
 - 编排节点只保存 `{ configId }` 或 `{}`。运行时按 ID 使用本地最新配置，空配置使用 AI 设置中的第一个模型。

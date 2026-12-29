@@ -730,42 +730,107 @@ import { fromOption, toOption } from "../src/js/composer/core/legacy.js";
   ]);
 }
 
-import { buildFlow } from "../src/js/composer/core/aiFlow.js";
+import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
 {
-  const plan = (steps) => buildFlow(JSON.stringify({ steps }), new Map());
-  const show = (value) => ({ op: "log", args: [value] });
+  const catalog = () => ({
+    create(op) {
+      if (!op.startsWith("@")) throw Error("未知节点");
+      return doc.control(op.slice(1));
+    },
+  });
+  const insert = (node) => ({ action: "insert", node });
+  const show = (input) => ({ op: "@log", input });
+  const original = [doc.flow()];
   const loop = {
-    op: "each",
-    args: [{ ref: "成绩" }],
-    body: [
+    op: "@repeat",
+    mode: "array",
+    source: { $ref: "成绩" },
+    sections: [
       {
-        op: "branch",
-        args: [{ ref: "item" }, ">=", 60],
-        then: [show("通过")],
-        else: [show("继续练习")],
+        nodes: [
+          {
+            op: "@branch",
+            sections: [
+              { test: [{ $ref: "当前项" }, ">=", 60], nodes: [show("通过")] },
+              { nodes: [show("继续练习")] },
+            ],
+          },
+        ],
       },
     ],
   };
-  const scores = { op: "set", args: [[85, 48, 98]], as: "成绩" };
-  const generated = plan([scores, loop]);
-  const messages = [];
-  await vm.runInNewContext(generateFlowsCode([generated]), {
-    console: { log: (m) => messages.push(m) },
-  });
-  assert.deepEqual(messages, ["通过", "继续练习", "通过"]);
-  assert.throws(
-    () => plan([scores, loop, show({ ref: "item" })]),
-    /变量不可用/
+  const generated = await editFlows(
+    original,
+    [insert({ op: "@set", input: [85, 48, 98], as: "成绩" }), insert(loop)],
+    catalog
   );
-  assert.throws(() => plan([scores, scores]), /输出名称/);
-  assert.throws(() => plan([{ op: "code", args: ["run()"] }]), /不支持/);
-  assert.throws(
-    () => plan([show({ type: "expression", value: "run()" })]),
-    /参数无效/
+  assert.equal(original[0].nodes.length, 0);
+  const run = async (flows) => {
+    const messages = [];
+    await vm.runInNewContext(generateFlowsCode(flows), {
+      console: { log: (m) => messages.push(m) },
+    });
+    return messages;
+  };
+  assert.deepEqual(await run(generated), ["通过", "继续练习", "通过"]);
+  const [scores, repeat] = readCanvas(generated)[0].nodes;
+  const section = repeat.sections[0].nodes[0].sections[0];
+  const id = section.nodes[0].id;
+  const modified = await editFlows(
+    generated,
+    [
+      {
+        action: "update",
+        id,
+        node: { input: { $parts: ["分数 ", { $ref: repeat.item.id }] } },
+      },
+    ],
+    catalog
   );
-  assert.throws(
-    () => plan([{ op: "repeat", args: [1001], body: [] }]),
-    /循环次数/
+  assert.deepEqual(await run(modified), ["分数 85", "继续练习", "分数 98"]);
+  assert.equal(readCanvas(generated, { id }).input.value, "通过");
+  assert.equal(modified[0].nodes[0].output.id, scores.output.id);
+  await assert.rejects(
+    editFlows(generated, [{ action: "remove", id: scores.id }], catalog),
+    /找不到上游输出/
   );
-  assert.throws(() => plan(Array(81).fill(show("a"))), /80/);
+  await assert.rejects(
+    editFlows(
+      generated,
+      [{ action: "move", id: repeat.id, parent: section.id }],
+      catalog
+    ),
+    /目标流程/
+  );
+  await assert.rejects(
+    editFlows(generated, [insert(show({ $ref: repeat.item.id }))], catalog),
+    /找不到变量/
+  );
+  await assert.rejects(
+    editFlows(generated, [insert({ op: "unknown" })], catalog),
+    /未知节点/
+  );
+  const moved = await editFlows(
+    generated,
+    [{ action: "move", id, parent: "main", index: 0 }],
+    catalog
+  );
+  assert.deepEqual(await run(moved), ["通过", "继续练习"]);
+  const child = await editFlows(
+    original,
+    [{ action: "add_flow", name: "format", params: ["输入"] }],
+    catalog
+  );
+  const added = await editFlows(
+    child,
+    [
+      {
+        ...insert({ op: "@return", input: { $ref: "输入" } }),
+        parent: child[1].id,
+      },
+    ],
+    catalog
+  );
+  assert.equal(added[1].nodes[0].input.source, child[1].params[0].id);
+  console.log("画布 AI 生成、局部编辑、作用域和原子回退通过");
 }

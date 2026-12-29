@@ -5,7 +5,9 @@
     <p>用一句话创建、运行和管理命令，也可以问我怎么用。</p>
   </div>
   <div class="welcome" :class="{ wide: management }">
-    <strong v-if="!management">想对当前脚本做什么？</strong>
+    <strong v-if="!management">{{
+      canvas ? "想怎样编辑画布？" : "想对当前脚本做什么？"
+    }}</strong>
     <button
       v-for="item in suggestions"
       :key="item.text"
@@ -25,12 +27,23 @@
   </button>
 </template>
 <script setup>
-const props = defineProps({ management: Boolean, recent: Object });
+const props = defineProps({
+  management: Boolean,
+  canvas: Boolean,
+  recent: Object,
+});
 defineEmits(["suggest", "select"]);
-const suggestions = props.management
+const suggestions = props.canvas
+  ? [
+      { icon: "account_tree", text: "解释当前流程，找出可能的问题" },
+      { icon: "edit", text: "调整选中节点的输入参数" },
+      { icon: "http", text: "请求 https://example.org，显示响应状态码" },
+    ]
+  : props.management
   ? [
       { icon: "help_outline", text: "快捷命令能做什么？" },
       { icon: "add", text: "创建IP归属地查询工具" },
+      { icon: "account_tree", text: "创建一个文本去重的可视化编排命令" },
       { icon: "category", text: "创建一个内存监控小组件" },
     ]
   : [

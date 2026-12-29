@@ -832,7 +832,7 @@ async function chatAgent(content, apiConfig, options = {}) {
         controller,
         executeTool,
         callbacks,
-        options.scope === "management" ? "management" : "editor"
+        ["management", "canvas"].includes(options.scope) ? options.scope : "editor"
       );
       onStream("", true);
       return { success: true, result, steps: 1 };

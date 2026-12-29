@@ -44,7 +44,7 @@
 import Picker from "./Picker.vue";
 import ScriptField from "./ScriptField.vue";
 import { computed } from "vue";
-import * as editors from "js/composer/cardComponents";
+import { editors } from "js/composer/cardComponents";
 import ListField from "./ListField.vue";
 import Field from "./Field.vue";
 import { fields, lookup, defaults } from "js/composer/catalog";

@@ -258,13 +258,10 @@ export function useDocument(props, emit) {
   }
   function append({ commands, variables }) {
     const f = upgrade([{ commands, customVariables: variables }], lookup)[0];
-    appendNodes(f.nodes, f.locals);
-  }
-  function appendNodes(nodes, locals = []) {
     remember();
     trace.clear();
-    current.value.locals.push(...locals);
-    list.value.push(...nodes);
+    current.value.locals.push(...f.locals);
+    list.value.push(...f.nodes);
     chosen.value = null;
   }
   function demo(example) {
@@ -355,7 +352,6 @@ export function useDocument(props, emit) {
     duplicate,
     replace,
     append,
-    appendNodes,
     demo,
     send,
     undo,

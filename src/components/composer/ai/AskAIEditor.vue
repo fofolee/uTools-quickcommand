@@ -130,6 +130,15 @@
     >
   </div>
 </template>
+<script>
+import { aiForm, aiCode } from "js/composer/core/askAI";
+export function createForm() {
+  return {
+    defaultArgvs: aiForm(),
+    generateCode: (args) => aiCode(aiForm(args)),
+  };
+}
+</script>
 <script setup>
 import { computed, inject, ref } from "vue";
 import VariableMenu from "../canvas/VariableMenu.vue";
@@ -139,7 +148,7 @@ import ModelPicker from "components/ai/models/ModelPicker.vue";
 import { prepareImage } from "js/ai/chatAttachments";
 import { print, value } from "js/composer/core/ast";
 import { newVarInputVal } from "js/composer/varInputValManager";
-import { aiForm, aiCode, roles } from "js/composer/core/askAI";
+import { roles } from "js/composer/core/askAI";
 
 const props = defineProps({ modelValue: Object });
 const emit = defineEmits(["update:modelValue"]);

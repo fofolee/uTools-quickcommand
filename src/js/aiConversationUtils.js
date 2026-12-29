@@ -35,7 +35,7 @@ function sanitizeConversationMessage(message) {
       : undefined,
     result: {
       success: result.success,
-      ...(message.toolName === "qc_create_command" && result.code
+      ...(["qc_create_command", "qc_create_flow_command"].includes(message.toolName) && result.code
         ? { code: result.code }
         : {}),
       error: result.error,

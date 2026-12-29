@@ -48,7 +48,7 @@
       :placeholder="
         management
           ? '描述你想实现的功能，例如「创建一个网络测速工具」…'
-          : '描述需求，或询问选中的代码…'
+          : canvas ? '描述新流程，或继续修改当前草稿…' : '描述需求，或询问选中的代码…'
       "
       @keydown.enter.exact="submitOnEnter"
     />
@@ -150,6 +150,7 @@ import ConversationHistory from "./ConversationHistory.vue";
 import ModelPicker from "../models/ModelPicker.vue";
 const props = defineProps({
   management: Boolean,
+  canvas: Boolean,
   selectedApi: Object,
   prompt: String,
   threads: Array,

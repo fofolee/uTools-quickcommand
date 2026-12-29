@@ -14,6 +14,7 @@
     <AssistantWelcome
       v-else
       :management="management"
+      :canvas="!!canvasAdapter"
       :recent="recentConversation"
       @select="selectThread"
       @suggest="suggest"
@@ -25,11 +26,12 @@
       v-model:selected-api="selectedApi"
       v-model:render-md="renderMd"
       :management="management"
+      :canvas="!!canvasAdapter"
       :threads="threads"
       :thread-id="threadId"
       :streaming-response="streamingResponse"
       :has-messages="!!chatHistory.length"
-      :closable="!management && !commandAdapter"
+      :closable="!management && !commandAdapter && !canvasAdapter"
       :has-task-changes="hasTaskChanges"
       @select="selectThread"
       @rename="renameThread"
@@ -48,6 +50,7 @@ import AssistantWelcome from "./chat/AssistantWelcome.vue";
 import AIChatHistory from "components/ai/AIChatHistory.vue";
 import { attachDocuments } from "js/ai/chatFiles";
 import { runManagementAgent } from "js/ai/managementAgent.js";
+import { runCanvasAgent } from "js/ai/canvasAgent";
 import { runEditorAgent } from "js/ai/editorAgent.js";
 import { aiConversationStore } from "js/aiConversationStore.js";
 
@@ -71,6 +74,7 @@ export default defineComponent({
   },
   props: {
     management: Boolean,
+    canvasAdapter: Object,
     language: {
       type: String,
       default: "",
@@ -166,7 +170,7 @@ export default defineComponent({
       this.prompt = "";
       this.streamingResponse = true;
       const timeline = createTimeline(this.chatHistory);
-      const run = this.management ? runManagementAgent : runEditorAgent;
+      const run = this.canvasAdapter ? runCanvasAgent : this.management ? runManagementAgent : runEditorAgent;
       const response = await run({
         prompt: attachDocuments(userPrompt, documents),
         images,
@@ -174,6 +178,7 @@ export default defineComponent({
         history,
         apiConfig: this.selectedApi,
         editorAdapter: this.editorAdapter,
+        canvasAdapter: this.canvasAdapter,
         commandContext: this.commandContext,
         commandAdapter: this.commandAdapter,
         approve: (args) => this.$refs.approval?.ask(args),
@@ -289,6 +294,7 @@ export default defineComponent({
     },
   },
   watch: {
+    streamingResponse(value) { this.canvasAdapter?.busy(value); },
     scopeKey(key, oldKey) {
       this.$refs.approval?.reset();
       this.refreshThreads();

@@ -1,34 +1,117 @@
-import { create, lookup, fields } from "./catalog";
+import { create, fields, operations, primitives } from "./catalog";
+import { editorForm } from "./cardComponents";
+import { copy } from "./core/document";
 
-const supported = [
-  "type.get",
-  "type.check",
-  "string.reverse",
-  "string.replace",
-  "string.substring",
-  "string.trim",
-  "string.changeCase",
-  "string.split",
-  "array.at",
-  "array.length",
-  "array.join",
-  "array.slice",
-  "array.unique",
-].map((key) => "quickcomposer.data." + key);
-supported.push("utools.copyText", "utools.showNotification");
+function registry(flows) {
+  const index = new Map();
+  for (const group of [
+    { label: "基础与逻辑", commands: primitives },
+    ...operations,
+    {
+      label: "调用子流程",
+      commands: flows
+        .filter((f) => f.id !== "main")
+        .map((f) => ({ value: "#" + f.id, label: f.label })),
+    },
+  ]) {
+    for (const def of group.commands) {
+      const add = (op, item) =>
+        index.set(op, {
+          op,
+          label: item.label,
+          category: group.label,
+          def,
+          item,
+        });
+      add(def.value, def);
+      if (!def.component)
+        for (const sub of def.subCommands || []) add(sub.value, sub);
+      for (const preset of def.presets || [])
+        add(def.value + "::" + preset.key, preset);
+    }
+  }
+  return index;
+}
+function fieldSpec(f) {
+  return {
+    label: f.label || f.placeholder,
+    type: f.component,
+    layout: f.layout,
+    default: f.defaultValue,
+    options: Array.isArray(f.options)
+      ? f.options.map((o) =>
+          typeof o === "object" && o ? { label: o.label, value: o.value } : o
+        )
+      : f.options,
+    min: f.min,
+    max: f.max,
+    hint: f.hint || f.placeholder,
+    columns: f.columns,
+  };
+}
+export async function queryNodes({ query = "", op, offset = 0 }, flows) {
+  const index = registry(flows);
+  if (!op) {
+    const search = query.toLowerCase().trim();
+    const results = [...index.values()]
+      .filter(({ op, label, category, def, item }) =>
+        [op, label, category, def.label, def.keywords, item.keywords].some(
+          (x) => x?.toLowerCase().includes(search)
+        )
+      )
+      .map(({ op, label, category }) => ({ op, label, category }));
+    return { total: results.length, nodes: results.slice(offset, offset + 40) };
+  }
+  const entry = index.get(op);
+  if (!entry) throw Error("节点不存在，请先搜索节点库");
+  const { def, item, label } = entry;
+  const n = create(op, flows);
+  const detail = {
+    op,
+    label,
+    kind: n.kind,
+    description: item.hint || def.description,
+    output: item.outputs || def.outputs || !!n.output,
+  };
+  if (n.kind === "task") detail.args = fields(def, n.op).map(fieldSpec);
+  else if (n.kind === "extension") {
+    const form = await editorForm({ ...def, ...n.settings });
+    detail.argvs = form.defaultArgvs;
+    if (form.describe) Object.assign(detail, form.describe());
+  } else if (n.kind === "call")
+    detail.args = flows
+      .find((f) => f.id === n.target)
+      .params.map((p) => p.label);
+  else {
+    const { id, kind, label, output, index, item, error, ...options } = n;
+    detail.template = JSON.parse(
+      JSON.stringify(options, (key, v) => {
+        if (key === "id" || key === "role") return undefined;
+        if (key === "test") return [v.left, v.operator, v.right];
+        return v?.type === "literal" ? v.value : v;
+      })
+    );
+  }
+  return copy(detail);
+}
 
-export const aiCatalog = new Map(
-  supported.map((op) => {
-    const def = lookup(op);
-    const sub = def.subCommands?.find((s) => s.value === op);
-    return [
-      op,
-      {
-        label: sub?.label || def.label,
-        inputs: fields(def, op),
-        output: !def.neverHasOutput,
-        create: () => create(op, []),
-      },
-    ];
-  })
-);
+export function canvasCatalog(flows) {
+  const index = registry(flows);
+  return {
+    create(op) {
+      if (!index.has(op)) throw Error("未知节点，请查询节点库：" + op);
+      const n = create(op, flows);
+      const entry = index.get(op);
+      if (entry.item !== entry.def) n.label = entry.label;
+      return n;
+    },
+    fields(n) {
+      return fields(index.get(n.definition || n.op)?.def, n.op);
+    },
+    async form(n, argvs) {
+      const def = index.get(n.definition || n.op)?.def;
+      if (!def?.component) throw Error("找不到节点表单：" + n.op);
+      return editorForm({ ...def, ...n.settings, argvs });
+    },
+  };
+}

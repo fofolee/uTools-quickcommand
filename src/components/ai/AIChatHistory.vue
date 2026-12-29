@@ -64,7 +64,7 @@
             <pre>{{ formatData(message.result) || "等待返回…" }}</pre>
           </div>
           <CreatedCommand
-            v-if="management && message.toolName === 'qc_create_command' && message.status === 'success' && message.result?.code"
+            v-if="management && ['qc_create_command','qc_create_flow_command'].includes(message.toolName) && message.status === 'success' && message.result?.code"
             :code="message.result.code"
             @action="$emit('command-changed', $event)"
           />
@@ -126,7 +126,11 @@ const toolLabels = {
   run_current_command: "运行当前草稿",
   qc_list_commands: "查询命令",
   qc_get_command: "读取命令",
-  qc_create_command: "创建命令",
+  qc_create_command: "创建脚本命令",
+  qc_create_flow_command: "创建编排命令",
+  query_nodes: "查询节点库",
+  read_canvas: "读取画布",
+  edit_canvas: "编辑流程草稿",
   qc_update_command: "更新命令",
   qc_delete_command: "删除命令",
   qc_get_versions: "查询历史版本",

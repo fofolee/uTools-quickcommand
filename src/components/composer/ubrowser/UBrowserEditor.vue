@@ -16,12 +16,29 @@
   </div>
 </template>
 
+<script>
+import { ubrowserOperationConfigs } from "js/composer/ubrowserConfig";
+import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
+import { newVarInputVal } from "js/composer/varInputValManager";
+export function createForm() {
+  return {
+    defaultArgvs: { goto: { url: newVarInputVal() }, operations: [], run: {} },
+    generateCode: generateUBrowserCode,
+    describe: () => ({
+      operations: Object.values(ubrowserOperationConfigs).map((o) => ({
+        value: o.value,
+        label: o.label,
+        args: o.config?.map((f) => f.label),
+      })),
+    }),
+  };
+}
+</script>
 <script setup>
 import { computed, onMounted } from "vue";
 import UBrowserBasic from "./UBrowserBasic.vue";
 import UBrowserOperations from "./UBrowserOperations.vue";
 import UBrowserRun from "./UBrowserRun.vue";
-import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 import { stringifyArgv } from "js/composer/formatString";
 
 const props = defineProps({ modelValue: { type: Object, required: true } });

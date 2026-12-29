@@ -64,10 +64,13 @@
         </button>
         <RecorderDialog :flow="recorderFlow" @append="append" />
         <AIFlowDialog
-          :current="current"
+          :flows="flows"
           :globals="globals"
-          :target="group.label"
-          @apply="appendNodes"
+          :current="current.id"
+          :parent="group.id"
+          :selection="chosen"
+          :command-id="modelValue.features?.code"
+          @apply="replace"
         />
         <button @click="transfer = true">
           <q-icon name="code" /> 代码与导入
@@ -274,7 +277,6 @@ const {
 
   replace,
   append,
-  appendNodes,
   demo,
   send,
   undo,

@@ -494,6 +494,7 @@ async function main() {
     ]);
     assert.equal(counter.n, 11);
     await checkCanvas(browser);
+    await require("./webCanvasAgent.cjs")(browser, origin);
     await checkStartPage(browser);
     assert.deepEqual(errors, []);
     console.log(

@@ -5,93 +5,76 @@
     color="primary"
     icon="auto_awesome"
     label="AI 绘制"
-    @click="open = true"
+    @click="start"
   />
-  <q-dialog v-model="open" @before-hide="reset">
+  <q-dialog v-model="open" :persistent="busy || changed">
     <q-card
       class="composer-canvas ai-flow"
       :style="{ '--accent': $root.activeTheme?.accent || $root.accentColor }"
     >
       <header class="line">
-        <q-icon name="auto_awesome" color="primary" size="21px" />
-        <b>AI 绘制</b>
-        <q-space />
-        <button v-close-popup aria-label="关闭"><q-icon name="close" /></button>
+        <q-icon name="auto_awesome" color="primary" size="21px" /><b>AI 绘制</b>
+        <small>基于当前画布编辑</small><q-space />
+        <button @click="close" aria-label="关闭">
+          <q-icon name="close" />
+        </button>
       </header>
       <div class="workspace">
-        <section>
-          <b>想让流程完成什么？</b>
-          <q-input
-            v-model="prompt"
-            outlined
-            autofocus
-            type="textarea"
-            rows="5"
-            maxlength="4000"
-            aria-label="流程描述"
-            :disable="busy"
-            placeholder="描述输入、处理步骤和期望结果…"
-            @update:model-value="clearDraft"
+        <div class="chat">
+          <AIAssistantSideBar
+            ref="assistant"
+            :canvas-adapter="adapter"
+            :session-key="'canvas:' + (commandId || session)"
           />
-          <small>试试这些示例</small>
-          <div class="line">
-            <button
-              v-for="(example, label) in examples"
-              :key="label"
-              class="jump"
-              :disabled="busy"
-              @click="
-                prompt = example;
-                clearDraft();
-              "
-            >
-              {{ label }}
-            </button>
-          </div>
-          <small
-            >支持文本和数组处理、分支、循环、复制和通知。只发送你的描述和节点说明，不上传现有流程。</small
-          >
-          <div v-if="error" role="alert" class="text-negative">{{ error }}</div>
-          <q-space />
-          <div class="line">
-            <ModelPicker
-              ref="picker"
-              v-model="model"
-              :class="{ 'disabled no-pointer-events': busy }"
+          <small>助手可按需读取节点配置。请先移除敏感信息。</small>
+        </div>
+        <div class="preview">
+          <div class="line tabs">
+            <q-select
+              dense
+              borderless
+              :options="draft"
+              option-value="id"
+              option-label="label"
+              emit-value
+              map-options
+              v-model="active"
+              aria-label="预览流程"
             />
             <q-space />
-            <q-btn v-if="busy" flat label="停止" @click="stop" />
-            <q-btn
-              v-else
-              unelevated
-              color="primary"
-              :disable="!prompt.trim()"
-              :label="draft ? '重新生成' : '生成预览'"
-              @click="generate"
-            />
+            <button
+              v-for="tab in ['原画布', '预览', '代码']"
+              :key="tab"
+              :class="{ on: mode === tab }"
+              @click="mode = tab"
+            >
+              {{ tab }}
+            </button>
           </div>
-        </section>
-        <FlowOutline v-if="preview" :info="preview" />
-        <div v-else class="placeholder">
-          <q-spinner v-if="busy" color="primary" size="32px" />
-          <q-icon v-else name="account_tree" size="36px" color="primary" />
-          <b>{{ busy ? "正在绘制流程…" : "流程预览" }}</b>
-          <small>{{
-            busy ? "生成后可检查每一步" : "生成后在这里查看执行顺序和变量引用"
-          }}</small>
+          <pre v-if="mode === '代码'">{{ source }}</pre>
+          <FlowOutline
+            v-else-if="info"
+            :key="active + mode"
+            :info="info"
+            @select="active = $event"
+          />
+          <small v-else class="q-pa-md">原画布中没有该子流程</small>
         </div>
       </div>
       <footer class="line">
-        <small class="ellipsis"
-          >追加到「{{ target }}」末尾，可撤销，不会自动运行</small
-        >
+        <button :disabled="!history.length || busy" @click="undo">
+          <q-icon name="undo" />撤销草稿修改
+        </button>
+        <small>{{
+          changed ? "待应用 · 请检查节点和代码，应用后可撤销" : "尚未更改画布"
+        }}</small>
         <q-space />
-        <q-btn flat label="取消" v-close-popup />
+        <q-btn flat label="取消" @click="close" />
         <q-btn
           unelevated
           color="primary"
-          label="添加到画布"
-          :disable="!draft"
+          label="应用到画布"
+          :disable="busy || !changed"
           @click="apply"
         />
       </footer>
@@ -99,102 +82,106 @@
   </q-dialog>
 </template>
 <script setup>
-import { ref, computed, onBeforeUnmount } from "vue";
-import ModelPicker from "components/ai/models/ModelPicker.vue";
+import { computed, ref, shallowRef } from "vue";
+import { useQuasar } from "quasar";
+import AIAssistantSideBar from "components/ai/AIAssistantSideBar.vue";
 import FlowOutline from "./FlowOutline.vue";
-import { buildFlow, flowPrompt } from "js/composer/core/aiFlow";
-import { aiCatalog } from "js/composer/aiCatalog";
+import { copy, id } from "js/composer/core/document";
 import { overview } from "js/composer/core/overview";
-import { copy, namePorts } from "js/composer/core/document";
+import { compile } from "js/composer/core/compile";
 
-const props = defineProps({ current: Object, globals: Array, target: String });
+const props = defineProps({
+  globals: Array,
+  flows: Array,
+  current: String,
+  parent: String,
+  selection: String,
+  commandId: String,
+});
 const emit = defineEmits(["apply"]);
+const $q = useQuasar(),
+  session = id();
 const open = ref(false),
   busy = ref(false),
-  prompt = ref(""),
-  model = ref({}),
-  picker = ref(),
-  draft = ref(null),
-  error = ref("");
-const examples = {
-  整理文本: "把「  hello world  」去掉首尾空格并转为大写，复制到剪贴板。",
-  列表去重: "将红色、蓝色、红色按顿号拆分，去重后用逗号连接并显示。",
-  循环判断:
-    "遍历分数 85、48、98，逐个判断是否达到 60 分，分别显示「通过」或「继续练习」。",
-};
-const preview = computed(() => {
-  if (!draft.value) return null;
-  const f = copy(draft.value);
-  const current = copy(props.current);
-  current.nodes.push(...f.nodes);
-  namePorts(current);
-  return overview([f]).get("main");
+  draft = shallowRef([]),
+  history = ref([]),
+  active = ref("main"),
+  mode = ref("预览"),
+  assistant = ref();
+const changed = computed(
+  () => JSON.stringify(draft.value) !== JSON.stringify(props.flows)
+);
+const info = computed(() =>
+  overview(mode.value === "原画布" ? props.flows : draft.value).get(
+    active.value
+  )
+);
+const source = computed(() => {
+  try {
+    return compile(draft.value);
+  } catch (e) {
+    return e.message;
+  }
 });
-let request = 0,
-  controller;
-function stop() {
-  request++;
+let version = 0;
+const adapter = shallowRef();
+function start() {
+  const token = ++version;
+  active.value = props.current;
+  draft.value = copy(props.flows);
+  history.value = [];
   busy.value = false;
-  controller?.abort?.();
-  controller = null;
+  mode.value = "预览";
+  adapter.value = {
+    globals: props.globals,
+    active: props.parent,
+    selection: props.selection,
+    read: () => draft.value,
+    busy(value) {
+      if (token === version) busy.value = value;
+    },
+    preview(next) {
+      if (token !== version || !open.value) throw Error("画布已关闭");
+      history.value.push(draft.value);
+      if (history.value.length > 30) history.value.shift();
+      draft.value = next;
+      mode.value = "预览";
+    },
+  };
+  open.value = true;
 }
-function clearDraft() {
-  draft.value = null;
-  error.value = "";
+function undo() {
+  draft.value = history.value.pop();
+  if (!draft.value.some((f) => f.id === active.value))
+    active.value = props.current;
+  mode.value = "预览";
 }
-function reset() {
-  stop();
-  clearDraft();
-  prompt.value = "";
-}
-onBeforeUnmount(stop);
-async function generate() {
-  if (busy.value || !prompt.value.trim()) return;
-  if (!model.value.model) {
-    picker.value.open = true;
+function close() {
+  if (busy.value) assistant.value?.stopStreaming();
+  if (!changed.value) {
+    open.value = false;
     return;
   }
-  const id = ++request;
-  busy.value = true;
-  clearDraft();
-  try {
-    const res = await window.quickcommand.askAI(
-      {
-        system: flowPrompt(aiCatalog, props.globals),
-        prompt: prompt.value.trim(),
-      },
-      { ...model.value },
-      {
-        showProcessBar: false,
-        onFetch(c) {
-          if (id === request) controller = c;
-          else c?.abort?.();
-        },
-      }
-    );
-    if (id !== request) return;
-    if (!res.success) throw Error(res.error || "生成失败，请检查模型配置");
-    draft.value = buildFlow(res.result, aiCatalog, props.globals);
-  } catch (e) {
-    if (id === request) error.value = e.message || "生成失败，请重试";
-  } finally {
-    if (id === request) {
-      busy.value = false;
-      controller = null;
-    }
-  }
+  $q.dialog({
+    title: "放弃草稿？",
+    message: "未应用的修改将丢失，原画布保持不变。",
+    cancel: true,
+    ok: "放弃",
+  }).onOk(() => {
+    open.value = false;
+  });
 }
 function apply() {
-  if (!draft.value) return;
-  emit("apply", draft.value.nodes);
+  if (!changed.value || busy.value) return;
+  emit("apply", draft.value, active.value);
   open.value = false;
 }
 </script>
 <style scoped>
 .ai-flow {
-  width: 960px;
-  max-width: 94vw;
-  height: 560px;
+  width: 1140px;
+  max-width: 95vw;
+  height: 740px;
   max-height: 92vh;
   display: flex;
   flex-direction: column;
@@ -215,37 +202,47 @@ footer {
 }
 .workspace {
   display: grid;
-  grid-template-columns: 40% 60%;
+  grid-template-columns: minmax(360px, 41%) 1fr;
   min-height: 0;
   flex: 1;
 }
-section {
+.chat,
+.preview {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px;
-  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.chat {
   border-right: 1px solid var(--edge);
 }
+.chat :deep(.ai-assistant),
+.preview :deep(.outline) {
+  flex: 1;
+  min-height: 0;
+}
+.chat > small {
+  text-align: center;
+  padding-bottom: 8px;
+}
+.tabs {
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.tabs .q-select {
+  min-width: 120px;
+  max-width: 45%;
+}
 small {
+  font-size: 12px;
   color: var(--sub);
-  font-size: 12px;
-  line-height: 1.7;
 }
-.placeholder {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 12px;
-  background: radial-gradient(var(--edge) 0.8px, transparent 1px) 0 0/18px 18px,
-    var(--ground);
-}
-[role="alert"] {
+pre {
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
-}
-section :deep(.q-field__control),
-.q-btn {
-  border-radius: 9px;
+  user-select: text;
 }
 </style>
