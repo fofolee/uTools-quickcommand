@@ -16,8 +16,10 @@ import { upgrade } from "../core/legacy";
 import { connectInput } from "../core/connect";
 import { layout } from "../core/layout";
 import { create, sample, lookup, fields } from "../catalog";
+import { useTrace } from "./useTrace";
 import { compile } from "../core/compile";
 export function useDocument(props, emit) {
+  const trace = useTrace();
   const flows = ref([]);
   let migrationError = "";
   try {
@@ -197,7 +199,7 @@ export function useDocument(props, emit) {
   function action(key) {
     const n = selected.value;
     if (!n) return;
-    if (key === "test") return send("test");
+    if (key === "test" || key === "until") return send(key);
     if (key === "first") return wire("start", n.id);
     if (key === "remove") return erase(n.id);
     if (key === "copy" || key === "print") return duplicate(key === "print");
@@ -237,6 +239,7 @@ export function useDocument(props, emit) {
     chosen.value = next.id;
   }
   function replace(data, active = "main") {
+    trace.clear();
     remember();
     const functionNames = new Map(flows.value.map((f) => [f.name, f.id]));
     flows.value = copy(data);
@@ -276,28 +279,19 @@ export function useDocument(props, emit) {
     }
     const testing = action === "test";
     try {
-      let data = flows.value;
-      if (testing) {
-        const n = selected.value;
-        const main = {
-          ...flow(),
-          locals: [...current.value.locals],
-          nodes: [n],
-        };
-        // Make literal variables available without running upstream side effects.
-        const visible = new Set(sources.value.map((p) => p.id));
-        for (const source of walk(current.value.nodes)) {
-          if (
-            source.kind === "set" &&
-            source.input?.type === "literal" &&
-            visible.has(source.output?.id)
-          )
-            main.locals.push({ ...source.output, initial: source.input });
-        }
-        if (n.output && n.wait !== "callback")
-          main.nodes.push({ ...control("log"), input: reference(n.output.id) });
-        data = [main, ...flows.value.slice(1)];
-        action = "run";
+      warning.value = "";
+      const data = flows.value;
+      if (["test", "run", "until"].includes(action)) {
+        const command = trace.prepare(
+          { ...props.modelValue, flows: copy(data) },
+          action,
+          part.value,
+          chosen.value,
+          sources.value,
+          path.value
+        );
+        emit("action", "run", command);
+        return;
       }
       const code = compile(data);
       emit(
@@ -308,7 +302,7 @@ export function useDocument(props, emit) {
     } catch (e) {
       warning.value =
         testing && e.message.includes("找不到上游输出")
-          ? "单独运行缺少上游结果，请运行完整流程或临时改用固定值。"
+          ? "单独运行缺少上游结果，请先用「运行到此处」获取数据。"
           : e.message;
     }
   }

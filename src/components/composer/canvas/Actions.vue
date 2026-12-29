@@ -46,6 +46,9 @@ const props = defineProps({ n: Object });
 const emit = defineEmits(["action"]);
 const act = (k) => emit("action", k);
 const options = computed(() => [
+  ...(!props.n.disabled && !["break", "continue"].includes(props.n.kind)
+    ? [["until", "play_for_work", "运行到此处"]]
+    : []),
   ["copy", "content_copy", "复制节点"],
   ["first", "vertical_align_top", "移至开头"],
   ...(props.n.output && props.n.wait !== "callback"

@@ -37,7 +37,7 @@
               :n="item(id)"
               @select="choose(id)"
               @rename="rename(id, $event)"
-            /><small>{{
+            /><q-icon v-if="records.has(id)" name="timeline" color="primary" title="上次运行已进入 · 查看调试"/><small>{{
               item(id).disabled
                 ? "停用"
                 : String(entries.get(id).i + 1).padStart(2, "0")
@@ -93,7 +93,7 @@
             'lane-pill',
             'nodrag',
             data.role,
-            { chosen: activeGroup === id },
+            { chosen: activeGroup === id, traversed:lanes.has(id) },
           ]"
           :title="'在' + data.label + '中添加步骤'"
           @click.stop="emit('add', 'start', data.path)"
@@ -208,9 +208,10 @@ import NodeName from "./NodeName.vue";
 import { layout } from "js/composer/core/layout";
 
 import { useNodePreview, nodeIcon, color, outputIcon } from "js/composer/canvas/nodePreview";
-import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { inject, computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
+const {records,lanes}=inject("trace");
 const props = defineProps({
   title: String,
   vertical: Boolean,
@@ -483,6 +484,7 @@ article:hover .tools,
   min-width: 124px;
   border-radius: 20px;
 }
+.lane-pill.traversed{background:var(--wash);color:var(--blue);border:1px solid var(--blue)}
 .lane-pill.catch {
   color: #c66329;
 }

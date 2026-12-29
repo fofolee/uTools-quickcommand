@@ -11,6 +11,10 @@ export function outputNames(list) {
 }
 function preview(input, names) {
   if (input == null || input.type === "omit") return "";
+  if (input.type === "template")
+    return input.parts
+      .map((x) => (typeof x === "string" ? x : "【" + preview(x, names) + "】"))
+      .join("");
   if (input.binding) return preview(input.binding, names);
   if (input.type === "reference")
     return (

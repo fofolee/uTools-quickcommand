@@ -14,22 +14,39 @@ export function identifier(name) {
   if (!t.isValidIdentifier(name)) throw Error("无效标识符 " + name);
   return t.identifier(name);
 }
-export function member(base, path) {
-  if (!path) return base;
+function segments(path) {
+  if (!path) return [];
   const suffix = String(path);
   const parts = suffix.match(
-    /(?:^|\??\.)[\p{L}$_][\p{L}\d_$]*|(?:\?\.)?\[\d+\]/gu
+    /(?:^|\??\.)[\p{L}$_][\p{L}\d_$]*|(?:\?\.)?\[(?:\d+|"(?:[^"\\]|\\.)*")\]/gu
   );
   if (!parts || parts.join("") !== suffix) throw Error("字段路径无效 " + path);
-  let chain = false;
-  for (const part of parts) {
+  return parts.map((part) => {
     const optional = part.startsWith("?.");
-    chain ||= optional;
     const key = part.replace(/^\??\./, "");
     const index = key.startsWith("[");
-    const property = index
-      ? t.numericLiteral(Number(key.slice(1, -1)))
-      : t.identifier(key);
+    const name = index
+      ? key[1] === '"'
+        ? JSON.parse(key.slice(1, -1))
+        : Number(key.slice(1, -1))
+      : key;
+    return { name, index, optional };
+  });
+}
+export function fieldValue(data, path) {
+  for (const { name } of segments(path)) {
+    if (data == null || !Object.hasOwn(data, name)) return undefined;
+    data = data[name];
+  }
+  return data;
+}
+export function member(base, path, safe = false) {
+  let chain = false;
+  for (const field of segments(path)) {
+    const { name, index } = field;
+    const optional = safe || field.optional;
+    chain ||= optional;
+    const property = index ? t.valueToNode(name) : t.identifier(name);
     // Keep subsequent accesses within the same short-circuiting chain.
     base = chain
       ? t.optionalMemberExpression(base, property, index, optional)
@@ -49,8 +66,27 @@ export function value(input, ports) {
   if (input?.type === "reference") {
     const bound = ports.get(input.source);
     if (!bound) throw Error("找不到上游输出，请重新选择输入");
-    return member(expr(bound.symbol), input.path);
+    const result = member(
+      expr(bound.symbol),
+      input.path,
+      input.safe || input.fallback !== undefined
+    );
+    return input.fallback === undefined
+      ? result
+      : t.logicalExpression("??", result, t.valueToNode(input.fallback));
   }
+  if (input?.type === "template")
+    return input.parts.reduce(
+      (out, part) =>
+        t.binaryExpression(
+          "+",
+          out,
+          typeof part === "string"
+            ? t.stringLiteral(part)
+            : t.logicalExpression("??", value(part, ports), t.stringLiteral(""))
+        ),
+      t.stringLiteral("")
+    );
   if (input?.type === "expression") return expr(input.value);
   if (input?.type === "object")
     return t.objectExpression(

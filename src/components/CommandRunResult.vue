@@ -78,6 +78,7 @@
 </template>
 
 <script>
+import { editorRun } from "js/composer/core/trace";
 import { prepareCommand, executeCommand } from "js/commandExecution";
 import { isWidgetCommand } from "js/commandRules";
 import { manualEntry } from "js/manualEntry";
@@ -134,6 +135,7 @@ export default {
     async runCurrentCommand(currentCommand) {
       const command = prepareCommand(currentCommand);
       if (
+        !command[editorRun]?.previous &&
         this.needTempPayload &&
         command.features?.cmds &&
         !isWidgetCommand(command)
@@ -167,7 +169,7 @@ export default {
       ].includes(currentCommand.program);
       const handle = executeCommand(
         currentCommand,
-        this.$root.enterData,
+        currentCommand[editorRun]?.previous || this.$root.enterData,
         this.$root.nativeProfile,
         (stdout, stderr) =>
           currentCommand.program === "html"

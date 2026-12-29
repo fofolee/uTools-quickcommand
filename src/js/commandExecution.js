@@ -1,3 +1,4 @@
+import { editorRun } from "js/composer/core/trace";
 import { generateFlowsCode } from "js/composer/runtime";
 import { dbManager } from "js/utools.js";
 import programs from "js/options/programs.js";
@@ -6,7 +7,11 @@ import specialVars from "js/options/specialVars.js";
 export function prepareCommand(source) {
   const command = window.lodashM.cloneDeep(source);
   if (!command.output) command.output = "text";
-  if (command.program === "quickcomposer") command.cmd = generateFlowsCode(command.flows);
+  if (source[editorRun]) {
+    command[editorRun] = source[editorRun];
+    command.cmd = source[editorRun].code;
+  }
+  else if (command.program === "quickcomposer") command.cmd = generateFlowsCode(command.flows);
   return command;
 }
 
@@ -43,7 +48,12 @@ export function executeCommand(command, enterData, profile, callback, options = 
   switch (command.program) {
     case "quickcommand":
     case "quickcomposer":
-      window.runCodeInSandbox(code, callback, { enterData }, { runContext });
+      window.runCodeInSandbox(
+        code,
+        callback,
+        { enterData, ...command[editorRun]?.start(enterData) },
+        { runContext }
+      );
       return makeHandle(null);
     case "html":
       callback(code);

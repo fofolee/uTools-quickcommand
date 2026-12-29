@@ -10,6 +10,7 @@
 </template>
 <script setup>
 import { computed, inject } from "vue";
+import { value, print } from "js/composer/core/ast";
 import Binding from "../canvas/Binding.vue";
 import InputTools from "./varinput/InputTools.vue";
 import { newVarInputVal } from "js/composer/varInputValManager";
@@ -42,14 +43,15 @@ function select(type, value) {
   emit("update:modelValue", newVarInputVal(type, next));
 }
 function update(v) {
-  if (v.type === "reference") {
-    const p = ports.value.find((p) => p.id === v.source);
-    const field =
-      v.path && !v.path.startsWith("[") && !v.path.startsWith(".")
-        ? "." + v.path
-        : v.path;
+  if (["reference", "template"].includes(v.type)) {
+    let code = "";
+    try {
+      code = print(value(v, new Map(ports.value.map((p) => [p.id, p]))));
+    } catch {
+      /* incomplete field */
+    }
     emit("update:modelValue", {
-      ...newVarInputVal("var", p ? p.symbol + field : ""),
+      ...newVarInputVal("var", code),
       binding: v,
     });
     return;

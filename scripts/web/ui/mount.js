@@ -10,6 +10,7 @@ import "quasar/dist/quasar.css";
 import "css/composer.css";
 import "@quasar/extras/material-icons/material-icons.css";
 import Editor from "components/composer/CommandComposer.vue";
+import { editorRun } from "js/composer/core/trace";
 import { compile } from "js/composer/core/compile";
 import { useCommandManager } from "js/commandManager";
 const app = createApp({
@@ -41,11 +42,16 @@ const app = createApp({
           const lines = [];
           status.value = "运行中";
           // Only run trusted development inputs. Like DevTools, this is not a sandbox.
-          const source = compile(data.flows);
+          const source = data[editorRun]?.code || compile(data.flows);
+          const vars = data[editorRun]?.start() || {};
           await new Function(
             "console",
+            ...Object.keys(vars),
             "return eval(" + JSON.stringify(source) + ")"
-          )({ log: (...values) => lines.push(...values) });
+          )(
+            { log: (...values) => lines.push(...values) },
+            ...Object.values(vars)
+          );
           status.value = JSON.stringify(lines);
         }
       } catch (e) {

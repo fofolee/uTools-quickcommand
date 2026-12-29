@@ -20,7 +20,12 @@
         :class="{ on: name === tab }"
         @click="tab = name"
       >
-        <q-icon :name="name === '输入' ? 'input' : 'output'" /> {{ name }}
+        <q-icon
+          :name="
+            name === '调试' ? 'timeline' : name === '输入' ? 'input' : 'output'
+          "
+        />
+        {{ name }}
       </button>
     </div>
     <main>
@@ -139,6 +144,7 @@
           /></label>
         </template>
       </div>
+      <Trace v-if="tab === '调试'" :n="n" />
     </main>
     <footer>
       <button class="primary" @click="$emit('append')">
@@ -153,7 +159,8 @@ import Picker from "./Picker.vue";
 import ScriptPad from "./ScriptPad.vue";
 import NodeName from "./NodeName.vue";
 import Actions from "./Actions.vue";
-import { ref, computed } from "vue";
+import Trace from "./Trace.vue";
+import { ref, computed, inject, watch } from "vue";
 import { port, literal } from "js/composer/core/document";
 import { lookup } from "js/composer/catalog";
 import Structure from "./Structure.vue";
@@ -167,7 +174,27 @@ const tab = ref("输入");
 const target = computed(() =>
   props.flows.find((f) => f.id === props.draft.target)
 );
+const { records, focus } = inject("trace");
+watch(
+  () => focus.value,
+  (id) => {
+    if (id === n.value.id) {
+      tab.value = "调试";
+      focus.value = "";
+    }
+  },
+  { immediate: true }
+);
+watch(
+  () => records.has(n.value.id),
+  (has) => {
+    if (!has && tab.value === "调试") tab.value = "输入";
+  }
+);
 const tabs = computed(() =>
+  records.has(n.value.id) ? [...normal.value, "调试"] : normal.value
+);
+const normal = computed(() =>
   ["log", "code", "break", "continue", "return"].includes(props.draft.kind) ||
   lookup(props.draft.definition || props.draft.op)?.neverHasOutput
     ? ["输入"]

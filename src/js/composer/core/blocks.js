@@ -1,14 +1,24 @@
 import * as t from "@babel/types";
 import { value, test, identifier as ident, declare, assign } from "./ast.js";
 
-export function structure(n, ports, sequence) {
-  const read = (x) => value(x, ports);
+export function structure(n, ports, sequence, probe) {
+  const input = (v, label) => (probe ? probe(n.id, "input", label, v) : v);
+  const read = (x, label = "值") => input(value(x, ports), label);
   const body = (s, bindings = []) => {
     const inner = new Map(ports);
     bindings.forEach((p) => inner.set(p.id, p));
     const statements = sequence(s.nodes, inner);
+    if (probe)
+      statements.unshift(
+        t.expressionStatement(probe(n.id, "section", s.id)),
+        ...bindings.map((p) =>
+          t.expressionStatement(probe(n.id, "port", p.id, ident(p.symbol)))
+        )
+      );
     if (n.output && s.yield) {
-      const v = value(s.yield, inner);
+      const v = probe
+        ? probe(n.id, "yield", s.id, value(s.yield, inner))
+        : value(s.yield, inner);
       if (n.kind === "repeat")
         statements.push(
           t.expressionStatement(
@@ -31,7 +41,8 @@ export function structure(n, ports, sequence) {
           other = body(s);
           continue;
         }
-        other = t.ifStatement(test(s.test, ports), body(s), other);
+        const condition = test(s.test, ports);
+        other = t.ifStatement(input(condition, s.label), body(s), other);
       }
       return [other];
     }
@@ -67,7 +78,11 @@ export function structure(n, ports, sequence) {
       const i = ident(index);
       const block = body(
         sections[0],
-        ["object", "array"].includes(n.mode) ? [n.index, n.item] : [n.index]
+        ["object", "array"].includes(n.mode)
+          ? [n.index, n.item]
+          : n.mode === "while" && n.unbounded
+          ? []
+          : [n.index]
       );
       const zero = t.numericLiteral(0);
       const inc = t.updateExpression("++", i);
@@ -78,7 +93,7 @@ export function structure(n, ports, sequence) {
               t.variableDeclarator(t.arrayPattern([i, ident(item)])),
             ]),
             t.callExpression(
-              t.memberExpression(read(n.source), ident("entries")),
+              t.memberExpression(read(n.source, "数据列表"), ident("entries")),
               []
             ),
             block
@@ -99,14 +114,14 @@ export function structure(n, ports, sequence) {
       if (n.mode === "range")
         return [
           t.forStatement(
-            declare(index, read(n.start)),
-            t.binaryExpression(n.compare || "<=", i, read(n.end)),
-            t.assignmentExpression("+=", i, read(n.step)),
+            declare(index, read(n.start, "起点")),
+            t.binaryExpression(n.compare || "<=", i, read(n.end, "终点")),
+            t.assignmentExpression("+=", i, read(n.step, "步长")),
             block
           ),
         ];
       if (n.mode === "while") {
-        const check = test(n.test, ports);
+        const check = input(test(n.test, ports), "条件");
         if (n.unbounded) return [t.whileStatement(check, block)];
         if (!Number.isSafeInteger(n.limit) || n.limit < 1)
           throw Error("请设置有效的最大循环次数");
@@ -125,7 +140,9 @@ export function structure(n, ports, sequence) {
       }
       const count = ident("count_" + index);
       const init = declare(index, zero);
-      init.declarations.push(t.variableDeclarator(count, read(n.count)));
+      init.declarations.push(
+        t.variableDeclarator(count, read(n.count, "次数"))
+      );
       return [
         t.forStatement(init, t.binaryExpression("<", i, count), inc, block),
       ];

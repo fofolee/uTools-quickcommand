@@ -27,13 +27,23 @@ function needsAsync(node) {
 function validateBindings(data, read) {
   if (!data || typeof data !== "object") return;
   if (data.__varInputVal__) {
-    if (data.binding?.type === "reference") read(data.binding);
+    if (["reference", "template"].includes(data.binding?.type))
+      read(data.binding);
     return;
   }
   for (const child of Object.values(data)) validateBindings(child, read);
 }
 
-export function compile(flows) {
+export function compile(flows, debug) {
+  // Debug probes return the original value, so expressions run exactly once.
+  function probe(id, event, key = "", v) {
+    const args = [id, event, key].map((x) => t.stringLiteral(x));
+    if (v) args.push(v);
+    return t.callExpression(identifier(debug.name), args);
+  }
+  function capture(id, event, key, v) {
+    return debug ? probe(id, event, key, v) : v;
+  }
   const byId = new Map(flows.map((f) => [f.id, f]));
   function build(flow) {
     let async = !!flow.async;
@@ -46,6 +56,13 @@ export function compile(flows) {
       ports.set(p.id, p);
       symbols.add(p.symbol);
     }
+    if (debug)
+      for (const p of [...flow.params, ...flow.locals])
+        prologue.push(
+          t.expressionStatement(
+            probe(flow.id, "port", p.id, identifier(p.symbol))
+          )
+        );
     // Legacy names can be written in different arms. Give each a single declaration.
     for (const n of walk(flow.nodes)) {
       if (n.disabled || n.wait === "callback") continue;
@@ -61,7 +78,11 @@ export function compile(flows) {
       for (const n of list) {
         if (n.disabled) continue;
         try {
-          const read = (input) => value(input, scope);
+          if (debug)
+            statements.push(t.expressionStatement(probe(n.id, "start")));
+          let ordinal = 0;
+          const read = (input) =>
+            capture(n.id, "input", String(++ordinal), value(input, scope));
           const args = () => {
             const inputs = n.inputs.slice();
             while (inputs.length && omitted(inputs.at(-1))) inputs.pop();
@@ -79,7 +100,7 @@ export function compile(flows) {
                     : identifier("undefined")
                 )
               );
-            statements.push(...structure(n, scope, sequence));
+            statements.push(...structure(n, scope, sequence, debug && probe));
           } else if (n.kind === "code") {
             const parsed = program(n.script);
             statements.push(
@@ -90,7 +111,11 @@ export function compile(flows) {
             );
           } else if (n.kind === "return")
             statements.push(
-              t.returnStatement(omitted(n.input) ? null : read(n.input))
+              t.returnStatement(
+                omitted(n.input)
+                  ? null
+                  : capture(n.id, "result", "", read(n.input))
+              )
             );
           else if (n.kind === "break") statements.push(t.breakStatement());
           else if (n.kind === "continue")
@@ -133,6 +158,17 @@ export function compile(flows) {
               default:
                 throw Error("无法识别的操作 " + n.kind);
             }
+            if (
+              debug &&
+              (n.kind === "extension" || n.original) &&
+              t.isCallExpression(call)
+            ) {
+              call.arguments = call.arguments.map((arg, i) =>
+                t.isExpression(arg)
+                  ? probe(n.id, "input", String(i + 1), arg)
+                  : arg
+              );
+            }
             if (n.wait === "await" || n.kind === "call") {
               async = true;
               call = t.awaitExpression(call);
@@ -153,7 +189,13 @@ export function compile(flows) {
               );
             }
             if (n.wait === "callback" || !results(n).length)
-              statements.push(t.expressionStatement(call));
+              statements.push(
+                t.expressionStatement(
+                  n.wait === "callback"
+                    ? call
+                    : capture(n.id, "result", "", call)
+                )
+              );
             else {
               const base = n.output?.symbol || "tmp_" + n.id.replace(/-/g, "_");
               statements.push(
@@ -169,6 +211,22 @@ export function compile(flows) {
             const target = flow.locals.find((p) => p.id === n.writeTo);
             if (!target) throw Error("写入的流程变量已被移除");
             statements.push(assign(target.symbol, identifier(n.output.symbol)));
+          }
+          if (debug) {
+            if (n.wait !== "callback")
+              for (const p of results(n))
+                statements.push(
+                  t.expressionStatement(
+                    probe(n.id, "output", p.id, identifier(p.symbol))
+                  )
+                );
+            if (n.writeTo && n.output && n.wait !== "callback")
+              statements.push(
+                t.expressionStatement(
+                  probe(n.id, "port", n.writeTo, identifier(n.output.symbol))
+                )
+              );
+            if (debug.until === n.id) statements.push(t.returnStatement());
           }
           if (n.wait !== "callback")
             results(n).forEach((p) => scope.set(p.id, p));

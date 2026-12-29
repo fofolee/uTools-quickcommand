@@ -139,3 +139,93 @@ assert.match(
   generateFlowsCode(withResult),
   /result = await quickcommand.asyncSleep\(20\)/
 );
+
+import { createTrace } from "../src/js/composer/canvas/useTrace.js";
+import { editorRun, sample } from "../src/js/composer/core/trace.js";
+import * as doc from "../src/js/composer/core/document.js";
+import { fieldValue } from "../src/js/composer/core/ast.js";
+{
+  const trace = createTrace();
+  const main = doc.flow();
+  const source = doc.control("set");
+  source.input = doc.expression("load()");
+  const loop = doc.control("repeat");
+  loop.mode = "array";
+  loop.source = doc.reference(source.output.id);
+  const branch = doc.control("branch");
+  const check = branch.sections[0];
+  check.test.left = doc.reference(loop.item.id, "ok");
+  const message = doc.control("log");
+  const field = {
+    ...doc.reference(loop.item.id, 'a[0]["x-y"]'),
+    fallback: "空",
+  };
+  message.input = { type: "template", parts: ["名称 ", field, "。"] };
+  check.nodes.push(message);
+  loop.sections[0].nodes.push(branch);
+  const last = doc.control("log");
+  last.input = doc.literal("结束");
+  main.nodes.push(source, loop, last);
+  const path = [
+    { node: loop.id, section: loop.sections[0].id },
+    { node: branch.id, section: check.id },
+  ];
+  const data = [
+    { ok: false },
+    { ok: true, a: [{ "x-y": 0 }] },
+    { ok: true, a: [] },
+  ];
+  const original = generateFlowsCode([main]);
+  let loads = 0;
+  const logs = [];
+  function execute(mode) {
+    const command = trace.prepare(
+      { flows: doc.copy([main]) },
+      mode,
+      "main",
+      message.id,
+      doc.scope(main, path, message.id),
+      path
+    );
+    const debug = command[editorRun];
+    const vars = debug.start();
+    new Function("load", "console", ...Object.keys(vars), debug.code)(
+      () => {
+        loads++;
+        return data;
+      },
+      { log: (x) => logs.push(x) },
+      ...Object.values(vars)
+    );
+    assert.ok(!JSON.stringify(command).includes("名称 0。"));
+  }
+  execute("until");
+  assert.deepEqual(logs, ["名称 0。"]);
+  assert.equal(trace.records.get(loop.id).visits[0].steps.length, 2);
+  assert.equal(trace.records.get(branch.id).visits[0].inputs[0][1], false);
+  assert.equal(trace.lanes.has(check.id), true);
+  execute("test");
+  assert.equal(loads, 1);
+  assert.equal(logs.at(-1), "名称 0。");
+  logs.length = 0;
+  execute("run");
+  assert.deepEqual(logs, ["名称 0。", "名称 空。", "结束"]);
+  assert.equal(trace.records.get(message.id).count, 2);
+  assert.equal(generateFlowsCode([main]), original);
+  assert.ok(!original.includes("_trace_"));
+  assert.equal(fieldValue(data, '[1]?.a[0]["x-y"]'), 0);
+  assert.equal(fieldValue(data, "[2].a[0].missing"), undefined);
+  assert.equal(sample({ apiKey: "private" }).usable, false);
+  assert.equal(
+    sample({
+      get test() {
+        throw Error("getter");
+      },
+    }).data.test,
+    "〈动态属性〉"
+  );
+  trace.clear();
+  assert.equal(trace.records.size + trace.values.size + trace.lanes.size, 0);
+  assert.throws(() => execute("test"), /找不到上游/);
+  console.log("编排字段、变量标签、分支和循环调试、单步复用通过");
+}
