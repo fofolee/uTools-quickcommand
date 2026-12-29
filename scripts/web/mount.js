@@ -104,4 +104,4 @@ const app = createApp({
 });
 app.use(Quasar, { components, directives, plugins: { Notify, Dialog } });
 app.provide(routeLocationKey, { name: "web" });
-app.mount("#app");
+app.mount("#q-app");

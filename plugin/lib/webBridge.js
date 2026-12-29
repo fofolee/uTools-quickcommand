@@ -1,4 +1,4 @@
-// Development only. No dynamic property lookup, eval, file access or command execution.
+// Full RPC is opt-in and uses a separate development session.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -8,6 +8,7 @@ const origin = "http://127.0.0.1:18912";
 
 function methods({ utools, quickcommand, quickcomposer }, scratch) {
   return new Map([
+    ...require("./webCapabilities")({ utools }),
     [
       "host",
       () => ({
@@ -90,7 +91,7 @@ function sessionToken() {
   try {
     if (Date.now() - fs.statSync(session).mtimeMs > 30000) return;
     const token = fs.readFileSync(session, "utf8");
-    if (/^[a-f0-9]{64}$/.test(token)) return token;
+    if (/^[a-f0-9]{64}(?:[a-f0-9]{32})?$/.test(token)) return token;
   } catch (e) {
     if (e.code !== "ENOENT") console.warn(e);
   }
@@ -104,6 +105,10 @@ function createBridge(api, token) {
       .digest("hex")
       .slice(0, 20);
   const allowed = methods(api, scratch);
+  if (token.length === 96) {
+    for (const [name, fn] of require("./webObjects")(api))
+      allowed.set(name, fn);
+  }
   return http.createServer(async (req, res) => {
     const reply = (status, data) => {
       res.writeHead(status, {
@@ -151,7 +156,7 @@ function createBridge(api, token) {
 }
 function start(api) {
   // App.vue replaces window.utools after preload. Retain the same private
-  // capability set for later sessions, without exposing it back to the page.
+  // roots for later sessions, including explicitly enabled object proxies.
   const { utools, quickcommand, quickcomposer } = api;
   let server, active;
   function close() {

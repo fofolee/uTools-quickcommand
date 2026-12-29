@@ -1,22 +1,42 @@
-# Web 画布调试
+# 快捷命令 Web 调试
 
-使用 Node 22 和本机 Chrome。首次安装依赖可用 `npm run setup`。保留开发版所用的 `npm run dev`（8080），另开终端执行 `npm run dev:web`。打开当前项目的 uTools 开发版「快捷命令」，从右上角菜单选「分离为独立窗口」，让它在后台运行。首次引入或修改 preload 后需要关闭并重新打开开发版。
+Web 入口使用项目的 App.vue、路由、命令管理、脚本编辑器和画布。浏览器运行自己的 Vue 实例，uTools 开发版在后台提供 API。无需投屏、操作系统输入或远程调试端口。Web 端在加载任何业务模块前先执行 `await install()`，插件在开发版 preload 中加载一次 `webBridge`。
 
-打开终端给出的完整地址。页面顶部的 `uTools … · detach` 表示启动时已连上分离窗口。普通地址 http://127.0.0.1:18912/ 在新会话里也能独立编辑和运行纯 JS。连接失败时检查开发版与端口，刷新页面。修改 Web 入口后手动刷新。
+## 启动
 
-- 默认只在浏览器本地保存一个调试草稿。页面复用 Editor、命令管理与编译器，浏览器直接执行用户点运行的代码，**只使用可信的测试输入**。这里没有插件沙箱，不能执行不可信命令。
-- 运行 `npm run test:web` 会新开无头 Chrome，使用当前会话专属的 uTools dbStorage 临时键，最后删除并核对。若临时键已有内容则停止，避免覆盖。不要并发运行。可设置环境变量 `QC_SCREENSHOTS` 指定截图目录。页面上的保存测试覆盖命令序列化、插件临时读写和刷新恢复，不注册触发词，也不改正式命令库。
-- 服务绑定 127.0.0.1。插件仅在开发版且本地调试会话有效时提供 18913 端口的 POST /rpc，检查 Host、Origin、随机令牌和方法列表。令牌只用于本机，勿转发终端输出。Ctrl+C 停止，最长运行两小时。若异常退出，心跳超过 30 秒便失效。会话文件位于用户主目录的 .quickcommand-web-session。
-- 复用适配层时，先 `await install()`（adapter.js），再动态导入依赖宿主全局变量的模块。同步平台信息来自启动快照，字符串处理复用插件纯函数。异步操作通过 HTTP 转发。可以在页面控制台试用以下调用。
+使用 Node 22 和本机 Chrome。首次安装执行 `npm run setup`。保持开发版的 `npm run dev`（8080）运行。在 uTools 打开当前项目开发版「快捷命令」，从右上角菜单选择「分离为独立窗口」。修改 preload 或 plugin/lib 下的桥接代码后要重新打开开发版。修改 Web 代码后刷新页面。
+
+以下服务选一个启动，切换前先在原终端按 Ctrl+C。
+
+| 命令 | 使用场景 |
+| --- | --- |
+| `npm run dev:proxy` | 可信开发环境。启用三个 API 根对象的通用代理，允许真实读写、执行及系统操作 |
+| `npm run dev:web` | 普通模式。只读加载命令，复用本地纯函数、内存文件系统及有限的插件 RPC |
+
+在另一终端执行 `npm run web:open` 打开带本次令牌的地址，也可以打开服务打印的完整地址。普通地址 http://127.0.0.1:18912/ 在无令牌的新标签页中是本地模式。令牌通过 URL 片段送达，页面启动时清除地址中的令牌。不要分享地址、终端输出或会话文件。
+
+插件只在开发版会话有效时监听 127.0.0.1:18913 的 POST /rpc，检查 Host、Origin 和令牌。会话文件位于 ~/.quickcommand-web-session。心跳超出 30 秒失效，最长运行两小时。使用完毕请停止服务。代理模式具有开发版插件权限，**仅运行可信脚本并避免加载不可信内容**。隐藏浏览器本身不抢焦点，脚本调用系统快捷键、窗口、剪贴板或原生对话框仍可能影响桌面。
+
+## 数据和对象
+
+命令列表读取插件命令快照，不拉取账号、API 配置、日志或用户数据。点「刷新」重新读取快照，编辑器保存、停用和删除写入当前浏览器的 localStorage，优先于远端快照。清理站点数据会丢掉本地修改。普通模式的「调试」面板能把文件导入 /imports，刷新后内存文件和日志清空。脚本 API 面板只检查函数是否存在。
+
+代理模式下浏览器控制台可直接访问以下对象。最后一行读取真实数据库，请避免打印命令内容。
 
 ```js
-await qcWeb.call("utools.getAppVersion")
-await qcWeb.call("quickcommand.markdownParse", "**测试**")
-await qcWeb.call("quickcomposer.data.string.trim", " 示例 ")
+utools.getAppVersion()
+quickcomposer.math.statistics.mean([1, 3, 5])
 await quickcommand.asyncSleep(100)
-await utools.ubrowser.goto("http://127.0.0.1:18912/fixture.html")
-  .wait("#city").value("#city", "苏州").check("#agree", true)
-  .click("#add").click("#submit").run()
+qcWeb.remote.utools.db.allDocs("qc_").length
 ```
 
-网页调试只允许随附的本地订单页，支持按元素 ID 等待、填值、勾选和点击，最后读取 #result。没有开放远程执行脚本、任意 URL、文件系统、剪贴板或桌面操作。扩展能力时，在 plugin/lib/webBridge.js 的 methods 里逐项声明处理器、校验参数，并在 adapter.js 补充相应调用。不要将客户端传来的字符串当作任意对象路径执行。
+- webObjects.js 按会话和页面保存实例，自动发现公开方法、属性和 getter，调用时保留接收对象。webCodec.js 给值添加类型标记，支持普通对象、数组、循环引用、日期、正则、BigInt 和字节序列。带方法的对象使用引用编号，可继续链式调用，传回后端时能找到原实例。每个会话最多保留 16 个页面通道，每通道最多 5000 个句柄。会话切换后需刷新。
+- 同步 API 使用本机同步 XHR 保留即时返回值，耗时调用会阻塞浏览器。Promise 通过异步请求等待。函数参数按编号回送通知，浏览器轮询接收，队列最多保留 512 项。不能依赖回调的同步返回值，也无法透传闭包给需要函数源码的 API（例如 ubrowser.evaluate）。DOM、原生窗口、属性写入、动态新增成员和所有自定义原型的行为没有完整复现。
+- 页面生命周期、工作副本、弹窗等由浏览器接管，脚本仍使用项目精简版 utools。需要直接调用开发版时用 `qcWeb.remote.utools`、`qcWeb.remote.quickcommand`、`qcWeb.remote.quickcomposer`。这些调用可能修改真实数据。系统命令和外部解释器不由浏览器直接启动。
+- 普通模式的 ubrowser 只允许随附的 fixture.html。可用 `?local` 跳过命令快照，`?canvas` 打开独立画布。独立画布直接运行测试代码，仅适合可信样例。
+
+## 无头验收
+
+- 运行代理服务期间执行 `npm run test:proxy`。核对真实命令版本、同步及异步调用、二进制和回调，从 Web 脚本编辑器操作隐藏的 uBrowser 订单页。仅执行测试脚本。
+- 运行普通服务期间执行 `npm run test:web`。覆盖命令载入、拖动、文件、脚本、保存重载、历史编排、复杂流程和网页自动化。独立画布使用会话专属的 dbStorage 临时键，发现既有草稿会停止，结束后删除并核对。请勿并发运行。
+- 两组测试都包括独立的对象代理测试。可设置环境变量 `QC_SCREENSHOTS` 指定截图目录。手动检查私人数据后再分享截图。

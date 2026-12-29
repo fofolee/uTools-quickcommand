@@ -13,7 +13,10 @@
     "format": "prettier --write \"**/*.{js,vue,css,html,md,json}\" --ignore-path .gitignore",
     "test": "node tests/aiAgent.test.js && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js && node tests/composer.test.mjs && node tests/workflow.test.mjs",
     "dev:web": "node scripts/web/serve.cjs",
-    "test:web": "node tests/webCanvas.cjs"
+    "test:web": "node tests/webProxy.cjs && node tests/webApp.cjs && node tests/webCanvas.cjs",
+    "web:open": "node scripts/web/open.cjs",
+    "dev:proxy": "node scripts/web/serve.cjs --proxy",
+    "test:proxy": "node tests/webProxy.cjs && node tests/webHost.cjs"
   },
   "dependencies": {
     "@babel/generator": "7.26.3",
@@ -39,14 +42,24 @@
     "@babel/eslint-parser": "^7.13.14",
     "@quasar/app-webpack": "^3.5.2",
     "@types/mousetrap": "^1.6.9",
+    "assert": "^2.1.0",
+    "buffer": "^6.0.3",
     "copy-webpack-plugin": "^10.2.4",
     "eslint": "^8.10.0",
     "eslint-config-prettier": "^8.1.0",
     "eslint-plugin-vue": "^8.5.0",
     "eslint-webpack-plugin": "^3.1.1",
+    "events": "^3.3.0",
+    "memfs": "^3.5.3",
+    "os-browserify": "^0.3.0",
+    "path-browserify": "^1.0.1",
     "playwright-core": "^1.66.1",
     "prettier": "^2.5.1",
+    "process": "^0.11.10",
+    "stream-browserify": "^3.0.0",
     "typescript": "4.9.4",
+    "url": "^0.11.4",
+    "util": "^0.12.5",
     "utools-api-types": "^2.6.0"
   },
   "browserslist": [
