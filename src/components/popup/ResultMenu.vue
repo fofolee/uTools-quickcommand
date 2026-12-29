@@ -12,7 +12,7 @@
     >
       <q-tooltip>终止当前运行 (Ctrl+C)</q-tooltip>
     </q-btn>
-    <q-btn-group :stretch="stretch" class="text-primary result-menu">
+    <q-btn-group flat :stretch="stretch" class="text-primary result-menu">
       <q-btn
         icon="image"
       label="转图片"

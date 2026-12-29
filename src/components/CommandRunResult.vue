@@ -37,7 +37,7 @@
             }}</span>
           </div>
           <ResultMenu
-            class="no-shadow q-pa-sm"
+            class="q-pa-sm"
             :stretch="true"
             :running="isRunning"
             :runResult="runResult"

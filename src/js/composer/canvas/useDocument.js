@@ -301,7 +301,7 @@ export function useDocument(props, emit) {
     } catch (e) {
       warning.value =
         testing && e.message.includes("找不到上游输出")
-          ? "单独运行缺少输入。「运行到此处」会从头执行前面的步骤。"
+          ? "单独运行缺少上游输入。请点击删除按钮右侧的「更多」菜单（…），选择「运行到此处」，从流程开头执行到当前节点。"
           : e.message;
     }
   }

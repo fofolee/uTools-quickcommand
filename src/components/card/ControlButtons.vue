@@ -47,7 +47,7 @@
         ><q-tooltip>编辑命令</q-tooltip></q-btn
       >
       <q-btn
-        v-if="canEdit || isRunButtonVisible || pinned"
+        v-if="canEdit"
         dense
         flat
         round
@@ -61,74 +61,63 @@
           transition-hide="jump-up"
         >
           <q-list style="min-width: 100px" dense>
+            <q-item clickable v-close-popup @click="exportCommandFile">
+              <q-item-section side>
+                <q-icon name="save" />
+              </q-item-section>
+              <q-item-section>导出</q-item-section>
+            </q-item>
+
+            <q-item clickable v-close-popup @click="exportCommandRaw">
+              <q-item-section side>
+                <q-icon name="content_paste_go" />
+              </q-item-section>
+              <q-item-section>复制到剪贴板</q-item-section>
+            </q-item>
+
+            <q-item clickable v-close-popup @click="createCommandCopy">
+              <q-item-section side>
+                <q-icon name="file_copy" />
+              </q-item-section>
+              <q-item-section>创建命令副本</q-item-section>
+            </q-item>
+
+            <q-item clickable @click="shareCommand" v-close-popup>
+              <q-item-section side>
+                <q-icon name="share" />
+              </q-item-section>
+              <q-item-section>分享</q-item-section>
+              <q-tooltip>分享到分享中心</q-tooltip>
+            </q-item>
+
             <q-item
-              v-if="isRunButtonVisible || pinned"
               clickable
               v-close-popup
-              @click="togglePin($root, featureCode)"
+              @click="
+                $root.refreshSchedules();
+                showCrontab = true;
+              "
+              :disable="!canAddCron"
             >
-              <q-item-section side><q-icon name="picture_in_picture_alt" /></q-item-section>
-              <q-item-section>{{ pinned ? "从悬浮栏移除" : "添加到悬浮栏" }}</q-item-section>
+              <q-item-section side>
+                <q-icon name="timer" />
+              </q-item-section>
+              <q-item-section>定时任务</q-item-section>
+              <q-tooltip>
+                在后台定时执行当前命令，仅匹配类型为关键字时可用，且一律忽略输出<br />
+                不同电脑间的定时任务不会同步
+              </q-tooltip>
             </q-item>
-            <template v-if="canEdit">
-              <q-item clickable v-close-popup @click="exportCommandFile">
-                <q-item-section side>
-                  <q-icon name="save" />
-                </q-item-section>
-                <q-item-section>导出</q-item-section>
-              </q-item>
-
-              <q-item clickable v-close-popup @click="exportCommandRaw">
-                <q-item-section side>
-                  <q-icon name="content_paste_go" />
-                </q-item-section>
-                <q-item-section>复制到剪贴板</q-item-section>
-              </q-item>
-
-              <q-item clickable v-close-popup @click="createCommandCopy">
-                <q-item-section side>
-                  <q-icon name="file_copy" />
-                </q-item-section>
-                <q-item-section>创建命令副本</q-item-section>
-              </q-item>
-
-              <q-item clickable @click="shareCommand" v-close-popup>
-                <q-item-section side>
-                  <q-icon name="share" />
-                </q-item-section>
-                <q-item-section>分享</q-item-section>
-                <q-tooltip>分享到分享中心</q-tooltip>
-              </q-item>
-
-              <q-item
-                clickable
-                v-close-popup
-                @click="
-                  $root.refreshSchedules();
-                  showCrontab = true;
-                "
-                :disable="!canAddCron"
-              >
-                <q-item-section side>
-                  <q-icon name="timer" />
-                </q-item-section>
-                <q-item-section>定时任务</q-item-section>
-                <q-tooltip>
-                  在后台定时执行当前命令，仅匹配类型为关键字时可用，且一律忽略输出<br />
-                  不同电脑间的定时任务不会同步
-                </q-tooltip>
-              </q-item>
-              <q-separator />
-              <q-item
-                clickable
-                v-close-popup
-                class="text-negative"
-                @click="removeCommand"
-                ><q-item-section side
-                  ><TrashIcon class="text-negative" /></q-item-section
-                ><q-item-section>删除命令</q-item-section></q-item
-              >
-            </template>
+            <q-separator />
+            <q-item
+              clickable
+              v-close-popup
+              class="text-negative"
+              @click="removeCommand"
+              ><q-item-section side
+                ><TrashIcon class="text-negative" /></q-item-section
+              ><q-item-section>删除命令</q-item-section></q-item
+            >
           </q-list>
         </q-menu>
       </q-btn>
@@ -155,7 +144,7 @@
 
 <script>
 import TrashIcon from "components/common/TrashIcon.vue";
-import { supportsPlatform, togglePin } from "js/commandDock";
+import { supportsPlatform } from "js/commandDock";
 import { isWidgetCommand } from "js/commandRules";
 import CrontabSetting from "components/popup/CrontabSetting";
 
@@ -192,9 +181,6 @@ export default {
         supportsPlatform(this.commandInfo.features)
       );
     },
-    pinned() {
-      return this.$root.nativeProfile.dock.codes.includes(this.featureCode);
-    },
     task() {
       return this.$root.nativeTasks[this.featureCode];
     },
@@ -222,7 +208,6 @@ export default {
     },
   },
   methods: {
-    togglePin,
     runCommand() {
       this.$emit("commandChanged", {
         type: "run",
