@@ -12,15 +12,15 @@
       @keydown.esc.stop="editing = false"
     />
     <template v-else
-      ><strong class="ellipsis" :title="n.label">{{ n.label }}</strong>
-      <button
-        class="nodrag"
-        title="修改名称"
-        aria-label="编辑名称"
-        @click.stop="edit"
+      ><strong class="ellipsis"
+        >{{ n.label }}<q-tooltip :delay="500">{{ n.label }}</q-tooltip></strong
       >
-        <q-icon name="edit" size="14px" /></button
-    ></template>
+      <button class="nodrag" aria-label="编辑名称" @click.stop="edit">
+        <q-icon name="edit" size="14px" /><q-tooltip :delay="350"
+          >修改名称</q-tooltip
+        >
+      </button></template
+    >
   </div>
 </template>
 <script setup>

@@ -35,9 +35,11 @@
           :data-step="r.index"
         >
           <div class="step-line">
-            <span class="grip" title="拖动排序"
-              ><q-icon name="drag_indicator"
-            /></span>
+            <span class="grip"
+              ><q-icon name="drag_indicator" /><q-tooltip :delay="500"
+                >拖动排序</q-tooltip
+              ></span
+            >
             <button
               class="step-title"
               :aria-expanded="open === r.index"
@@ -78,35 +80,36 @@
                 >插入</ActionPicker
               >
               <button
-                title="复制此步"
+                aria-label="复制此步"
                 @click="insert(copy(r.action), r.index + 1)"
               >
                 <q-icon name="content_copy" /> 复制
+                <q-tooltip :delay="350">复制此步</q-tooltip>
               </button>
               <span />
               <button
-                title="上移"
                 aria-label="上移"
                 :disabled="!r.index"
                 @click="move(r.index, -1)"
               >
                 <q-icon name="arrow_upward" />
+                <q-tooltip :delay="350">上移</q-tooltip>
               </button>
               <button
-                title="下移"
                 aria-label="下移"
                 :disabled="r.index === rows.length - 1"
                 @click="move(r.index, 1)"
               >
                 <q-icon name="arrow_downward" />
+                <q-tooltip :delay="350">下移</q-tooltip>
               </button>
               <button
                 class="danger"
-                title="删除此步"
                 aria-label="删除此步"
                 @click="remove(r.index)"
               >
                 <q-icon name="delete_outline" />
+                <q-tooltip :delay="350">删除此步</q-tooltip>
               </button>
             </div>
           </div>

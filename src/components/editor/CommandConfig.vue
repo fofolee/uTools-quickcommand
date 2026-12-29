@@ -195,7 +195,9 @@ export default {
   background: var(--transparent-bg-color);
 }
 .command-name:focus {
-  box-shadow: inset 0 -2px var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--q-primary),
+    0 0 0 3px color-mix(in srgb, var(--q-primary) 12%, transparent);
 }
 .settings {
   gap: 3px;

@@ -197,7 +197,7 @@ async function checkCanvas(browser) {
   await editor.getByRole("button", { name: "点击", exact: true }).click();
   const selector = editor.getByLabel("元素选择器", { exact: true });
   await selector.fill("#login");
-  await editor.getByTitle("复制此步").click();
+  await editor.getByLabel("复制此步", { exact: true }).click();
   await selector.fill("#submit");
   await editor.getByLabel("上移", { exact: true }).click();
   await editor.getByLabel("在此步后插入").click();

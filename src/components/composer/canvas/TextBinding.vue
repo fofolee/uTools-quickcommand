@@ -32,11 +32,11 @@
         v-else
         type="button"
         class="jump ellipsis"
-        :title="'移除 ' + tag(part)"
         @mousedown.prevent
         @click="remove(i)"
       >
         {{ tag(part) }}<q-icon name="close" />
+        <q-tooltip :delay="350">{{ "移除 " + tag(part) }}</q-tooltip>
       </button>
     </template>
   </div>

@@ -53,20 +53,19 @@
               class="visited"
               name="timeline"
               color="primary"
-              title="上次运行已进入 · 查看调试"
-            />
+              ><q-tooltip :delay="500"
+                >上次运行已进入 · 查看调试</q-tooltip
+              ></q-icon
+            >
             <small v-if="currentStep !== id">{{
               item(id).disabled
                 ? "停用"
                 : String(entries.get(id).i + 1).padStart(2, "0")
             }}</small>
           </div>
-          <p
-            v-if="subtitle(item(id))"
-            class="ellipsis"
-            :title="subtitle(item(id))"
-          >
+          <p v-if="subtitle(item(id))" class="ellipsis">
             {{ subtitle(item(id)) }}
+            <q-tooltip :delay="500">{{ subtitle(item(id)) }}</q-tooltip>
           </p>
           <button
             v-if="item(id).kind === 'repeat'"
@@ -93,11 +92,11 @@
           />
           <button
             class="nodrag insert"
-            title="在此插入节点"
             aria-label="在此插入"
             @click.stop="add(id, $event)"
           >
             <q-icon name="add" />
+            <q-tooltip :delay="350">在此插入节点</q-tooltip>
           </button>
         </article>
       </template>
@@ -118,7 +117,6 @@
               executing: currentLanes.has(id),
             },
           ]"
-          :title="'在' + data.label + '中添加步骤'"
           @click.stop="emit('add', 'start', data.path, $event.currentTarget)"
         >
           <q-icon
@@ -128,6 +126,9 @@
                 : 'subdirectory_arrow_right'
             "
           />{{ data.label }}<q-icon name="add" />
+          <q-tooltip :delay="350">{{
+            "在" + data.label + "中添加步骤"
+          }}</q-tooltip>
         </button>
         <Handle
           type="source"
@@ -143,10 +144,11 @@
         />
         <button
           class="join nodrag"
-          title="汇合后添加步骤"
+          aria-label="汇合后添加步骤"
           @click.stop="emit('add', data.owner, data.path, $event.currentTarget)"
         >
           <q-icon name="add" />
+          <q-tooltip :delay="350">汇合后添加步骤</q-tooltip>
         </button>
         <Handle
           type="source"
@@ -175,11 +177,11 @@
           />
           <button
             class="nodrag insert"
-            title="选择第一个节点"
             aria-label="从这里添加"
             @click.stop="add('start', $event)"
           >
             <q-icon name="add" />
+            <q-tooltip :delay="350">选择第一个节点</q-tooltip>
           </button>
         </article>
       </template>
@@ -193,13 +195,13 @@
             v-for="item in group.items"
             :key="item.label"
             :aria-label="'试用' + item.label"
-            :title="item.hint"
             @click="$emit('demo', item)"
           >
             <q-icon :name="item.icon" size="19px" />
             <span
               >{{ item.label }}<small>{{ item.hint }}</small></span
             >
+            <q-tooltip :delay="350">{{ item.hint }}</q-tooltip>
           </button>
         </section>
       </div>
@@ -213,21 +215,17 @@
       >
         <q-icon name="add" /></button
       ><button @click="center(true)"><q-icon name="fit_screen" /> 全览</button
-      ><button
-        @click="actualSize"
-        aria-label="缩放到 100%"
-        title="恢复原始比例"
-      >
+      ><button @click="actualSize" aria-label="缩放到 100%">
         <q-icon name="center_focus_strong" />100%
+        <q-tooltip :delay="350">恢复原始比例</q-tooltip>
       </button>
-      <button
-        @click="$emit('direction')"
-        :aria-pressed="vertical"
-        :title="vertical ? '切换为横版布局' : '切换为竖版布局'"
-      >
+      <button @click="$emit('direction')" :aria-pressed="vertical">
         <q-icon :name="vertical ? 'east' : 'south'" />{{
           vertical ? "横版布局" : "竖版布局"
         }}
+        <q-tooltip :delay="350">{{
+          vertical ? "切换为横版布局" : "切换为竖版布局"
+        }}</q-tooltip>
       </button>
       <button
         @click="

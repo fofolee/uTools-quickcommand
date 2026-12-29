@@ -10,7 +10,6 @@
       v-if="data && typeof data === 'object'"
       class="jump"
       :aria-label="'选择' + label"
-      title="从数据中选择"
     >
       <q-icon name="account_tree" />
       <q-menu ref="menu" class="composer-canvas action-menu">
@@ -18,6 +17,7 @@
           <DataTree :data="data" @select="select" />
         </div>
       </q-menu>
+      <q-tooltip :delay="350">从数据中选择</q-tooltip>
     </button>
   </div>
 </template>

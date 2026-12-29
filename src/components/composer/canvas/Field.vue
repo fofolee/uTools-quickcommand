@@ -56,7 +56,6 @@
         :key="String(c.value)"
         :aria-pressed="active(c.value)"
         :class="{ on: active(c.value) }"
-        :title="c.tooltip || f.placeholder"
         @click="toggle(c.value)"
       >
         <q-icon
@@ -70,6 +69,7 @@
               : 'radio_button_unchecked'
           "
         />{{ c.label }}
+        <q-tooltip :delay="350">{{ c.tooltip || f.placeholder }}</q-tooltip>
       </button>
     </div>
   </div>

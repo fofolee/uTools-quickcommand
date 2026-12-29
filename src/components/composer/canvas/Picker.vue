@@ -4,13 +4,16 @@
     class="pick line"
     :aria-label="label"
     aria-haspopup="listbox"
-    :title="active?.label || placeholder"
   >
     <q-icon :name="active?.icon || icon || 'tune'" /><span class="ellipsis">{{
       active?.label || placeholder
     }}</span
     ><q-space /><q-icon name="expand_more" />
-    <q-menu class="composer-canvas action-menu" :offset="[0, 6]" @before-show="query = ''">
+    <q-menu
+      class="composer-canvas action-menu"
+      :offset="[0, 6]"
+      @before-show="query = ''"
+    >
       <input
         v-if="options.length > 8"
         v-model="query"
@@ -42,6 +45,7 @@
         >
       </q-list></q-menu
     >
+    <q-tooltip :delay="350">{{ active?.label || placeholder }}</q-tooltip>
   </button>
 </template>
 <script setup>

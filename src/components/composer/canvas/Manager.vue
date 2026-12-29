@@ -20,10 +20,10 @@
             全部流程<q-space /><button
               class="jump"
               aria-label="新建子流程"
-              title="新建子流程"
               @click="add"
             >
               <q-icon name="add" />
+              <q-tooltip :delay="350">新建子流程</q-tooltip>
             </button>
           </div>
           <button

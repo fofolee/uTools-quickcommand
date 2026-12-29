@@ -1,7 +1,7 @@
 <template>
   <div class="script-editor">
     <small v-if="!isCodeSnippet"
-      >在「脚本参数」中设置输入，标准输出会传给下游。<template
+      >在「脚本参数」中设置输入，标准输出会传给下游。插入的变量按字符串传入，请保留引号。<template
         v-if="argvs.language === 'python'"
         >用 sys.argv[1] 读取第一个参数，print 输出结果。</template
       ></small
@@ -41,23 +41,11 @@
           </q-item>
         </template>
       </q-select>
-      <q-field filled dense class="col-auto variable-list-field">
-        <VariableList
-          label="插入变量"
-          :show-variable-list="true"
-          :show-function-list="false"
-          :show-global-variables="true"
-          @emit-value="insertVariable"
-        />
-        <q-tooltip>
-          <div>引入当前流程的变量到代码中</div>
-          <div class="text-primary" v-if="!isCodeSnippet">
-            注意，所有变量的值都是以<span class="text-weight-bold">字符串</span
-            >的形式传入，不要删除两边的引号
-          </div>
-        </q-tooltip>
-      </q-field>
-
+      <VariableList
+        label="插入变量"
+        :show-function-list="false"
+        @emit-value="insertVariable"
+      />
       <!-- 编码设置 -->
       <q-select
         class="col-3"
@@ -346,10 +334,5 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.variable-list-field :deep(.q-field__control) {
-  padding: 0;
-  color: var(--utools-font-color);
 }
 </style>

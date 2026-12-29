@@ -57,35 +57,34 @@
               /></span>
               <div class="text line">
                 <div class="line">
-                  <b class="ellipsis" :title="r.n.label">{{ r.n.label }}</b
+                  <b class="ellipsis"
+                    >{{ r.n.label
+                    }}<q-tooltip :delay="500">{{ r.n.label }}</q-tooltip></b
                   ><small v-if="r.disabled">停用</small
                   ><small v-else-if="r.n.wait === 'callback'">后台</small>
                 </div>
-                <small
-                  class="ellipsis"
-                  :title="subtitle(r.n)"
-                  v-if="subtitle(r.n) !== '点击设置'"
-                  >{{ subtitle(r.n) }}</small
+                <small class="ellipsis" v-if="subtitle(r.n) !== '点击设置'"
+                  >{{ subtitle(r.n)
+                  }}<q-tooltip :delay="500">{{
+                    subtitle(r.n)
+                  }}</q-tooltip></small
                 >
               </div>
               <button
                 v-if="r.target"
                 class="line jump"
                 @click="$emit('select', r.target.id)"
-                :title="'查看 ' + r.target.label"
               >
                 <q-icon name="functions" /><span class="ellipsis">{{
                   r.target.label
                 }}</span
                 ><q-icon name="arrow_forward" />
+                <q-tooltip :delay="350">{{
+                  "查看 " + r.target.label
+                }}</q-tooltip>
               </button>
               <div class="ports" v-if="r.ports.length">
-                <span
-                  v-for="p in r.ports"
-                  :key="p.id"
-                  class="line port"
-                  :title="p.path || p.symbol"
-                >
+                <span v-for="p in r.ports" :key="p.id" class="line port">
                   <q-icon :name="outputIcon(r.n, p)" /><b class="ellipsis">{{
                     p.label || "未命名"
                   }}</b
@@ -94,7 +93,10 @@
                     class="ellipsis"
                     >{{ p.path || p.symbol }}</code
                   >
-                </span>
+                  <q-tooltip :delay="500">{{
+                    p.path || p.symbol
+                  }}</q-tooltip></span
+                >
                 <span v-if="r.n.writeTo" class="line"
                   ><q-icon name="east" /><q-icon name="data_object" />{{
                     info.flow.locals.find((p) => p.id === r.n.writeTo)?.label ||
@@ -120,7 +122,12 @@
 </template>
 <script setup>
 import { ref } from "vue";
-import { nodeIcon, outputIcon, color, useNodePreview } from "js/composer/canvas/nodePreview";
+import {
+  nodeIcon,
+  outputIcon,
+  color,
+  useNodePreview,
+} from "js/composer/canvas/nodePreview";
 const props = defineProps({ info: Object });
 defineEmits(["select"]);
 const only = ref(false);

@@ -1,5 +1,5 @@
 <template>
-  <button class="picker-trigger" :aria-label="label" :title="label">
+  <button class="picker-trigger" :aria-label="label">
     <q-icon name="add" /><slot />
     <q-menu
       ref="menu"
@@ -41,6 +41,7 @@
         </div>
       </div>
     </q-menu>
+    <q-tooltip :delay="350">{{ label }}</q-tooltip>
   </button>
 </template>
 

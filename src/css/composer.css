@@ -10,7 +10,7 @@
   --ground: color-mix(in srgb, var(--base) 94%, var(--accent));
   --sub: color-mix(in srgb, var(--ink) 70%, var(--base));
   --wash: color-mix(in srgb, var(--blue) 11%, var(--base));
-  --soft: color-mix(in srgb, var(--ink) 5%, var(--base));
+  --soft: color-mix(in srgb, var(--blue) 5%, var(--base));
   color: var(--ink);
   background: var(--paper);
   font-size: 14px;
@@ -98,7 +98,18 @@
   background: transparent;
 }
 .composer-canvas .config .q-field--filled .q-field__control {
-  background: var(--soft);
+  background: var(--base);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.composer-canvas .config .q-field--filled .q-field__control::before,
+.composer-canvas .config .q-field--filled .q-field__control::after {
+  display:none;
+}
+.composer-canvas .config .q-field--filled .q-field__control:hover {
+  box-shadow: inset 0 0 0 1px var(--wire);
+}
+.composer-canvas .config .q-field--filled.q-field--focused .q-field__control {
+  box-shadow: inset 0 0 0 1px var(--blue), 0 0 0 3px var(--wash);
 }
 .composer-canvas .config .q-field__native {
   color: var(--ink);
@@ -203,7 +214,7 @@
   width: 100%;
   min-width: 0;
   border: 1px solid var(--edge);
-  background: var(--soft);
+  background: var(--base);
   border-radius: 8px;
   color: var(--ink);
   padding: 8px 10px;

@@ -56,7 +56,8 @@
         />
       </div>
       <div v-if="modelValue.source" class="line">
-        <small class="ellipsis" :title="example">{{ example }}</small
+        <small class="ellipsis"
+          >{{ example }}<q-tooltip :delay="500">{{ example }}</q-tooltip></small
         ><q-space />
         <button class="fallback" @click="toggleFallback">
           {{ modelValue.fallback === undefined ? "设置默认值" : "移除默认值" }}

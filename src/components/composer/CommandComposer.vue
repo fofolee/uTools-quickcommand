@@ -35,11 +35,9 @@
             @click="focus(f.id)"
             @dblclick="manager = 'edit'"
           >
-            <q-spinner
-              v-if="running?.flow === f.id"
-              size="14px"
-              title="执行中"
-            />
+            <q-spinner v-if="running?.flow === f.id" size="14px"
+              ><q-tooltip :delay="500">执行中</q-tooltip></q-spinner
+            >
             <q-icon
               v-else
               :name="f.id === 'main' ? 'account_tree' : 'functions'"

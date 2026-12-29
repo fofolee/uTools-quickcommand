@@ -38,21 +38,22 @@
             :aria-label="group.name + '名称'"
             :placeholder="group.name + '名称'"
           />
-          <code
-            class="ellipsis"
-            :title="'脚本标识 ' + p.symbol + '，修改名称不会影响引用'"
-            >{{ p.symbol }}</code
+          <code class="ellipsis"
+            >{{ p.symbol
+            }}<q-tooltip :delay="500">{{
+              "脚本标识 " + p.symbol + "，修改名称不会影响引用"
+            }}</q-tooltip></code
           >
           <button
             class="trash"
             :disabled="used.has(p.id)"
-            :title="
-              used.has(p.id) ? '请先解除相关引用或写入' : '移除' + group.name
-            "
             aria-label="移除"
             @click="current[group.key].splice(i, 1)"
           >
             <q-icon name="delete_outline" />
+            <q-tooltip :delay="350">{{
+              used.has(p.id) ? "请先解除相关引用或写入" : "移除" + group.name
+            }}</q-tooltip>
           </button>
         </div>
         <small v-if="used.has(p.id)">使用中 · 解除引用或写入后可移除</small>

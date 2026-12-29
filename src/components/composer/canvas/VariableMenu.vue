@@ -1,10 +1,5 @@
 <template>
-  <button
-    class="insert-var"
-    :aria-label="title"
-    :title="shortcut ? title + ` · 按 '/' 快速插入` : title"
-    @mousedown.prevent
-  >
+  <button class="insert-var" :aria-label="title" @mousedown.prevent>
     <q-icon
       :name="label ? 'link' : source ? 'account_tree' : 'data_object'"
     />{{ label }}
@@ -48,6 +43,9 @@
         </template>
       </div>
     </q-menu>
+    <q-tooltip :delay="350">{{
+      shortcut ? title + ` · 按 '/' 快速插入` : title
+    }}</q-tooltip>
   </button>
 </template>
 <script setup>

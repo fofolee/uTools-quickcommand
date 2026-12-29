@@ -1,49 +1,59 @@
 <template>
-  <q-btn-dropdown
+  <q-btn
     dense
     flat
     no-caps
     :label="label"
-    :dropdown-icon="icon"
-    aria-label="选择变量或子流程"
-    no-icon-animation
-    @before-show="query = ''"
+    :icon="icon"
+    class="variable-button"
+    :aria-label="label || '选择变量或子流程'"
   >
-    <div class="picker">
-      <q-input dense borderless placeholder="搜索变量或子流程" v-model="query"
-        ><template #prepend><q-icon name="search" size="18px" /></template
-      ></q-input>
-      <q-list dense>
-        <q-item
-          v-for="v in items"
-          :key="v.type + v.name"
-          clickable
-          v-close-popup
-          @click="$emit('emitValue', 'var', v.expression || v.name)"
-        >
-          <q-item-section
-            ><q-item-label class="text-primary">{{ v.name }}</q-item-label
-            ><q-item-label caption
-              >{{
-                v.sourceCommand?.index != null
-                  ? "第 " + (v.sourceCommand.index + 1) + " 步 · "
-                  : ""
-              }}{{ v.sourceCommand?.label || v.label }}</q-item-label
-            ></q-item-section
+    <q-menu
+      class="composer-canvas action-menu"
+      :offset="[0, 6]"
+      @before-show="query = ''"
+    >
+      <div class="picker">
+        <q-input
+          dense
+          borderless
+          autofocus
+          :placeholder="showFunctionList ? '搜索变量或子流程' : '搜索变量'"
+          v-model="query"
+          ><template #prepend><q-icon name="search" size="18px" /></template
+        ></q-input>
+        <q-list dense>
+          <q-item
+            v-for="v in items"
+            :key="v.type + v.name"
+            clickable
+            v-close-popup
+            @click="$emit('emitValue', 'var', v.expression || v.name)"
           >
-          <q-item-section side
-            ><q-icon
-              :name="v.expression ? 'functions' : 'data_object'"
-              size="16px"
-          /></q-item-section>
-          <q-tooltip v-if="v.description">{{ v.description }}</q-tooltip>
-        </q-item>
-        <div v-if="!items.length" class="q-pa-sm text-caption">
-          暂无匹配项。在上游节点设置输出，或在流程管理中添加变量和子流程。
-        </div>
-      </q-list>
-    </div>
-  </q-btn-dropdown>
+            <q-item-section
+              ><q-item-label class="text-primary">{{ v.name }}</q-item-label
+              ><q-item-label caption
+                >{{
+                  v.sourceCommand?.index != null
+                    ? "第 " + (v.sourceCommand.index + 1) + " 步 · "
+                    : ""
+                }}{{ v.sourceCommand?.label || v.label }}</q-item-label
+              ></q-item-section
+            >
+            <q-item-section side
+              ><q-icon
+                :name="v.expression ? 'functions' : 'data_object'"
+                size="16px"
+            /></q-item-section>
+            <q-tooltip v-if="v.description">{{ v.description }}</q-tooltip>
+          </q-item>
+          <div v-if="!items.length" class="q-pa-sm text-caption">
+            暂无匹配项。在上游节点设置输出，或在流程管理中添加变量和子流程。
+          </div>
+        </q-list>
+      </div>
+    </q-menu></q-btn
+  >
 </template>
 <script setup>
 import { computed, inject, ref } from "vue";
@@ -85,6 +95,17 @@ const items = computed(() => {
 });
 </script>
 <style scoped>
+.variable-button {
+  width: 100%;
+  border-radius: 9px;
+  background: var(--wash);
+  color: var(--blue);
+  font-size: 13px;
+}
+.picker .q-item:hover {
+  background: var(--wash);
+}
+
 .picker {
   min-width: 250px;
   max-width: 360px;

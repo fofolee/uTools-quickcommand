@@ -2,28 +2,24 @@
   <div class="line actions nodrag" @click.stop>
     <button
       aria-label="运行节点"
-      title="单独运行，不执行上游步骤"
       :disabled="n.disabled || ['break', 'continue'].includes(n.kind)"
       @click="act('test')"
     >
       <q-icon name="play_arrow" />
+      <q-tooltip :delay="350">单独运行，不执行上游步骤</q-tooltip>
     </button>
     <button
       :aria-label="n.disabled ? '恢复节点' : '停用节点'"
-      :title="n.disabled ? '恢复' : '停用'"
       @click="act('toggle')"
     >
       <q-icon :name="n.disabled ? 'restart_alt' : 'power_settings_new'" />
+      <q-tooltip :delay="350">{{ n.disabled ? "恢复" : "停用" }}</q-tooltip>
     </button>
-    <button
-      class="danger"
-      aria-label="删除节点"
-      title="删除"
-      @click="act('remove')"
-    >
+    <button class="danger" aria-label="删除节点" @click="act('remove')">
       <q-icon name="delete_outline" />
+      <q-tooltip :delay="350">删除</q-tooltip>
     </button>
-    <button aria-label="更多操作" title="更多">
+    <button aria-label="更多操作">
       <q-icon name="more_horiz" />
       <q-menu class="composer-canvas action-menu" auto-close :offset="[0, 6]"
         ><q-list dense>
@@ -42,6 +38,7 @@
           >
         </q-list></q-menu
       >
+      <q-tooltip :delay="350">更多</q-tooltip>
     </button>
   </div>
 </template>
