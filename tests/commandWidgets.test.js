@@ -518,6 +518,14 @@ assert.deepEqual(widgetQc.userData, udA);
     });
     assert.equal(shellOut.trim(), "hello\nworld");
 
+    // 停止单次调用后，其他脚本仍能正常执行。
+    const controller = new AbortController();
+    const shellOptions = { language: "shell", signal: controller.signal };
+    const running = runCode("sleep 5", shellOptions);
+    setTimeout(() => controller.abort(), 100);
+    await assert.rejects(running, { name: "AbortError" });
+    await assert.rejects(runCode("echo skipped", shellOptions), { name: "AbortError" });
+
     // 并发执行多个同语言脚本互不覆盖临时文件，且多字节中文输出无乱码
     const parallel = await Promise.all([
       runCode("sleep 0.08\necho '组件一中文输出'", { language: "shell", scriptCode: "utf-8" }),

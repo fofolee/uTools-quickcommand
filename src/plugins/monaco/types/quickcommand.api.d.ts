@@ -749,6 +749,8 @@ interface quickcommandApi {
         | "csharp"
         | "c";
       args?: string[];
+      /** 停止本次脚本及其子进程，不关闭 HTML 页面。 */
+      signal?: AbortSignal;
       scriptCode?: string;
       outputCode?: string;
       runInTerminal?: {

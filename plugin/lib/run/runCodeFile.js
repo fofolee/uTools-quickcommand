@@ -260,7 +260,9 @@ function runCode(code, options = {}) {
       args = [],
       runInTerminal,
       runContext,
+      signal,
     } = opts;
+    if (signal?.aborted) return reject(signal.reason);
 
     const scriptCode =
       opts.scriptCode ||
@@ -286,7 +288,7 @@ function runCode(code, options = {}) {
       fn(value);
     };
 
-    runCodeFile(
+    const child = runCodeFile(
       code,
       {
         ...programs[language],
@@ -305,6 +307,7 @@ function runCode(code, options = {}) {
         ownsContext: false,
         onError: (err) => settle(reject, err?.message || String(err)),
         onExit: (exitCode) => {
+          if (signal?.aborted) return settle(reject, signal.reason);
           if (stderrBuf) return settle(reject, stderrBuf);
           if (exitCode !== null && exitCode !== 0) {
             return settle(reject, `退出码 ${exitCode}`);
@@ -313,6 +316,16 @@ function runCode(code, options = {}) {
         },
       }
     );
+
+    // HTML 页面可以单独停止一次调用，保留页面以便再次运行。
+    if (signal?.addEventListener) {
+      const abort = () => {
+        if (child.exitCode === null && child.signalCode === null) child.terminate();
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      child.once("close", () => signal.removeEventListener("abort", abort));
+      if (signal.aborted) abort();
+    }
   });
 }
 
