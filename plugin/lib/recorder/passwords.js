@@ -70,11 +70,7 @@ function createVault(host) {
       if (!Array.isArray(docs) || docs.some((doc) => !doc?.data)) return;
       const history = host.db.get("cfg_composerHistory");
       if (history && !history.data) return;
-      const commands = [
-        current,
-        history?.data,
-        ...docs.map((doc) => doc.data),
-      ];
+      const commands = [current, history?.data, ...docs.map((doc) => doc.data)];
       for (const command of commands)
         for (const flow of command?.flows || [])
           for (const p of flow.locals || []) if (p.password) keys.delete(p.id);
@@ -150,8 +146,27 @@ function createVault(host) {
       }
       return value;
     }
+    // Only declared slots travel to the execution window. The native vault
+    // stays private and preview values are never persisted.
+    bindings.set(read, {
+      flows: flows.map(({ name, locals }) => ({
+        name,
+        locals: (locals || [])
+          .filter((p) => p.password)
+          .map(({ id, symbol, label }) => ({
+            id,
+            symbol,
+            label,
+            password: true,
+          })),
+      })),
+      temporary:
+        temporary &&
+        new Map([...slots.values()].map(({ id }) => [id, temporary.get(id)])),
+    });
     return { __qcPassword: read, __qcMask: mask };
   }
   return { save, has, context, prune };
 }
-module.exports = { createVault };
+const bindings = new WeakMap();
+module.exports = { createVault, workerBindings: (read) => bindings.get(read) };

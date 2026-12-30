@@ -1,3 +1,4 @@
+const { DIALOG_APIS } = require("../quickcommand/profile");
 const { formatError, liteError } = require("./format");
 
 const CONSOLE_LEVELS = ["log", "info", "warn", "error", "debug"];
@@ -131,7 +132,26 @@ function wrapFetch(rawFetch, runContext) {
     if (!nextInit.signal) {
       nextInit.signal = runContext.signal;
     }
-    const promise = rawFetch(input, nextInit);
+    // fetch settles at headers. Keep body consumption alive independently.
+    const observe = (target, names, next) => {
+      for (const name of names) {
+        const original = target?.[name];
+        if (typeof original !== "function") continue;
+        target[name] = function (...args) {
+          const result = original.apply(this, args);
+          return next ? next(result) : runContext.trackPromise(result);
+        };
+      }
+      return target;
+    };
+    const body = (response) => {
+      observe(response, ["text", "json", "blob", "formData", "arrayBuffer", "bytes"]);
+      observe(response, ["clone"], body);
+      observe(response?.body, ["getReader"], (reader) => observe(reader, ["read"]));
+      observe(response?.body, ["pipeTo"]);
+      return response;
+    };
+    const promise = rawFetch(input, nextInit).then(body);
     return runContext.trackPromise(promise);
   };
 }
@@ -170,7 +190,7 @@ function wrapAxios(rawAxios, runContext) {
   return wrapped;
 }
 
-function wrapTimers(ctx, host = globalThis, timeouts = host) {
+function wrapTimers(ctx, host = globalThis, timeouts = host, mask) {
   const wrap = (repeat, source, schedule, cancel) => {
     const pending = new Map();
     const clear = (id) => {
@@ -185,6 +205,7 @@ function wrapTimers(ctx, host = globalThis, timeouts = host) {
       // PID, DOM and Node handles have separate namespaces.
       const token = {};
       const report = (err) => {
+        if (mask) err=mask(err);
         ctx.recordError(err);
         ctx._emitSandboxError?.(err);
       };
@@ -278,7 +299,7 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
       : { ...baseQuickcommand };
 
   // Old scripts often open the next dialog without returning its Promise.
-  for (const name of ["showInputBox", "showButtonBox", "showConfirmBox", "showTextArea", "showSelectList"]) {
+  for (const name of DIALOG_APIS) {
     const show = cloned[name];
     if (typeof show === "function") {
       cloned[name] = (...args) => {
@@ -384,7 +405,8 @@ function buildCompartmentContext({
   const timers = wrapTimers(
     runContext,
     globalThis,
-    baseQuickcommand.setTimeout && baseQuickcommand.clearTimeout ? baseQuickcommand : globalThis
+    baseQuickcommand.setTimeout && baseQuickcommand.clearTimeout ? baseQuickcommand : globalThis,
+    mask
   );
   const sandbox = {
     ...sandboxBase,

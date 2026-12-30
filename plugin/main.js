@@ -2,12 +2,10 @@ utools.getAppVersion() < "2.6.1" && alert("请升级 uTools 至最新版本");
 // -----------------------------------------------------------------
 const fs = require("fs");
 const os = require("os");
-const child_process = require("child_process");
 const electron = require("electron");
 const path = require("path");
 const axios = require("axios");
 const http = require("http");
-const https = require("https");
 const url = require("url");
 const crypto = require("crypto");
 const DOMPurify = require("dompurify");
@@ -23,12 +21,11 @@ window.lodashM = require("./lib/shared/lodashMini");
 window.pinyinMatch = require("pinyin-match");
 window.DOMPurify = DOMPurify;
 
-const { ensureShellPath, runCodeFile } = require("./lib/run/runCodeFile");
+const { runCodeFile } = require("./lib/run/runCodeFile");
 const { getQuickcommandTempFile, getQuickcommandDataDir } = require("./lib/files/paths");
 const { createRunManager, createRunContext } = require("./lib/run");
 const { runSandboxCode } = require("./lib/run/sandboxRunner");
 const { formatError } = require("./lib/run/format");
-const shortCodes = require("./lib/quickcommand/shortCodes");
 const { pluginInfo, getUtoolsPlugins } = require("./lib/host/getUtoolsPlugins");
 const {
   resolveFileToBase64,
@@ -102,21 +99,6 @@ window.multiProcessDetection = () => {
   return false;
 };
 
-/**
- * 忘了为什么之前注释下面的语句了 -_-!，保留浏览器的 axios
- * axios.defaults.adapter = require('axios/lib/adapters/http')
- * 另外创建一个 node 的 axios
- */
-const nodeAxios = axios.create({
-  httpAgent: new http.Agent(),
-  httpsAgent: new https.Agent({
-    rejectUnauthorized: false,
-  }),
-});
-nodeAxios.defaults.adapter = "http";
-
-ensureShellPath(window.utools);
-
 window.htmlEncode = (value) => {
   let dom = quickcommand.htmlParse().querySelector("body");
   dom.innerText = value;
@@ -137,42 +119,19 @@ window.joinPath = path.join;
 
 window.clipboardReadText = () => electron.clipboard.readText();
 
-let getSandboxFuns = () => {
-  var sandbox = {
-    fetch: fetch.bind(window),
-    utools: window.getuToolsLite(),
-    electron,
-    axios: nodeAxios,
-    Audio,
-    AbortController,
-    AbortSignal,
-    Buffer,
-    require,
-    // 兼容老版本
-    fs,
-    path,
-    os,
-    child_process,
-    quickcomposer,
-  };
-  Object.keys(shortCodes).forEach((f) => {
-    sandbox[f] = shortCodes[f];
-  });
-  return sandbox;
-};
-
+// Only expression substitution needs a synchronous, local return value.
+const { execute } = require("./lib/worker/host")(window.utools);
 window.evalCodeInSandbox = (code, addVars = {}, options = {}) => {
-  const runContext =
-    options.runContext ||
-    createRunContext({
-      code: options.code || "",
-      name: options.name || "沙箱脚本",
-      program: options.program || "quickcommand",
-      trigger: options.trigger || "manual",
-    });
+  if (options.runContext) return execute(code, addVars, options.runContext, { evaluate: true });
+  const runContext = createRunContext({
+    code: options.code || "",
+    name: options.name || "沙箱脚本",
+    program: options.program || "quickcommand",
+    trigger: options.trigger || "manual",
+  });
   return runSandboxCode({
     code,
-    sandboxBase: getSandboxFuns(),
+    sandboxBase: require("./lib/run/bindings")(window.getuToolsLite(), quickcomposer),
     baseQuickcommand: quickcommand,
     addVars,
     runContext,
@@ -190,20 +149,14 @@ window.runCodeInSandbox = (code, callback, addVars = {}, options = {}) => {
       trigger: options.trigger || "manual",
       autoFinishOnIdle: true,
     });
-  return runSandboxCode({
-    code,
-    sandboxBase: getSandboxFuns(),
-    baseQuickcommand: quickcommand,
-    addVars,
-    runContext,
-    callback,
-    awaitResult: false,
+  execute(code, addVars, runContext, { callback }).catch(() => {
+    // The worker already reported the error to the callback and run manager.
   });
 };
 
 window.runCodeFile = runCodeFile;
-
 const dbStorage = utools.dbStorage;
+
 let httpServer;
 window.quickcommandHttpServer = () => {
   let run = (port = 33442) => {
