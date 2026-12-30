@@ -1,46 +1,18 @@
 const quickcomposer = {
-  get data() {
-    return require("./data");
-  },
-  get simulate() {
-    return require("./simulate");
-  },
-  get file() {
-    return require("./file");
-  },
-  get system() {
-    return require("./system");
-  },
-  get network() {
-    return require("./network");
-  },
-  get coding() {
-    return require("./coding");
-  },
-  get math() {
-    return require("./math");
-  },
-  get audio() {
-    return require("./audio");
-  },
-  get image() {
-    return require("./image");
-  },
-  get windows() {
-    return require("./windows");
-  },
-  get macos() {
-    return require("./macos");
-  },
-  get status() {
-    return require("./status");
-  },
-  get browser() {
-    return require("./browser");
-  },
-  get video() {
-    return require("./video");
-  },
+  data: require("./data"),
+  simulate: require("./simulate"),
+  file: require("./file"),
+  system: require("./system"),
+  network: require("./network"),
+  coding: require("./coding"),
+  math: require("./math"),
+  audio: require("./audio"),
+  image: require("./image"),
+  windows: require("./windows"),
+  macos: require("./macos"),
+  status: require("./status"),
+  browser: require("./browser"),
+  video: require("./video"),
 };
 
 module.exports = quickcomposer;

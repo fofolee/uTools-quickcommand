@@ -32,7 +32,6 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const controller = new AbortController();
   const pids = new Set();
-  let remotePids = [];
   const timers = new Map();
   const pendingAsync = new Set();
   const disposers = new Set();
@@ -156,7 +155,6 @@ function createRunContext(meta = {}, callbacks = {}) {
       return;
     }
     pids.add(pid);
-    callbacks.onPids?.([...pids]);
   };
 
   const scheduleIdleCheck = () => {
@@ -171,7 +169,6 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const untrackPid = (pid) => {
     if (!pids.delete(pid)) return;
-    callbacks.onPids?.([...pids]);
     scheduleIdleCheck();
   };
 
@@ -218,9 +215,8 @@ function createRunContext(meta = {}, callbacks = {}) {
     return () => disposers.delete(fn);
   };
 
-  const hasPendingWork = (exceptTimer) => {
-    const timerCount = timers.size - Number(timers.has(exceptTimer));
-    return pids.size > 0 || timerCount > 0 || pendingAsync.size > 0;
+  const hasPendingWork = () => {
+    return pids.size > 0 || timers.size > 0 || pendingAsync.size > 0;
   };
 
   const cleanupResources = ({ killPids = false, reason } = {}) => {
@@ -365,9 +361,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     trackDisposer,
     hasPendingWork,
     waitForIdle,
-    // Display only. Never signal a PID received from a user renderer.
-    setRemotePids(ids) { remotePids = ids; },
-    get activePids() { return finished ? [] : [...pids, ...remotePids]; },
+    get activePids() { return [...pids]; },
     managedCompletion: !!meta.managedCompletion,
     resume,
     finishWhenIdle,

@@ -10,14 +10,8 @@ function sleepArgs(ms) {
   }
   if (process.platform === "win32") {
     if (!sleepScript || !require("fs").existsSync(sleepScript)) {
-      sleepScript = require("../files/paths").getQuickcommandTempFile(
-        "vbs",
-        "SleepVBSScript"
-      );
-      require("fs").writeFileSync(
-        sleepScript,
-        "WScript.Sleep CLng(WScript.Arguments(0))"
-      );
+      sleepScript = require("../files/paths").getQuickcommandTempFile("vbs", "SleepVBSScript");
+      require("fs").writeFileSync(sleepScript, "WScript.Sleep CLng(WScript.Arguments(0))");
     }
     return ["cscript.exe", ["//nologo", sleepScript, String(delay)]];
   }

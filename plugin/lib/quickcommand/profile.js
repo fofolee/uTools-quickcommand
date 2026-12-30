@@ -1,14 +1,10 @@
 // 桌面组件 HTML 的接口边界定义。
-const DIALOG_APIS = Object.freeze([
+const MAIN_WINDOW_UI_APIS = Object.freeze([
   "showInputBox",
   "showButtonBox",
   "showConfirmBox",
   "showTextArea",
   "showSelectList",
-]);
-
-const MAIN_WINDOW_UI_APIS = Object.freeze([
-  ...DIALOG_APIS,
   "updateSelectList",
   "showWaitButton",
   "closeWaitButton",
@@ -32,7 +28,6 @@ function omitQuickcommandApis(source, blocked = [], clone) {
 }
 
 module.exports = {
-  DIALOG_APIS,
   MAIN_WINDOW_UI_APIS,
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,

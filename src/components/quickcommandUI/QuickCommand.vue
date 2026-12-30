@@ -58,7 +58,6 @@ export default {
     };
   },
   mounted() {
-    window.closeCommandDialog = () => { this.showDialog = false; };
     const quickcommandUI = {
       /**
        * 显示一个输入框组对话框，并返回用户输入的所有值
@@ -261,14 +260,14 @@ export default {
         });
       },
     };
-    window.quickcommand = Object.freeze({
-      ...window.quickcommand,
-      ...quickcommandUI,
-      userData: dbManager.userData,
-    });
-  },
-  beforeUnmount() {
-    delete window.closeCommandDialog;
+    // 将quickcommandUI添加到quickcommand
+    Object.assign(window.quickcommand, quickcommandUI);
+
+    // 获取用户数据
+    window.quickcommand.userData = dbManager.userData;
+
+    // 冻结quickcommand
+    Object.freeze(quickcommand);
   },
   methods: {
     clickOK() {},
