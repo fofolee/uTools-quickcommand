@@ -229,7 +229,8 @@ p {
   left: -32px;
   top: -43px;
   transform: rotate(-12deg);
-  filter: drop-shadow(0 6px 5px #16155366);
+  border-radius: 22%;
+  box-shadow: 0 6px 10px #16155350;
 }
 .prism b {
   position: absolute;

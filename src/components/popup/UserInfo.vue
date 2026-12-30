@@ -43,7 +43,12 @@
     >
       <q-tooltip>使用经验 {{ userInfo.exp }} EXP</q-tooltip>
     </q-linear-progress>
-    <q-dialog v-model="showPayPage">
+    <q-dialog
+      v-model="showPayPage"
+      transition-show="fade"
+      transition-hide="fade"
+      :transition-duration="150"
+    >
       <MembershipPanel
         @dock="
           showPayPage = false;

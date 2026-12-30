@@ -86,24 +86,10 @@ import {
 import { isWidgetCommand } from "js/commandRules";
 import { previewDesktopWidget, closePreviewWidget } from "js/commandWidgets";
 
-// 预加载 MonacoEditor
-const CodeEditorPromise = import("components/editor/CodeEditor.vue");
-// 在空闲时预加载
-if (window.requestIdleCallback) {
-  window.requestIdleCallback(() => {
-    CodeEditorPromise;
-  });
-} else {
-  setTimeout(() => {
-    CodeEditorPromise;
-  }, 0);
-}
-
-// Performance Scripting > 500ms
-const CodeEditor = defineAsyncComponent({
-  loader: () => CodeEditorPromise,
-  timeout: 3000,
-});
+// 空闲时预取资源，进入脚本编辑器后才执行 Monaco 的初始化代码。
+const CodeEditor = defineAsyncComponent(() =>
+  import(/* webpackPrefetch: true */ "components/editor/CodeEditor.vue")
+);
 
 export default {
   components: {

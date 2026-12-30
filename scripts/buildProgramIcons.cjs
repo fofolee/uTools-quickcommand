@@ -1,7 +1,7 @@
 // node scripts/buildProgramIcons.cjs
 // 语言图标统一在 64 × 64 网格绘制，生成 PNG 以兼容已保存的命令和 uTools。
 const { chromium } = require("playwright-core");
-const { writeFile } = require("node:fs/promises");
+const { readFile, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const programs = require("../plugin/lib/run/programs");
 
@@ -176,23 +176,94 @@ const marks = {
   ),
 };
 
+// 默认命令仍然内嵌 PNG，这样复制、分享命令时不会丢失图标。
+const defaults = {
+  default_VSSnippet: badge(
+    "#39a8fa",
+    "#3156c6",
+    line(
+      "M24 13q-7 0-7 8v4q0 6-7 7 7 1 7 7v4q0 8 7 8M40 13q7 0 7 8v4q0 6 7 7-7 1-7 7v4q0 8-7 8",
+      4.6
+    ) + line("M27 26h11M27 33h8M27 40h5", 3.2, "#b3f5ff")
+  ),
+  default_findGui: badge(
+    "#ffbf48",
+    "#ee7421",
+    fill("M7 21q0-6 6-6h12l6 6h19q6 0 6 6v16q0 6-6 6H13q-6 0-6-6Z", "#ffdf91") +
+      fill("M7 25h49v18q0 6-6 6H13q-6 0-6-6Z") +
+      line("M41 35a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM39 41l8 8", 4.8, "#ae4b19")
+  ),
+  default_shellRunner: badge(
+    "#344f69",
+    "#18223c",
+    line("M14 19l13 13-13 13", 5.5) + line("M33 45h15", 5.5, "#5cf3b0")
+  ),
+  default_textManipulation: badge(
+    "#30c9bd",
+    "#087b94",
+    line("M12 22v-6h30v6M27 16v32M19 48h16", 5) +
+      line("M40 32h13M46.5 32v16", 4.5, "#bcfff3")
+  ),
+  default_textReplacer: badge(
+    "#b088fc",
+    "#6542c5",
+    line("M11 24h40L40 13", 5.5) + line("M53 40H13l11 11", 5.5, "#e4d4ff")
+  ),
+  default_urlToQrCode: badge(
+    "#46566f",
+    "#1b263e",
+    line("M14 14h13v13H14ZM37 14h13v13H37ZM14 37h13v13H14Z", 5) +
+      fill(
+        "M35 35h7v7h-7ZM46 35h7v14h-7ZM35 46h7v7h-7ZM42 49h11v4H42Z",
+        "#63e9ed"
+      )
+  ),
+  default_windowsTerminal: badge(
+    "#2679df",
+    "#18369a",
+    fill("M9 15h46v34H9Z", "#101b38") +
+      fill("M9 19q0-5 5-5h36q5 0 5 5v5H9Z", "#9edaff") +
+      fill("M15 18h14q3 0 3 3v4H12v-4q0-3 3-3Z", "#101b38") +
+      line("M19 30l7 6-7 6M33 42h10", 3.8)
+  ),
+};
+
 async function build() {
   for (const key of Object.keys(programs))
     if (!marks[key]) throw Error("缺少语言图标 " + key);
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     const page = await browser.newPage();
-    for (const [name, svg] of Object.entries(marks)) {
-      const png = await page.evaluate(async (source) => {
-        const img = new Image();
-        img.src =
-          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
-        await img.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 192;
-        canvas.getContext("2d").drawImage(img, 0, 0);
-        return canvas.toDataURL().split(",")[1];
-      }, svg);
+    for (const [name, svg] of Object.entries({ ...marks, ...defaults })) {
+      const embedded = Object.hasOwn(defaults, name);
+      const png = await page.evaluate(
+        async ({ source, size }) => {
+          const img = new Image();
+          img.src =
+            "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = size;
+          canvas.getContext("2d").drawImage(img, 0, 0, size, size);
+          return canvas.toDataURL().split(",")[1];
+        },
+        { source: svg, size: embedded ? 96 : 192 }
+      );
+      if (embedded) {
+        const file = path.join(__dirname, "../src/json", name + ".json");
+        const source = await readFile(file, "utf8");
+        const { features } = JSON.parse(source);
+        if (
+          features.code !== name ||
+          !features.icon.startsWith("data:image/png;base64,")
+        )
+          throw Error("默认命令图标格式不符 " + name);
+        await writeFile(
+          file,
+          source.replace(features.icon, "data:image/png;base64," + png)
+        );
+        continue;
+      }
       await writeFile(
         path.join(__dirname, "../plugin/logo", name + ".png"),
         Buffer.from(png, "base64")
