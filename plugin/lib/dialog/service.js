@@ -313,7 +313,7 @@ let lastProcessBar = null;
  * @returns {Promise<{id: number, close: Function}>} 返回进度条窗口ID和关闭函数
  * @throws {Error} 如果只配置了onPause或onResume中的一个会抛出错误
  */
-const showProcessBar = async (options = {}) => {
+const showProcessBar = async (options = {}, signal) => {
   const {
     text = "处理中...",
     value,
@@ -337,8 +337,8 @@ const showProcessBar = async (options = {}) => {
     height: windowHeight,
   });
 
-  return new Promise((resolve) => {
-    const UBrowser = createBrowserWindow(
+  return new Promise((resolve, reject) => {
+    const win = createBrowserWindow(
       dialogPath,
       {
         width: windowWidth,
@@ -349,85 +349,69 @@ const showProcessBar = async (options = {}) => {
         focusable: false,
         ...commonBrowserWindowOptions,
       },
+      () => {}
+    );
+    const id = win.webContents.id;
+    const bar = { id, close };
+    let closed = false,
+      started = false;
+    const resize = (event, height) => {
+      if (event.senderId !== id || win.isDestroyed()) return;
+      const bounds = win.getBounds();
+      win.setBounds({
+        x: Math.round(bounds.x),
+        y: Math.max(0, Math.round(bounds.y - (height - bounds.height))),
+        width: windowWidth,
+        height: Math.round(height),
+      });
+      win.setOpacity(1);
+    };
+    const pause = (event, paused) => {
+      if (event.senderId === id) (paused ? onPause : onResume)?.();
+    };
+    const requestClose = (event) => {
+      if (event.senderId === id) close();
+    };
+    function close(reason) {
+      if (closed) return;
+      closed = true;
+      cancelReady();
+      signal?.removeEventListener("abort", close);
+      window.removeEventListener("pagehide", close);
+      ipcRenderer.removeListener(`window-resize-${id}`, resize);
+      ipcRenderer.removeListener(`process-pause-${id}`, pause);
+      ipcRenderer.removeListener(`process-close-${id}`, requestClose);
+      if (lastProcessBar === bar) lastProcessBar = null;
+      if (!win.isDestroyed()) win.destroy();
+      if (!started)
+        reject(reason instanceof Error ? reason : Error("进度条已关闭"));
+      else if (typeof onClose === "function") onClose();
+    }
+    const cancelReady = require("../host/windowReady").whenReady(
+      win,
       () => {
-        const windowId = UBrowser.webContents.id;
-        let windowResizeHandler;
-        let processPauseHandler;
-
-        // 创建事件处理器
-        windowResizeHandler = (event, height) => {
-          const bounds = UBrowser.getBounds();
-          const y = Math.round(bounds.y - (height - bounds.height));
-          const newBounds = {
-            x: Math.round(bounds.x),
-            y: Math.max(0, y),
-            width: windowWidth,
-            height: Math.round(height),
-          };
-          UBrowser.setBounds(newBounds);
-          UBrowser.setOpacity(1);
-        };
-
-        // 监听暂停/恢复事件
-        if (onPause && onResume) {
-          processPauseHandler = (event, isPaused) => {
-            if (isPaused) {
-              onPause();
-            } else {
-              onResume();
-            }
-          };
-          ipcRenderer.on(`process-pause-${windowId}`, processPauseHandler);
-        }
-
-        // 监听子窗口返回的计算高度
-        ipcRenderer.on(`window-resize-${windowId}`, windowResizeHandler);
-
-        const closeProcessBar = () => {
-          if (typeof onClose === "function") {
-            onClose();
-          }
-          // 清理所有事件监听器
-          ipcRenderer.removeListener(
-            `window-resize-${windowId}`,
-            windowResizeHandler
-          );
-          if (processPauseHandler) {
-            ipcRenderer.removeListener(
-              `process-pause-${windowId}`,
-              processPauseHandler
-            );
-          }
-          lastProcessBar = null;
-          UBrowser.destroy();
-        };
-
-        // 监听对话框结果
-        ipcRenderer.once(`process-close-${windowId}`, () => {
-          closeProcessBar();
-        });
-
-        // 发送配置到子窗口
-        ipcRenderer.sendTo(windowId, "window-config", {
+        ipcRenderer.on(`window-resize-${id}`, resize);
+        ipcRenderer.on(`process-pause-${id}`, pause);
+        ipcRenderer.on(`process-close-${id}`, requestClose);
+        ipcRenderer.sendTo(id, "window-config", {
           type: "process",
           text,
-          value: value === undefined ? 0 : value,
+          value: value ?? 0,
           isDark: utools.isDarkColors(),
           platform: process.platform,
           showPause: Boolean(onPause && onResume),
           isLoading: value === undefined,
-          windowId,
+          windowId: id,
         });
-
-        const processBar = {
-          id: windowId,
-          close: closeProcessBar,
-        };
-
-        lastProcessBar = processBar;
-        resolve(processBar);
-      }
+        started = true;
+        lastProcessBar = bar;
+        resolve(bar);
+      },
+      close
     );
+    window.addEventListener("pagehide", close, { once: true });
+    signal?.addEventListener("abort", close, { once: true });
+    if (signal?.aborted) close();
   });
 };
 

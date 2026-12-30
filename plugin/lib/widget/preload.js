@@ -277,3 +277,5 @@ ipcRenderer.on("qc-widget-state", (event, next) => {
     applyThemeToFrame();
   }
 });
+
+require("../host/windowReady").announceReady();

@@ -1,6 +1,11 @@
 const { ipcRenderer } = require("electron");
+const { whenReady } = require("../host/windowReady");
 const { WIDGET_BOUNDS, isWidgetCommand, normalizeWidget } = require("./schema");
-const { getWidgetBounds, setWidgetBounds } = require("./state");
+const {
+  readWidgetState,
+  getWidgetBounds,
+  setWidgetBounds,
+} = require("./state");
 const { clampSize, placeWidget, fitDrag, fitResize } = require("./layout");
 
 // App.init 会将全局 window.utools 替换为精简版，在模块顶层捕获完整宿主 API。
@@ -145,6 +150,7 @@ ipcRenderer.on("qc-widget", (event, action, value) => {
 function close(key) {
   const entry = windows.get(key);
   if (!entry) return;
+  entry.cancelReady?.();
   windows.delete(key);
   if (!entry.win.isDestroyed()) entry.win.destroy();
 }
@@ -174,7 +180,8 @@ function open(command, options = {}) {
   const code = command.features?.code || "";
   const key = preview ? PREVIEW_KEY : code;
   if (!key) return null;
-  const title = command.features?.explain || (preview ? "桌面组件预览" : "桌面组件");
+  const title =
+    command.features?.explain || (preview ? "桌面组件预览" : "桌面组件");
   const html = typeof command.cmd === "string" ? command.cmd : "";
 
   const existing = windows.get(key);
@@ -213,7 +220,13 @@ function open(command, options = {}) {
     windows.delete(key);
   }
 
-  const saved = preserveBounds || (preview ? null : getWidgetBounds(code, host));
+  const saved =
+    preserveBounds ||
+    (preview
+      ? null
+      : options.savedBounds
+      ? options.savedBounds[code]
+      : getWidgetBounds(code, host));
   const area = areaForPoint(saved || host.getCursorScreenPoint());
   const bounds = placeWidget(
     {
@@ -222,10 +235,13 @@ function open(command, options = {}) {
     },
     area,
     saved,
-    windows.size
+    [...windows.values()]
+      .filter(
+        (entry) => !entry.win.isDestroyed() && (preview || !entry.preview)
+      )
+      .map((entry) => entry.bounds)
   );
 
-  let entry;
   const win = host.createBrowserWindow(
     "lib/widget/index.html",
     {
@@ -250,17 +266,10 @@ function open(command, options = {}) {
         devTools: !!host.isDev?.(),
       },
     },
-    () => {
-      if (!entry || windows.get(key) !== entry || win.isDestroyed()) return;
-      entry.ready = true;
-      sendState(entry, { reload: true });
-      if (focus) focusWindow(win);
-      else if (typeof win.showInactive === "function") win.showInactive();
-      else win.show?.();
-    }
+    () => {}
   );
 
-  entry = {
+  const entry = {
     key,
     code,
     title,
@@ -275,6 +284,21 @@ function open(command, options = {}) {
     win,
   };
   windows.set(key, entry);
+  entry.cancelReady = whenReady(
+    win,
+    () => {
+      if (windows.get(key) !== entry) return;
+      entry.ready = true;
+      sendState(entry, { reload: true });
+      if (focus) focusWindow(win);
+      else if (typeof win.showInactive === "function") win.showInactive();
+      else win.show?.();
+    },
+    (err) => {
+      if (windows.get(key) === entry) close(key);
+      console.warn("组件加载失败", title, err);
+    }
+  );
   return win;
 }
 
@@ -292,10 +316,19 @@ function sync(commandsMap = {}, enabledCodes = []) {
       close(key);
     }
   }
-  for (const code of enabledSet) {
+  // Reserve restored positions before placing widgets with no local bounds.
+  const { bounds } = readWidgetState(host);
+  const ordered = [...enabledSet].sort(
+    (a, b) => Number(!!bounds[b]) - Number(!!bounds[a])
+  );
+  for (const code of ordered) {
     const command = commandsMap[code];
-    if (command && isWidgetCommand(command) && supportsCurrentPlatform(command)) {
-      open(command);
+    if (
+      command &&
+      isWidgetCommand(command) &&
+      supportsCurrentPlatform(command)
+    ) {
+      open(command, { savedBounds: bounds });
     }
   }
 }

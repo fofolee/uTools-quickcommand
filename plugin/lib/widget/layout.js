@@ -16,19 +16,58 @@ function clampSize(width, height, area) {
   };
 }
 
-function placeWidget(size, area, saved, index = 0) {
+function overlap(a, b, gap = 0) {
+  const dx = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const dy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return Math.max(0, dx + gap) * Math.max(0, dy + gap);
+}
+
+// Fill the right edge downwards, then start another column. Window edges
+// supply candidate positions, including holes left by a closed widget.
+function placeWidget(size, area, saved, occupied = []) {
   const { width, height } = clampSize(size.width, size.height, area);
-  const step = (index % 5) * 28;
-  const defaultX = area.x + area.width - width - 36 - step;
-  const defaultY = area.y + 48 + step;
-  const rawX = Number.isFinite(saved?.x) ? saved.x : defaultX;
-  const rawY = Number.isFinite(saved?.y) ? saved.y : defaultY;
-  return {
-    x: clamp(rawX, area.x, area.x + area.width - width),
-    y: clamp(rawY, area.y, area.y + area.height - height),
+  const right = area.x + area.width - width;
+  const bottom = area.y + area.height - height;
+  const origin = {
+    x: clamp(saved?.x ?? right - 36, area.x, right),
+    y: clamp(saved?.y ?? area.y + 48, area.y, bottom),
     width,
     height,
   };
+  const blocks = occupied.filter((box) => overlap(area, box));
+  if (blocks.every((box) => !overlap(origin, box, saved ? 0 : 12)))
+    return origin;
+  let best = origin;
+  let least = Infinity;
+  // Preserve a saved position if it fits. On tight screens relax spacing
+  // before allowing any overlap. Never persist a temporary adjustment.
+  for (const gap of saved ? [0] : [12, 0]) {
+    const xs = new Set([origin.x, area.x, right]);
+    const ys = new Set([origin.y, area.y, bottom]);
+    for (const box of blocks) {
+      xs.add(clamp(box.x - width - gap, area.x, right));
+      xs.add(clamp(box.x + box.width + gap, area.x, right));
+      ys.add(clamp(box.y + box.height + gap, area.y, bottom));
+      ys.add(clamp(box.y - height - gap, area.y, bottom));
+    }
+    const nearest = (n) => (a, b) => Math.abs(a - n) - Math.abs(b - n);
+    const rows = [...ys].sort(nearest(origin.y));
+    for (const x of [...xs].sort(nearest(origin.x))) {
+      for (const y of rows) {
+        const candidate = { x, y, width, height };
+        const covered = blocks.reduce(
+          (sum, box) => sum + overlap(candidate, box, gap),
+          0
+        );
+        if (!covered) return candidate;
+        if (!gap && covered < least) {
+          best = candidate;
+          least = covered;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 function fitDrag(size, area, point, offset) {
@@ -42,8 +81,14 @@ function fitDrag(size, area, point, offset) {
 }
 
 function fitResize(startBounds, area, startPoint, point) {
-  const maxW = Math.min(WIDGET_BOUNDS.maxWidth, area.x + area.width - startBounds.x);
-  const maxH = Math.min(WIDGET_BOUNDS.maxHeight, area.y + area.height - startBounds.y);
+  const maxW = Math.min(
+    WIDGET_BOUNDS.maxWidth,
+    area.x + area.width - startBounds.x
+  );
+  const maxH = Math.min(
+    WIDGET_BOUNDS.maxHeight,
+    area.y + area.height - startBounds.y
+  );
   const minW = Math.min(WIDGET_BOUNDS.minWidth, maxW);
   const minH = Math.min(WIDGET_BOUNDS.minHeight, maxH);
   return {

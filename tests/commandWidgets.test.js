@@ -82,11 +82,32 @@ assert.equal(state.getWidgetBounds("widget_1", hostA), null);
 
 // 3. layout 多屏负坐标与边界裁剪
 const area = { x: -1440, y: 20, width: 1440, height: 880 };
-const first = layout.placeWidget({ width: 300, height: 200 }, area, null, 0);
-const second = layout.placeWidget({ width: 300, height: 200 }, area, null, 1);
+const first = layout.placeWidget({ width: 300, height: 200 }, area, null);
+const second = layout.placeWidget({ width: 300, height: 200 }, area, null, [first]);
 assert.ok(first.x >= area.x && first.x + first.width <= area.x + area.width);
 assert.ok(first.y >= area.y && first.y + first.height <= area.y + area.height);
 assert.notDeepEqual({ x: first.x, y: first.y }, { x: second.x, y: second.y });
+// Regression: the CPU, RAM and network widgets used to overlap by all
+// but 28 px when launched together. Cover mixed sizes and a second column.
+function separate(a, b) {
+  return a.x + a.width <= b.x || b.x + b.width <= a.x ||
+    a.y + a.height <= b.y || b.y + b.height <= a.y;
+}
+const placed = [];
+for (const [width, height] of [[240,160],[320,156],[220,150],[260,180],[280,180],[240,160]]) {
+  const box = layout.placeWidget({width,height}, area, null, placed);
+  assert.ok(placed.every(other => separate(other, box)));
+  assert.ok(box.x >= area.x && box.y >= area.y);
+  assert.ok(box.x + width <= area.x + area.width && box.y + height <= area.y + area.height);
+  placed.push(box);
+}
+assert.equal(placed[0].x + placed[0].width, placed[1].x + placed[1].width);
+assert.ok(placed[4].x < placed[0].x);
+assert.deepEqual(layout.placeWidget(placed[1], area, null, [placed[0], placed[2]]), placed[1]);
+const packed = {x:0, y:0, width:200, height:200};
+const upper = {x:0, y:0, width:200, height:100};
+assert.equal(layout.placeWidget(upper, packed, null, [upper]).y, 100);
+assert.deepEqual(layout.placeWidget(packed, packed, null, [packed]), packed);
 const clamped = layout.fitDrag({ width: 300, height: 200 }, area, { x: -5000, y: 5000 }, { x: 0, y: 0 });
 assert.equal(clamped.x, -1440);
 assert.equal(clamped.y, 700);
@@ -253,7 +274,10 @@ const fullHost = {
       bounds: { x: options.x, y: options.y, width: options.width, height: options.height },
       alwaysOnTop: options.alwaysOnTop,
       webContents: { id: windows.length + 1 },
-      ready,
+      ready() {
+        const senderId = this.webContents.id;
+        ipcRenderer.emit("qc-window-ready" + senderId, {senderId});
+      },
       setBounds(box) {
         this.bounds = box;
       },
@@ -281,12 +305,18 @@ const fullHost = {
   },
 };
 
+const readyModule = { exports: {} };
+vm.runInNewContext(fs.readFileSync(require.resolve("../plugin/lib/host/windowReady"), "utf8"), {
+  module: readyModule,
+  require: (id) => id === "electron" ? {ipcRenderer} : require(id),
+});
 const widgetCtx = {
   require: (id) => {
     if (id === "electron") return { ipcRenderer };
     if (id === "./schema") return schema;
     if (id === "./state") return state;
     if (id === "./layout") return layout;
+    if (id === "../host/windowReady") return readyModule.exports;
     throw new Error("unexpected require: " + id);
   },
   process: { platform: "darwin" },
@@ -324,7 +354,11 @@ const wCmd = {
 };
 widgets.open(wCmd);
 assert.equal(windows.length, 1);
+ipcRenderer.emit("qc-window-ready1", {senderId: 2});
+assert.equal(windows[0].shown, undefined);
 windows[0].ready();
+windows[0].ready();
+assert.equal(sentStates.length, 1);
 assert.equal(windows[0].shown, "inactive");
 assert.equal(sentStates.at(-1).reload, true);
 
@@ -402,6 +436,20 @@ assert.deepEqual(events.slice(-3), [
   ["locate", "widget_demo"],
   ["disable", "widget_demo"],
 ]);
+
+// Reserve saved geometry even when the saved widget is last to launch.
+const commands = Object.fromEntries(["fresh","another","saved"].map(code => [
+  code, {...wCmd, features: {...wCmd.features, code}}
+]));
+state.setWidgetBounds("saved", first, fullHost);
+widgets.sync(commands, Object.keys(commands));
+const batch = windows.slice(-3);
+assert.deepEqual({...batch[0].bounds}, first);
+batch.reverse().forEach(win => win.ready());
+assert.ok(batch.every((w,i) => w.shown && batch.slice(i+1).every(v => separate(w.bounds,v.bounds))));
+assert.equal(state.getWidgetBounds("fresh",fullHost),null);
+assert.deepEqual(state.getWidgetBounds("saved",fullHost),first);
+widgets.closeAll();
 
 console.log("桌面组件 schema、本机状态隔离、布局、规则配置与窗口管理测试通过");
 

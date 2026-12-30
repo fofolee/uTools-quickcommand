@@ -3,6 +3,7 @@ const pinyinMatch = require("pinyin-match");
 
 // 等待 DOM 加载完成
 document.addEventListener("DOMContentLoaded", () => {
+  require("../host/windowReady").announceReady();
   let parentId = null;
   let dialogType = null;
 
@@ -392,6 +393,8 @@ document.addEventListener("DOMContentLoaded", () => {
         // 添加关闭按钮点击事件
         document.getElementById("process-close-btn").onclick = () => {
           ipcRenderer.sendTo(parentId, `process-close-${windowId}`);
+          // The parent may have exited before receiving the close request.
+          setTimeout(() => window.close(), 500);
         };
         break;
     }
