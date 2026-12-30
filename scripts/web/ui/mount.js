@@ -1,3 +1,4 @@
+import { iconMapFn } from "js/icons";
 import { createApp, h, ref } from "vue";
 import { routeLocationKey } from "vue-router";
 import * as quasar from "quasar";
@@ -111,6 +112,6 @@ const app = createApp({
     );
   },
 });
-app.use(Quasar, { components, directives, plugins: { Notify, Dialog } });
+app.use(Quasar, { config: { iconMapFn }, components, directives, plugins: { Notify, Dialog } });
 app.provide(routeLocationKey, { name: "web" });
 app.mount("#q-app");

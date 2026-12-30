@@ -1,7 +1,7 @@
 <template>
   <q-card class="log-center">
     <header class="lc-header row items-center no-wrap">
-      <q-icon name="receipt_long" size="20px" color="primary" />
+      <q-icon name="qc_logs" size="20px" color="primary" />
       <strong class="header-title">日志中心</strong>
       <div class="stat-chips row items-center no-wrap">
         <button

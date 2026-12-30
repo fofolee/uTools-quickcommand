@@ -8,13 +8,13 @@ const outputTypes = {
     ignore: {
         name: "ignore",
         label: "忽略输出并隐藏",
-        icon: "more_horiz",
+        icon: "qc_ignore_hide",
         action: result => null
     },
     nothing: {
         name: "nothing",
         label: "忽略输出且不隐藏",
-        icon: "blur_linear",
+        icon: "qc_ignore_keep",
         action: result => null
     },
     text: {

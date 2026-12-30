@@ -29,7 +29,7 @@
         flat
         dense
         no-caps
-        icon="account_tree"
+        icon="qc_version"
         label="版本"
         :class="{ active: panelView === 'list' }"
         @click="panelView = 'list'"
@@ -101,7 +101,7 @@
         </q-item>
       </q-list>
       <div v-if="!versions.length" class="history-empty">
-        <q-icon name="account_tree" size="38px" />
+        <q-icon name="qc_version" size="38px" />
         <span>尚无代码版本</span>
       </div>
     </q-scroll-area>

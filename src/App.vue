@@ -8,6 +8,7 @@
 </template>
 
 <script>
+import { iconMapFn } from "./js/icons";
 import { defineComponent } from "vue";
 import { colors, setCssVar } from "quasar";
 import { utoolsFull, dbManager } from "./js/utools.js";
@@ -44,6 +45,9 @@ const { migrateStoredAIConfigs } = require("js/aiConfigUtils.js");
 export default defineComponent({
   components: { QuickCommand },
   name: "App",
+  beforeCreate() {
+    this.$q.iconMapFn = iconMapFn;
+  },
   data() {
     return {
       commandManager: useCommandManager(),

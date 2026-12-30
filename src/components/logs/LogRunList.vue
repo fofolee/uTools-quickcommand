@@ -1,7 +1,7 @@
 <template>
   <div class="run-list scroll">
     <div v-if="!runs.length" class="empty-list">
-      <q-icon name="receipt_long" size="24px" class="q-mb-xs" />
+      <q-icon name="qc_logs" size="24px" class="q-mb-xs" />
       <div>暂无运行记录</div>
     </div>
     <button

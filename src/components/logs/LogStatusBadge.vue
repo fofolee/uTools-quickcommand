@@ -23,10 +23,10 @@ const TRIGGER_MAP = {
   manual: { label: "手动", icon: "touch_app" },
   schedule: { label: "定时", icon: "schedule" },
   mcp: { label: "MCP", icon: "smart_toy" },
-  server: { label: "服务", icon: "api" },
+  server: { label: "服务", icon: "qc_service" },
   mainPush: { label: "主框", icon: "search" },
   widget: { label: "组件", icon: "widgets" },
-  dock: { label: "悬浮栏", icon: "picture_in_picture_alt" },
+  dock: { label: "悬浮栏", icon: "qc_dock" },
 };
 
 export default {

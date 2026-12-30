@@ -1,5 +1,5 @@
 <template>
-  <SettingsPanel compact title="环境配置" icon="terminal">
+  <SettingsPanel compact title="环境配置" icon="qc_environment">
     <div class="row items-center">
       <h3>脚本运行环境</h3>
       <span class="local">仅本机</span>

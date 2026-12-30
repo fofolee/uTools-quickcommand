@@ -25,7 +25,7 @@
         <q-btn
           flat
           no-caps
-          icon="auto_awesome"
+          icon="qc_ai"
           label="AI"
           color="primary"
           aria-label="AI 工作台"
@@ -38,7 +38,7 @@
           label="视图"
           :icon="
             views.find((v) => v.value === $root.profile.commandCardStyle)
-              ?.icon || 'dashboard'
+              ?.icon || 'qc_standard'
           "
         >
           <q-menu
@@ -84,7 +84,7 @@
             </q-list>
           </q-menu>
         </q-btn>
-        <q-btn flat icon="groups" label="分享中心" @click="goShareCenter" />
+        <q-btn flat icon="qc_share_center" label="分享中心" @click="goShareCenter" />
         <q-btn
           flat
           icon="menu"
@@ -96,7 +96,7 @@
         <q-btn-group unelevated class="create" color="primary">
           <q-btn
             color="primary"
-            icon="add"
+            icon="qc_command"
             label="新建命令"
             @click="$emit('add-new', 'quickcommand')"
           >
@@ -105,7 +105,7 @@
           <q-btn
             color="primary"
             class="compose"
-            icon="expand_more"
+            icon="qc_flow"
             aria-label="可视化编排"
             @click="$emit('add-new', 'quickcomposer')"
           >
@@ -155,9 +155,9 @@ export default {
     return {
       commandManager: useCommandManager(),
       views: [
-        { value: "normal", icon: "dashboard", label: "标准" },
-        { value: "dense", icon: "apps", label: "高密度" },
-        { value: "mini", icon: "view_comfy", label: "面板" },
+        { value: "normal", icon: "qc_standard", label: "标准" },
+        { value: "dense", icon: "qc_dense", label: "高密度" },
+        { value: "mini", icon: "qc_panel", label: "面板" },
       ],
       isDev: utools.isDev(),
       lastTag: "",
@@ -242,8 +242,13 @@ export default {
 .create :deep(.q-btn) {
   border-radius: 0;
 }
+.create :deep(.q-btn:first-child .block) {
+  position: relative;
+  top: 1px;
+}
 .footer-bar .compose {
-  padding: 0 4px;
+  min-width: 34px;
+  padding: 0 7px;
   border-left: 1px solid #ffffff40;
 }
 .footer-bar .compose :deep(.q-icon) {

@@ -123,7 +123,9 @@ export default {
       return [
         {
           id: "trigger",
-          icon: isWidget ? "web_asset" : "bolt",
+          icon: isWidget
+            ? "qc_widget"
+            : triggerByName ? "qc_trigger" : commandTypes[first?.type || "key"]?.icon || "qc_trigger",
           label: "触发方式",
           summary: isWidget
             ? this.modelValue.widget.alwaysOnTop

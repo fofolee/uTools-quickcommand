@@ -269,7 +269,14 @@ async function checkStartPage(browser) {
   await start.waitFor();
   await page.reload();
   await start.waitFor();
-  assert.equal(await page.locator(".start-entry .q-icon").innerText(), "home");
+  assert.equal(await page.locator(".start-entry .q-icon svg path").count(), 1);
+  assert.ok(await page.evaluate(() => {
+    const map = document.querySelector("#q-app").__vue_app__.config.globalProperties.$q.iconMapFn;
+    return map("delete").icon === map("delete_outline").icon &&
+      map("auto_awesome").icon === map("smart_toy").icon &&
+      map("push_pin").icon !== map("push_pin_outline").icon &&
+      map("img:custom.png") === undefined;
+  }));
   assert.equal(await start.locator(".path").count(), 3);
   assert.equal(await start.locator(".link").count(), 3);
   assert.equal(await start.locator(".title svg").count(), 3);
@@ -342,6 +349,7 @@ async function checkStartPage(browser) {
       await page.setViewportSize({ width: 1280, height: 800 });
     }
     await page.waitForSelector(selector);
+    assert.equal(await page.locator(".command-config .run .q-icon svg").count(), 1);
     if (entry === "新建流程") {
       const auto = page.locator(".field .dock [role=checkbox]");
       assert.equal(await auto.getAttribute("aria-checked"), "true");
@@ -422,6 +430,11 @@ async function checkStartPage(browser) {
       .evaluate(
         (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length
       );
+  const createIcons = await page.locator(".footer-bar .create .q-icon svg").evaluateAll(
+    (icons) => icons.map((svg) => svg.innerHTML)
+  );
+  assert.equal(createIcons.length, 2);
+  assert.notEqual(createIcons[0], createIcons[1]);
   const chooseView = async (name) => {
     await page.locator(".footer-bar").getByText("视图").click();
     await page.locator(".q-menu").getByText(name).first().click();
@@ -502,6 +515,7 @@ async function checkStartPage(browser) {
   await page.reload();
   const flow = start.locator(".quickcomposer");
   await flow.getByText("first", { exact: true }).waitFor();
+  assert.equal(await flow.locator(".link .q-icon svg").first().innerHTML(), createIcons[1]);
   await flow.locator(".next").click();
   await page.locator(".q-menu").getByText("second", { exact: true }).click();
   await page.waitForSelector(".composer-canvas.editor");

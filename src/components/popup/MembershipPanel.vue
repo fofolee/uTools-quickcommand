@@ -106,10 +106,10 @@
 import { trialMinutes } from "../../../plugin/lib/dock/settings";
 
 const rows = [
-  ["terminal", "命令创建与运行", "完整使用", "完整使用"],
-  ["picture_in_picture_alt", "桌面悬浮栏", `每次试用 ${trialMinutes} 分钟`, "不限时使用，可随插件启动"],
-  ["palette", "主题工作室", "免费预览", "应用与保存"],
-  ["dashboard_customize", "命令卡片", "经典样式与三种视图", "自定义样式与显示信息"],
+  ["qc_command", "命令创建与运行", "完整使用", "完整使用"],
+  ["qc_dock", "桌面悬浮栏", `每次试用 ${trialMinutes} 分钟`, "不限时使用，可随插件启动"],
+  ["qc_appearance", "主题工作室", "免费预览", "应用与保存"],
+  ["qc_standard", "命令卡片", "经典样式与三种视图", "自定义样式与显示信息"],
   ["wallpaper", "主色与壁纸", "默认外观", "自定义明暗壁纸与主色"],
   ["blur_on", "玻璃效果", "标准背景", "亚克力与面板模糊"],
   ["label_outline", "标签栏", "标准布局", "标准或紧凑布局"],

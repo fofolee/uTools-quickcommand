@@ -19,14 +19,16 @@
           stroke-width="4"
         />
       </g>
-      <path
-        d="M99 40h43q9 0 9 9v21q0 8-9 8v10l-14-10H99q-9 0-9-8V49q0-9 9-9Z"
-        fill="var(--action)"
-      />
-      <path
-        d="M120 46q1 11 13 13-12 1-13 13-2-12-13-13 11-2 13-13"
-        fill="#fff"
-      />
+      <g transform="translate(88 24) scale(2.7)">
+        <path
+          :d="botFrame"
+          fill="var(--action)"
+          stroke="var(--action)"
+          stroke-width="1.25"
+        />
+        <path :d="botFace" fill="#fff" />
+        <circle cx="12" cy="3" r="1.45" fill="var(--action)" />
+      </g>
       <path
         d="M146 11q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"
         fill="#f9ad32"
@@ -52,7 +54,11 @@
         stroke-width="4"
       />
       <rect x="124" y="54" width="33" height="33" rx="10" fill="#18b28b" />
-      <path d="m137 63 11 7.5-11 7.5Z" fill="#fff" />
+      <path
+        :d="playPath"
+        transform="translate(128 59) scale(.95)"
+        fill="#fff"
+      />
     </g>
     <g v-else>
       <path
@@ -61,7 +67,7 @@
         stroke-width="3"
       />
       <rect x="27" y="31" width="38" height="38" rx="11" fill="var(--action)" />
-      <path d="M43 41 55 50 43 59Z" fill="#fff" />
+      <path :d="playPath" transform="translate(32 37) scale(1.1)" fill="#fff" />
       <rect
         color="#23b38e"
         x="113"
@@ -87,6 +93,7 @@
   </svg>
 </template>
 <script setup>
+import { botFace, botFrame, playPath } from "js/icons";
 defineProps({ type: String });
 </script>
 <style scoped>

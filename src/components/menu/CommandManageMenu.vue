@@ -7,7 +7,7 @@
       @click="importCommand(importCommandFromFile())"
     >
       <q-item-section side>
-        <q-icon name="text_snippet" />
+        <q-icon name="qc_import" />
       </q-item-section>
       <q-item-section>从文件导入命令</q-item-section>
     </q-item>
@@ -24,20 +24,20 @@
     <!-- 导出 -->
     <q-item clickable v-close-popup @click="exportAllCommands">
       <q-item-section side>
-        <q-icon name="file_upload" />
+        <q-icon name="qc_export" />
       </q-item-section>
       <q-item-section>导出所有命令</q-item-section>
     </q-item>
     <template v-if="commandManager.state.activePageTag">
       <q-item clickable v-close-popup @click="setPageEnabled(true)">
         <q-item-section side>
-          <q-icon name="checklist_rtl" />
+          <q-icon name="qc_enable_all" />
         </q-item-section>
         <q-item-section>启用本页所有命令</q-item-section>
       </q-item>
       <q-item clickable v-close-popup @click="setPageEnabled(false)">
         <q-item-section side>
-          <q-icon name="remove_done" />
+          <q-icon name="qc_disable_all" />
         </q-item-section>
         <q-item-section>禁用本页所有命令</q-item-section>
       </q-item>
@@ -50,7 +50,7 @@
       @click="clearAllCommands"
     >
       <q-item-section side>
-        <TrashIcon bulk class="text-negative" />
+        <q-icon name="delete_sweep" size="18px" color="negative" />
       </q-item-section>
       <q-item-section>清空数据</q-item-section>
     </q-item>
@@ -58,11 +58,9 @@
 </template>
 
 <script>
-import TrashIcon from "components/common/TrashIcon.vue";
 import { useCommandManager } from "src/js/commandManager";
 
 export default {
-  components: { TrashIcon },
   name: "CommandManageMenu",
   data() {
     return {

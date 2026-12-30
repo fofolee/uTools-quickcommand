@@ -2,7 +2,7 @@
     <q-list>
       <q-item>
         <q-item-section side>
-          <q-icon name="folder_special" />
+          <q-icon name="qc_file_favorite" />
         </q-item-section>
         <q-input
           dense
@@ -34,7 +34,7 @@
       </q-item>
       <q-item>
         <q-item-section side>
-          <q-icon name="bookmarks" />
+          <q-icon name="qc_url_favorite" />
         </q-item-section>
         <q-input
           dense
@@ -66,7 +66,7 @@
       </q-item>
       <q-item>
         <q-item-section side>
-          <q-icon name="drive_file_rename_outline" />
+          <q-icon name="qc_alias" />
         </q-item-section>
         <q-input
           dense
@@ -94,7 +94,7 @@
       </q-item>
       <q-item>
         <q-item-section side>
-          <q-icon name="api" />
+          <q-icon name="qc_service" />
         </q-item-section>
         <q-field dense outlined class="col">
           <template v-slot:control>
@@ -123,7 +123,7 @@
       </q-item>
       <q-item>
         <q-item-section side>
-          <q-icon name="code" />
+          <q-icon name="qc_command" />
         </q-item-section>
         <q-field dense outlined class="col">
           <template v-slot:control>
@@ -149,7 +149,7 @@
       </q-item>
       <q-item>
         <q-item-section side>
-          <q-icon name="view_timeline" />
+          <q-icon name="qc_flow" />
         </q-item-section>
         <q-field dense outlined class="col">
           <template v-slot:control>

@@ -43,7 +43,7 @@
       v-if="currentCommand.program === 'quickcommand'"
       flat
       dense
-      icon="account_tree"
+      icon="qc_flow"
       label="编排"
       @click="$emit('action', 'show-composer')"
     />

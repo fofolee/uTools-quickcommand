@@ -72,9 +72,9 @@ const platform = computed(() => {
     : list.map((k) => platforms[k]?.label || k).join(" / ");
 });
 const triggerIcon = computed(() => {
-  if (isWidget.value) return "web_asset";
+  if (isWidget.value) return "qc_widget";
   const type = rules.value[0]?.type || "key";
-  return { key: "keyboard", over: "text_fields" }[type] || types[type]?.icon;
+  return types[type]?.icon;
 });
 function describe(rule) {
   if (typeof rule === "string")

@@ -32,7 +32,7 @@
               flat
               dense
               no-caps
-              icon="bolt"
+              icon="qc_trigger"
               label="搜索与规则"
               :aria-pressed="!isWidget"
               @click="setWidgetMode(false)"
@@ -47,7 +47,7 @@
                 flat
                 dense
                 no-caps
-                icon="web_asset"
+                icon="qc_widget"
                 label="桌面组件"
                 :disable="modelValue.program === 'quickcomposer'"
                 :aria-pressed="isWidget"

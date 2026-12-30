@@ -45,7 +45,7 @@
     <q-btn-group unelevated class="button-group" :class="{ 'quickcommand-tools': currentCommand.program === 'quickcommand' }">
       <template v-if="currentCommand.program === 'quickcommand'">
         <q-btn
-          v-for="(item, index) in ['help_center', 'view_timeline']"
+          v-for="(item, index) in ['qc_docs', 'qc_flow']"
           :key="index"
           dense
           flat

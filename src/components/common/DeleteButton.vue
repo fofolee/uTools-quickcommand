@@ -6,15 +6,13 @@
     :class="{ labeled: label }"
     :aria-label="title || label"
   >
-    <TrashIcon :bulk="bulk" />
+    <q-icon class="trash-icon" :name="bulk ? 'delete_sweep' : 'delete'" />
     <span v-if="label">{{ label }}</span>
     <q-tooltip v-if="title">{{ title }}</q-tooltip>
   </q-btn>
 </template>
 
 <script setup>
-import TrashIcon from "./TrashIcon.vue";
-
 defineProps({ label: String, title: String, bulk: Boolean });
 </script>
 

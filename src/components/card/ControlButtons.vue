@@ -67,7 +67,7 @@
               @click="toggleHomePin('cmd:' + featureCode)"
             >
               <q-item-section side>
-                <q-icon :name="pinned ? 'bookmark' : 'bookmark_border'" :color="pinned ? 'primary' : undefined" />
+                <q-icon :name="pinned ? 'push_pin' : 'push_pin_outline'" :color="pinned ? 'primary' : undefined" />
               </q-item-section>
               <q-item-section>{{
                 pinned ? "取消首页固定" : "固定到首页"
@@ -76,21 +76,21 @@
             <template v-if="canEdit">
               <q-item clickable v-close-popup @click="exportCommandFile">
                 <q-item-section side>
-                  <q-icon name="save" />
+                  <q-icon name="qc_export" />
                 </q-item-section>
                 <q-item-section>导出</q-item-section>
               </q-item>
 
               <q-item clickable v-close-popup @click="exportCommandRaw">
                 <q-item-section side>
-                  <q-icon name="content_paste_go" />
+                  <q-icon name="content_copy" />
                 </q-item-section>
                 <q-item-section>复制到剪贴板</q-item-section>
               </q-item>
 
               <q-item clickable v-close-popup @click="createCommandCopy">
                 <q-item-section side>
-                  <q-icon name="file_copy" />
+                  <q-icon name="qc_duplicate" />
                 </q-item-section>
                 <q-item-section>创建命令副本</q-item-section>
               </q-item>
@@ -128,7 +128,7 @@
                 class="text-negative"
                 @click="removeCommand"
                 ><q-item-section side
-                  ><TrashIcon class="text-negative" /></q-item-section
+                  ><q-icon name="delete" color="negative" /></q-item-section
                 ><q-item-section>删除命令</q-item-section></q-item
               >
             </template>
@@ -159,7 +159,6 @@
 <script>
 import { shareCommand as forSharing } from "js/composer/core/passwords";
 import { homePins, toggleHomePin } from "js/homePins";
-import TrashIcon from "components/common/TrashIcon.vue";
 import { supportsPlatform } from "js/commandDock";
 import { isWidgetCommand } from "js/commandRules";
 import CrontabSetting from "components/popup/CrontabSetting";
@@ -169,7 +168,6 @@ export default {
     return { homePins, toggleHomePin };
   },
   components: {
-    TrashIcon,
     CrontabSetting,
   },
   props: {
@@ -299,8 +297,7 @@ export default {
 .card-actions-menu :deep(.q-item__section--side) {
   padding-right: 10px;
 }
-.card-actions-menu :deep(.q-icon),
-.card-actions-menu :deep(.trash-icon) {
+.card-actions-menu :deep(.q-icon) {
   width: 16px;
   height: 16px;
   font-size: 16px;

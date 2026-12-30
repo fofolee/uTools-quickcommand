@@ -77,7 +77,7 @@
                     round
                     dense
                     size="sm"
-                    :icon="has(opt) ? 'bookmark' : 'bookmark_border'"
+                    :icon="has(opt) ? 'push_pin' : 'push_pin_outline'"
                     :color="has(opt) ? 'primary' : undefined"
                     :aria-label="pinLabel(opt)"
                     @mousedown.prevent
@@ -148,7 +148,7 @@
             title="取消固定"
             @click="toggleHomePin(opt.key)"
           >
-            <q-icon name="bookmark" color="primary" />
+            <q-icon name="push_pin" color="primary" />
           </button>
         </div>
       </div>
@@ -350,7 +350,7 @@ function recentCommands(composer) {
   return ids.slice(0, 5).map((id) => ({
     id,
     label: props.commands[id].features.explain,
-    icon: composer ? "account_tree" : "code",
+    icon: composer ? "qc_flow" : "qc_command",
     open: () => emit("edit", id),
   }));
 }
@@ -423,7 +423,7 @@ const paths = computed(() => [
       ["获取下载目录", 'utools.getPath("downloads")'],
       ["获取鼠标位置", "utools.getCursorScreenPoint()"],
     ].map(([label, expr]) => ({
-      icon: "code",
+      icon: "qc_command",
       label,
       open: () =>
         emit("create", "quickcommand", { cmd: "console.log(" + expr + ");" }),
