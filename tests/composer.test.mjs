@@ -1031,3 +1031,78 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   }
   assert.deepEqual(layout(items).nodes, normal);
 }
+// macOS 录制：弹窗控件按名称回放，搜索和结果行共享输入变量。
+{
+  const actions = [];
+  const win = {
+    app: "Microsoft Edge",
+    id: "com.microsoft.edgemac",
+    windowTitle: "历史记录",
+  };
+  const record = (event) =>
+    appendAction(actions, { time: actions.length * 500, ...event });
+  record({ kind: "focus", app: win.id, windowId: 4321 });
+  record({
+    kind: "element",
+    target: { op: "pressButton", app: win.app, id: win.id, name: "历史记录" },
+  });
+  record({
+    kind: "element",
+    target: {
+      ...win,
+      op: "clickElement",
+      kind: "AXTabButton",
+      name: "全部",
+      index: 1,
+    },
+  });
+  record({ kind: "mouse", button: "Click", x: 30, y: 10, inputTarget: true });
+  for (const value of ["火", "火山"])
+    record({
+      kind: "text",
+      selector: "field2",
+      parameter: "inputText",
+      value,
+      target: { ...win, op: "fillInput", name: "搜索历史记录", index: 1 },
+    });
+  record({
+    kind: "element",
+    readPage: true,
+    target: {
+      ...win,
+      op: "clickRow",
+      index: 1,
+      filtered: true,
+      source: "field2",
+      link: true,
+    },
+  });
+  assert.equal(actions.length, 5);
+  const build = () => buildSteps(actions, "", recordingContext, find);
+  const { commands, variables } = build();
+  const flows = upgrade([{ commands, customVariables: variables }], find);
+  const n = flows[0].nodes;
+  assert.deepEqual(
+    n.map((v) => v.op?.split(".").pop() || v.kind),
+    [
+      "launch",
+      "pressButton",
+      "waitElement",
+      "clickElement",
+      "fillInput",
+      "clickRow",
+      "readPage",
+      "return",
+    ]
+  );
+  assert.equal(n[1].inputs[2].value, true);
+  assert.equal(n[4].inputs[3].source, flows[0].locals[0].id);
+  assert.equal(n[5].inputs[2].source, n[4].inputs[3].source);
+  assert.equal(n[6].inputs[1].source, n[5].output.id);
+  assert.equal(n[7].input.source, n[6].output.id);
+  assert(!generateFlowsCode(flows).includes("mouseClick"));
+  actions[4].readPage = false;
+  assert.equal(build().commands.length, 6);
+  actions[3].skip = true;
+  assert.throws(build, /筛选/);
+}

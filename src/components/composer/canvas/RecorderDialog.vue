@@ -81,7 +81,13 @@
               <div>
                 <b>先分离插件窗口，再切换到目标应用</b>
                 <p v-if="platform === 'darwin'">
-                  请为 uTools 开启「输入监控」和「辅助功能」权限。
+                  请开启「输入监控」和「辅助功能」。录制文字请先点击空输入框。
+                  <br />
+                  <q-checkbox
+                    dense
+                    v-model="elements"
+                    label="优先识别窗口元素，无法识别时保留坐标"
+                  />
                 </p>
                 <p v-else-if="platform === 'win32'">
                   首次使用会在本机通过 .NET Framework 编译录制器。
@@ -148,6 +154,11 @@
               >
             </q-btn>
           </div>
+          <q-checkbox
+            v-if="!busy && lastLink"
+            v-model="lastLink.readPage"
+            label="读取并返回最后点击的浏览器页面信息"
+          />
           <div class="review" ref="review">
             <div
               v-for="(e, i) in events"
@@ -172,6 +183,7 @@
                 v-if="
                   mode === 'desktop' &&
                   !busy &&
+                  !e.target &&
                   i > 0 &&
                   e.time - events[i - 1].time >= 250
                 "
@@ -313,6 +325,7 @@ import { startBrowser } from "js/composer/recording/browser";
 import { lookup } from "js/composer/catalog";
 import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 const platform = window.processPlatform;
+const elements = ref(true);
 const canReadText = ["darwin", "win32"].includes(platform);
 const review = ref();
 const playback = shallowRef(null),
@@ -333,6 +346,7 @@ const modes = [
   },
 ];
 const icons = {
+  element: "my_location",
   focus: "web_asset",
   mouse: "mouse",
   control: "touch_app",
@@ -373,6 +387,13 @@ const mode = ref("desktop"),
   seconds = ref(0),
   error = ref(""),
   events = ref([]);
+const lastLink = computed(() => {
+  const e = events.value.filter((x) => !x.skip).at(-1);
+  return e?.target?.link &&
+    ["com.microsoft.edgemac", "com.google.Chrome"].includes(e.target.id)
+    ? e
+    : null;
+});
 const count = computed(() => events.value.filter((e) => !e.skip).length);
 let cancel,
   timer,
@@ -380,6 +401,22 @@ let cancel,
 function describe(e) {
   if (e.kind === "manual")
     return "密码变量" + (e.selector ? " " + e.selector : "");
+  if (e.target) {
+    const t = e.target;
+    const action = {
+      fillInput: "填写",
+      clickRow: "点击列表行",
+      pressButton: "点击按钮",
+      clickElement: "点击元素",
+    }[t.op];
+    return (
+      action +
+      " · " +
+      (t.windowTitle || t.app) +
+      " / " +
+      (t.op === "clickRow" ? "第 " + t.index + " 条匹配行" : t.name)
+    );
+  }
   if (e.kind === "text") return "输入文字";
   if (e.kind === "scroll")
     return `${e.selector || "页面"}滚动到 (${e.x}, ${e.y})`;
@@ -410,6 +447,7 @@ function start() {
     if (epoch !== token || !busy.value) return;
     appendAction(events.value, {
       ...event,
+      ...(event.target?.link ? { readPage: false } : {}),
       ...(event.kind === "manual" ? { slot: id() } : {}),
       skip: false,
       skipWait: false,
@@ -439,6 +477,7 @@ function start() {
         throw Error("桌面录制需要重新加载快捷命令插件的 preload");
       cancel = window.workflowRecorder.start(append, end, {
         text: canReadText,
+        elements: platform === "darwin" && elements.value,
       });
     }
     if (epoch !== token) return;
@@ -503,6 +542,18 @@ function stopReplay() {
 }
 async function replay() {
   if (playback.value || !count.value || thinking.value) return;
+  const clicks = events.value.filter((e) => !e.skip && e.kind === "mouse");
+  if (
+    platform === "darwin" &&
+    elements.value &&
+    clicks.length &&
+    !window.confirm(
+      "选中动作包含 " +
+        clicks.length +
+        " 次坐标点击，窗口移动可能导致误操作。已核对并继续回放？"
+    )
+  )
+    return;
   error.value = status.value = "";
   let context;
   try {

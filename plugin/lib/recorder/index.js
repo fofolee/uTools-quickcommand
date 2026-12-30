@@ -5,7 +5,7 @@ const readline = require("readline");
 const { promisify } = require("util");
 
 // Only the foreground UI owns the recorder. No service, startup hooks or files of recorded actions.
-async function adapter(target, text = false) {
+async function adapter(target, text = false, elements = false) {
   const dir = __dirname;
   const arg = target ? JSON.stringify(target) : "";
   switch (process.platform) {
@@ -16,7 +16,15 @@ async function adapter(target, text = false) {
           "-l",
           "JavaScript",
           "-e",
-          fs.readFileSync(path.join(dir, "mac.jxa"), "utf8"),
+          (!elements
+            ? ""
+            : `const controls = (() => {
+            ${fs.readFileSync(
+              path.join(dir, "../quickcomposer/macos/controls.jxa"),
+              "utf8"
+            )}
+            return {hoverTarget, pickedFields, text};
+          })();\n`) + fs.readFileSync(path.join(dir, "mac.jxa"), "utf8"),
           arg,
           text ? "text" : "",
         ],
@@ -64,7 +72,7 @@ function start(onAction, onEnd, options = {}) {
     onEnd(reason);
   }
   active = () => finish("");
-  adapter(null, options.text === true)
+  adapter(null, options.text === true, options.elements === true)
     .then(([file, args]) => {
       if (finished) return;
       child = spawn(file, args, {

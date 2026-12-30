@@ -5,6 +5,8 @@ import { newVarInputVal as input } from "../varInputValManager.js";
 export function appendAction(events, e) {
   const action = { time: Date.now(), ...e };
   const prev = events.at(-1);
+  if (action.kind === "text" && action.target && prev?.inputTarget)
+    events.pop();
   if (prev?.kind === action.kind) {
     if (
       action.kind === "scroll" &&
@@ -82,9 +84,21 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     variables.push({ name, type: "var", value: JSON.stringify(e.value) });
     return input("var", name);
   }
-  let last;
-  for (const e of events) {
-    if (e.skip) continue;
+  function output(base) {
+    let name = base,
+      i = 2;
+    while (names.has(name)) name = base + i++;
+    names.add(name);
+    commands.at(-1).outputVariable = { name };
+    return input("var", name);
+  }
+  function mac(op, args, note) {
+    add("quickcomposer.macos.tools." + op, args, undefined, note);
+    Object.assign(commands.at(-1), { asyncMode: "await", userComments: note });
+  }
+  let last, search;
+  const selected = events.filter((e) => !e.skip);
+  for (const [i, e] of selected.entries()) {
     const gap = last ? Math.min(1000, Math.max(0, e.time - last.time)) : 0;
     last = e;
     if (url) {
@@ -115,6 +129,67 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
         value: fill ? "value" : e.kind,
         args,
       });
+      continue;
+    }
+    const t = e.target,
+      next = selected[i + 1]?.target;
+    if (
+      e.kind === "focus" &&
+      next?.id === e.app &&
+      e.app &&
+      /^[\p{L}\p{N} ._-]+$/u.test(next.app)
+    ) {
+      add(
+        "quickcomposer.macos.app.getFrontmost",
+        [next.app],
+        undefined,
+        next.app
+      );
+      Object.assign(commands.at(-1), {
+        subCommand: "quickcomposer.macos.app.launch",
+        label: "启动应用",
+        asyncMode: "await",
+        userComments: next.app,
+      });
+      continue;
+    }
+    if (t && (e.kind === "element" || e.kind === "text")) {
+      const win = [t.app, t.windowTitle];
+      if (t.op === "pressButton") {
+        mac(
+          t.op,
+          [t.app, t.name, next?.windowTitle === t.name && next.id === t.id],
+          t.name
+        );
+      } else if (t.op === "clickElement") {
+        const args = [...win, t.kind, t.name, t.index];
+        if (t.windowTitle) mac("waitElement", args, t.name);
+        mac(t.op, args, t.name);
+      } else if (t.op === "fillInput") {
+        const value = parameter(e);
+        search = { value, target: t, source: e.selector };
+        mac(t.op, [...win, t.name, value, t.index], t.name);
+      } else if (t.op === "clickRow") {
+        if (
+          t.filtered &&
+          (!search ||
+            search.source !== t.source ||
+            search.target.id !== t.id ||
+            search.target.windowTitle !== t.windowTitle)
+        )
+          throw Error("请同时勾选列表筛选对应的输入步骤");
+        mac(
+          t.op,
+          [...win, t.filtered ? search.value : "", t.index],
+          "第 " + t.index + " 条匹配行"
+        );
+        if (e.readPage && e === selected.at(-1)) {
+          const row = output("selectedRow");
+          mac("readPage", [t.app, row], "核对所点击的网址");
+          const page = output("pageInfo");
+          add("return", { returnValue: page });
+        }
+      }
       continue;
     }
     if (gap >= 250 && !e.skipWait)

@@ -75,6 +75,31 @@ function field(pid){
  const text=ObjC.unwrap(ObjC.castRefToObject(value))
  if(typeof text==='string' && text.length<=4096)return {el,text}
 }
+// Resolve before mouse-down: opening a popup or following a link destroys the hit.
+function inspectPoint(x,y,pid,query){
+ const point=$.CGPointMake(x,y)
+ for(const mode of ['fillInput','clickRow','clickElement','pressButton']){
+   try{
+     const hit=controls.hoverTarget(mode,point)
+     if(!hit||hit.pid!==pid)continue
+     if(hit.kind==='AXStaticText')continue
+     const filter=mode==='clickRow' && query && hit.name.includes(query)?query:''
+     const op=hit.kind==='AXButton'?'pressButton':mode
+     let fields
+     try{fields=controls.pickedFields(op,hit,filter)}
+     catch(e){
+       if(op!=='pressButton')throw e
+       return {op:'clickElement',...controls.pickedFields('clickElement',hit,'')}
+     }
+     if(mode==='clickRow'){
+       fields.link=/https?:\/\/[^\s]+$/.test(hit.name)
+       fields.filtered=!!filter
+       delete fields.name
+     }
+     return {op,...fields}
+   }catch(_){}
+ }
+}
 function run(args){
  if(args[0]){
    const target=JSON.parse(args[0])
@@ -90,8 +115,10 @@ function run(args){
    if(target.windowId)raiseWindow(app.processIdentifier,String(target.windowId))
    return
  }
+ const elements=typeof controls!=='undefined'
  const textEnabled=args[1]==='text'
  if(textEnabled&&!$.AXIsProcessTrusted())throw Error('请为 uTools 开启辅助功能权限后再录制')
+ let cached,query="",inputTarget
  let tracking=null,armUntil=0,nextRead=0,fieldId=0
  const keys={36:'enter',76:'enter',48:'tab',53:'escape',123:'left',124:'right',125:'down',126:'up'}
  const shortcuts={0:'a',6:'z',7:'x',8:'c',9:'v',1:'s',3:'f'}
@@ -112,16 +139,29 @@ function run(args){
    const front=$.NSWorkspace.sharedWorkspace.frontmostApplication
    const app=ObjC.unwrap(front.bundleIdentifier)
    const skip=!app||/utools/i.test(app)
-   if(skip||app!==lastApp){tracking=null;armUntil=0}
+   if(skip||app!==lastApp){tracking=null;armUntil=0;cached=null;query="";inputTarget=null}
    if(!skip && (app!==lastApp||Date.now()>=nextCheck)){
      const win=visibleWindows(front.processIdentifier)[0]
      const id=win?win.kCGWindowNumber:0
-     if(app!==lastApp || (id&&windowId!==id))send({kind:'focus',app,windowId:id})
-     windowId=id
+     // Temporary popovers have short-lived CG window numbers.
+     const changed=app!==lastApp
+     if(changed || (id&&windowId!==id)){
+       const focused=attribute($.AXUIElementCreateApplication(front.processIdentifier),'AXFocusedWindow')
+       if(changed || !elements || !focused || controls.text(ObjC.castRefToObject(focused),'AXSubrole')!=='AXUnknown'){
+         send({kind:'focus',app,windowId:id})
+         windowId=id
+       }
+     }
      nextCheck=Date.now()+250
    }
    lastApp=app
    const current={}
+   const p=$.NSEvent.mouseLocation
+   const x=Math.round(p.x),y=Math.round($.NSScreen.screens.firstObject.frame.size.height-p.y)
+   if(!skip && elements && (!cached||cached.x!==x||cached.y!==y||Date.now()-cached.time>350)){
+     const target=inspectPoint(x,y,front.processIdentifier,query)
+     cached={x,y,time:Date.now(),target}
+   }
    for(let b=0;b<2;b++){
      const key='mouse'+b
      current[key]=Boolean($.CGEventSourceButtonState(1,b))
@@ -133,11 +173,16 @@ function run(args){
        tracking=null
        armUntil=textEnabled&&!b?Date.now()+600:0
        nextRead=Date.now()+45
-       const p=$.NSEvent.mouseLocation
-       const x=Math.round(p.x),y=Math.round($.NSScreen.screens.firstObject.frame.size.height-p.y)
-       const selector=!b&&button(x,y)
-       if(selector)send({kind:'control',app,selector})
+       const target=!b&&cached&&cached.target
+       cached=null
+       inputTarget=target&&target.op==='fillInput'?target:null
+       const selector=!target&&!b&&button(x,y)
+       if(target&&target.filtered)target.source='field'+fieldId
+       if(inputTarget)send({kind:'mouse',button:'Click',x,y,inputTarget:true})
+       else if(target)send({kind:'element',target})
+       else if(selector)send({kind:'control',app,selector})
        else send({kind:'mouse',button:b?'RightClick':'Click',x,y})
+       query=""
      }
    }
    if(!skip && (tracking||Date.now()<armUntil) && Date.now()>=nextRead){
@@ -148,12 +193,13 @@ function run(args){
          if(!f||f.manual||!$.CFEqual(tracking.el,f.el))tracking=null
          else if(f.text!==tracking.text){
            tracking.text=f.text
-           send({kind:'text',selector:'field'+fieldId,value:f.text})
+           query=tracking.target?f.text:""; cached=null
+           send({kind:'text',selector:'field'+fieldId,value:f.text,target:tracking.target})
          }
        }else if(f){
          armUntil=0
          if(f.manual)send({kind:'manual'})
-         else if(f.text===''){tracking=f;fieldId++}
+         else if(f.text===''){tracking=f;fieldId++; tracking.target=inputTarget;inputTarget=null}
        }
      }catch(_){tracking=null;armUntil=0}
    }
@@ -168,7 +214,7 @@ function run(args){
    for(const [k,flags] of pending){
      if(!skip){
        if(allowed[k]==='tab'||allowed[k]==='enter'||allowed[k]==='escape'){
-         tracking=null
+         tracking=null;inputTarget=null
          armUntil=textEnabled&&allowed[k]==='tab'?Date.now()+600:0
          nextRead=Date.now()+60
        }else if(tracking){
