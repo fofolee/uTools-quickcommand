@@ -4,8 +4,10 @@
     :data-skin="appearance.preset"
     :data-hidden="appearance.hidden.join(' ')"
     :style="{
+      '--columns': cardStyle.columns,
+      '--min-card-width': cardStyle.minWidth || '100%',
       '--card-radius': appearance.radius + 'px',
-      '--card-padding': appearance.gap / 2 + 'px',
+      '--card-padding': cardGap / 2 + 'px',
       bottom: footerBarHeight,
       left: tabBarWidth,
     }"
@@ -30,7 +32,7 @@
           @update:model-value="handleCommandsReorder"
           :component-data="{
             type: 'div',
-            class: 'row center command-items',
+            class: 'command-items',
           }"
           item-key="features.code"
           handle=".q-card"
@@ -39,16 +41,17 @@
           <template #item="{ element: commandInfo }">
             <div
               :key="commandInfo.features.code"
-              :style="{ width: cardStyle.width }"
-              :class="{ 'no-transition': revealHidden }"
               class="relative-position q-pa-sm command-item"
             >
               <CommandCard
                 :commandInfo="commandInfo"
-                :isCommandActivated="
-                  activatedQuickCommandFeatureCodes.includes(
-                    commandInfo.features.code
-                  )
+                v-if="
+                  cardStyle.code !== 1 ||
+                  runnable.has(commandInfo.features.code)
+                "
+                :isCommandActivated="enabled.has(commandInfo.features.code)"
+                :canRunInConfigurationPage="
+                  runnable.has(commandInfo.features.code)
                 "
                 :cardStyle="cardStyle"
                 @commandChanged="$emit('command-changed', $event)"
@@ -62,7 +65,11 @@
 </template>
 
 <script>
-import { activeCardAppearance } from "js/options/cardAppearance";
+import { canLaunch } from "js/commandDock";
+import {
+  activeCardAppearance,
+  defaultCardAppearance,
+} from "js/options/cardAppearance";
 import CommandCard from "components/CommandCard.vue";
 import draggable from "vuedraggable";
 import { useCommandManager } from "js/commandManager.js";
@@ -79,22 +86,10 @@ export default {
       commandManager: useCommandManager(),
       revealHidden: false,
       cardStyleSheet: {
-        mini: {
-          width: "20%",
-          code: 1,
-        },
-        dense: {
-          width: "33%",
-          code: 2,
-        },
-        normal: {
-          width: "50%",
-          code: 3,
-        },
-        large: {
-          width: "100%",
-          code: 4,
-        },
+        mini: { columns: 5, minWidth: "clamp(158px, 6.6vw, 170px)", code: 1 },
+        dense: { columns: 3, minWidth: "265px", code: 2 },
+        normal: { columns: 2, minWidth: "344px", code: 3 },
+        large: { columns: 1, code: 4 },
       },
     };
   },
@@ -109,6 +104,15 @@ export default {
     },
   },
   watch: {
+    "searchResults.length"(count) {
+      this.$emit("search-count", count);
+    },
+    visibleCount: {
+      immediate: true,
+      handler(count) {
+        this.$emit("count", count);
+      },
+    },
     currentTag() {
       this.revealHidden = false;
     },
@@ -120,8 +124,18 @@ export default {
     appearance() {
       return activeCardAppearance(this.$root);
     },
+    cardGap() {
+      if (
+        this.appearance === defaultCardAppearance &&
+        this.$q.screen.width >= 1400
+      )
+        return 20;
+      return this.appearance.gap;
+    },
     cardStyle() {
-      return this.cardStyleSheet[this.revealHidden ? "normal" : this.$root.profile.commandCardStyle];
+      return this.cardStyleSheet[
+        this.revealHidden ? "normal" : this.$root.profile.commandCardStyle
+      ];
     },
     currentTag: {
       get() {
@@ -134,8 +148,22 @@ export default {
     allQuickCommandTags() {
       return this.commandManager.state.allQuickCommandTags;
     },
-    activatedQuickCommandFeatureCodes() {
-      return this.commandManager.state.activatedQuickCommandFeatureCodes;
+    enabled() {
+      return new Set(
+        this.commandManager.state.activatedQuickCommandFeatureCodes
+      );
+    },
+    runnable() {
+      return new Set(
+        this.currentTagQuickCommands
+          .filter((cmd) => canLaunch(cmd, this.enabled.has(cmd.features.code)))
+          .map((cmd) => cmd.features.code)
+      );
+    },
+    visibleCount() {
+      return this.cardStyle.code === 1
+        ? this.runnable.size
+        : this.currentTagQuickCommands.length;
     },
     commandSearchKeyword() {
       return this.commandManager.state.commandSearchKeyword;
@@ -143,9 +171,31 @@ export default {
     allQuickCommands() {
       return this.commandManager.state.allQuickCommands;
     },
+    searchResults() {
+      if (!this.commandSearchKeyword || this.commandSearchKeyword.length < 2)
+        return [];
+      const results = [];
+      for (const command of Object.values(this.allQuickCommands)) {
+        const { explain } = command.features;
+        const match = window.pinyinMatch.match(
+          explain,
+          this.commandSearchKeyword
+        );
+        if (!match) continue;
+        const copy = window.lodashM.cloneDeep(command);
+        const word = explain.slice(match[0], match[1] + 1);
+        copy.features.explain = explain.replace(
+          word,
+          `<strong style="color:#ed6237">${word}</strong>`
+        );
+        results.push(copy);
+      }
+      return results;
+    },
     // 当前标签下的所有快捷命令
     currentTagQuickCommands() {
-      let commands = Object.values(
+      if (this.currentTag === "搜索结果") return this.searchResults;
+      const commands = Object.values(
         window.lodashM.cloneDeep(this.allQuickCommands)
       );
 
@@ -163,29 +213,6 @@ export default {
           return sortByOrder(
             commands.filter((cmd) => !cmd.tags || cmd.tags.length === 0)
           );
-        case "搜索结果":
-          if (this.commandSearchKeyword?.length < 2) return;
-          let searchResult = [];
-          commands.forEach((cmd) => {
-            // 拼音搜索
-            let explain = cmd.features.explain;
-            let matchedWordPositions = window.pinyinMatch.match(
-              explain,
-              this.commandSearchKeyword
-            );
-            if (!matchedWordPositions) return;
-            let matchedWords = explain.slice(
-              matchedWordPositions[0],
-              matchedWordPositions[1] + 1
-            );
-            // 高亮
-            cmd.features.explain = explain.replace(
-              matchedWords,
-              `<strong style="color:#ed6237">${matchedWords}</strong>`
-            );
-            searchResult.push(cmd);
-          });
-          return searchResult;
         case "默认":
           return commands.filter((cmd) => cmd.tags?.includes(this.currentTag));
         default:
@@ -197,8 +224,11 @@ export default {
   },
   methods: {
     async locate({ tags, features }) {
-      const found = await this.commandManager.locateToCommand(tags, features.code);
-      // 五列面板隐藏不可运行的命令，临时显示完整列表，不改用户偏好。
+      const found = await this.commandManager.locateToCommand(
+        tags,
+        features.code
+      );
+      // 面板视图隐藏不可运行的命令，临时显示完整列表，不改用户偏好。
       if (!found && this.$root.profile.commandCardStyle === "mini") {
         this.revealHidden = true;
         await this.commandManager.locateToCommand(tags, features.code);
@@ -232,19 +262,33 @@ export default {
       });
     },
   },
-  emits: ["command-changed"],
+  emits: ["command-changed", "count", "search-count"],
 };
 </script>
 
 <style src="../card/appearance.css"></style>
 <style scoped>
 .command-items {
-  padding-right: 4px;
-  margin-left: -4px;
+  display: grid;
+  /* 视图列数作为下限，按滚动区实际宽度补列，少量命令也保持相同卡片宽度。 */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(calc(100% / var(--columns)), var(--min-card-width)), 1fr)
+  );
+  padding-inline: 4px;
 }
 
 .command-item {
   padding: var(--card-padding);
-  transition: width 0.5s;
+  min-width: 0;
+}
+/* 面板视图保留原始拖拽索引，隐藏的命令不占网格位置。 */
+.command-item:empty {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .command-items {
+    padding: 6px 10px;
+  }
 }
 </style>

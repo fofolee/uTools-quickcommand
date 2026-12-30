@@ -1,10 +1,5 @@
 <template>
-  <!-- mini 模式下如果命令未启用或者不可直接运行则隐藏卡片面板 -->
-  <div
-    class="relative-position card-wrapper"
-    v-if="canRunInConfigurationPage || cardStyle.code > 1"
-    :id="commandInfo.features.code"
-  >
+  <div class="relative-position card-wrapper" :id="commandInfo.features.code">
     <!-- mini 模式下不显示各类按钮 -->
     <ControlButtons
       @menu="menuOpen = $event"
@@ -26,7 +21,6 @@
 </template>
 
 <script>
-import { supportsPlatform, canLaunch } from "js/commandDock";
 import ControlButtons from "components/card/ControlButtons.vue";
 import CommandCardContent from "components/card/CommandCardContent.vue";
 
@@ -36,15 +30,8 @@ export default {
     CommandCardContent,
   },
   data: () => ({ menuOpen: false }),
-  computed: {
-    isPlatformSupported() {
-      return supportsPlatform(this.commandInfo.features);
-    },
-    canRunInConfigurationPage() {
-      return canLaunch(this.commandInfo, this.isCommandActivated);
-    },
-  },
   props: {
+    canRunInConfigurationPage: Boolean,
     commandInfo: Object,
     isCommandActivated: Boolean,
     cardStyle: Object,

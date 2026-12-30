@@ -20,6 +20,7 @@
           </template>
         </q-input>
       </div>
+      <span class="command-count">共 {{ commandCount }} 个命令</span>
       <div class="actions row no-wrap items-center">
         <q-btn
           flat
@@ -52,7 +53,10 @@
                 :key="view.value"
                 clickable
                 :active="$root.profile.commandCardStyle === view.value"
-                @click="$root.profile.commandCardStyle = view.value"
+                @click="
+                  $root.profile.commandCardStyle = view.value;
+                  $root.saveProfile();
+                "
               >
                 <q-item-section side
                   ><q-icon :name="view.icon" size="18px"
@@ -120,6 +124,7 @@ export default {
   name: "FooterBar",
   props: {
     settings: Boolean,
+    commandCount: Number,
     height: {
       type: String,
       default: "40px",
@@ -150,9 +155,9 @@ export default {
     return {
       commandManager: useCommandManager(),
       views: [
-        { value: "normal", icon: "dashboard", label: "双列视图" },
-        { value: "dense", icon: "apps", label: "三列视图" },
-        { value: "mini", icon: "view_comfy", label: "五列面板" },
+        { value: "normal", icon: "dashboard", label: "标准" },
+        { value: "dense", icon: "apps", label: "高密度" },
+        { value: "mini", icon: "view_comfy", label: "面板" },
       ],
       isDev: utools.isDev(),
       lastTag: "",
@@ -243,6 +248,26 @@ export default {
 }
 .footer-bar .compose :deep(.q-icon) {
   margin: 0;
+}
+.command-count {
+  display: none;
+}
+@container (min-width: 860px) {
+  .search-input {
+    max-width: min(440px, 40%);
+    margin-inline: 8px 16px;
+  }
+  .command-count {
+    display: block;
+    font-size: 12px;
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .actions {
+    margin-left: auto;
+    gap: 8px;
+    padding-right: 8px;
+  }
 }
 @container (max-width: 650px) {
   .footer-bar :deep(.q-btn) {

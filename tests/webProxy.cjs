@@ -269,6 +269,7 @@ async function checkStartPage(browser) {
   await start.waitFor();
   await page.reload();
   await start.waitFor();
+  assert.equal(await page.locator(".start-entry .q-icon").innerText(), "home");
   assert.equal(await start.locator(".path").count(), 3);
   assert.equal(await start.locator(".link").count(), 3);
   assert.equal(await start.locator(".title svg").count(), 3);
@@ -391,6 +392,54 @@ async function checkStartPage(browser) {
   await page.getByRole("option").first().click();
   await page.locator(".command-panels").waitFor();
   await start.waitFor({ state: "hidden" });
+  const columns = () =>
+    page
+      .locator(".command-items")
+      .first()
+      .evaluate(
+        (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length
+      );
+  const chooseView = async (name) => {
+    await page.locator(".footer-bar").getByText("视图").click();
+    await page.locator(".q-menu").getByText(name).first().click();
+    await page.locator(".q-menu").waitFor({ state: "hidden" });
+  };
+  assert.equal(await columns(), 2);
+  const grid = page.locator(".command-items").first();
+  assert.ok(
+    await grid.evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect();
+      const panel = el.closest(".command-panels").getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return (
+        left === panel.left &&
+        right === panel.right &&
+        style.paddingLeft === style.paddingRight
+      );
+    })
+  );
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.waitForFunction(
+    () => document.querySelector(".tag-bar").offsetWidth === 156
+  );
+  assert.equal(await columns(), 4);
+  const home = page.locator(".start-entry");
+  await home.click();
+  await start.waitFor();
+  assert.equal((await home.boundingBox()).width, 156);
+  assert.equal((await start.boundingBox()).x, 156);
+  await page.locator(".tag-bar .fixed-tag").first().click();
+  await start.waitFor({ state: "hidden" });
+  assert.equal((await home.boundingBox()).width, 156);
+  await chooseView("高密度");
+  assert.equal(await columns(), 5);
+  await chooseView("面板");
+  await page.waitForFunction(
+    () => document.querySelector(".command-panels").offsetLeft === 52
+  );
+  assert.equal(await columns(), 9);
+  await chooseView("标准");
+  await page.setViewportSize({ width: 800, height: 550 });
   await page.evaluate(() => {
     const db = {
       put(doc) {

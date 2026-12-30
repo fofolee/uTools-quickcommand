@@ -1,82 +1,118 @@
 <template>
-  <q-scroll-area
-    v-bind="$attrs"
-    v-show="$root.profile.commandCardStyle !== 'mini'"
-    class="absolute-left tag-bar"
-    :thumb-style="{
-      width: '2px',
-    }"
-    :style="{
-      width: tabBarWidth,
-      zIndex: 1,
-    }"
+  <div
+    class="absolute-left tag-bar column no-wrap"
+    :class="{ wide, panel: tabBarWidth === '52px' }"
+    :style="{ width: tabBarWidth }"
   >
-    <q-tabs
-      :model-value="startOpen ? null : currentTag"
-      @update:model-value="
-        currentTag = $event;
-        $emit('browse');
-      "
-      vertical
-      switch-indicator
-      :dense="$root.profile.denseTagBar"
+    <button
+      type="button"
+      class="start-entry tag-row"
+      :class="{ active: startOpen }"
+      :aria-pressed="startOpen"
+      :style="{ height: $root.profile.denseTagBar ? '36px' : '48px' }"
+      @click="$emit('update:startOpen', !startOpen)"
     >
-      <!-- 可拖拽标签 -->
-      <draggable
-        v-model="sortableTags"
-        :animation="200"
-        ghost-class="ghost"
-        tag="div"
-        :item-key="(tag) => tag"
-        class="draggable-container"
-        handle=".q-tab"
-        @change="handleTagsChange"
+      <span class="start-label">
+        <q-icon
+          v-if="!wide && tabBarWidth !== '52px'"
+          name="home"
+          size="16px"
+        />
+        <span class="ellipsis">开始</span>
+        <q-icon
+          v-if="wide"
+          class="start-arrow"
+          name="chevron_right"
+          size="18px"
+        />
+      </span>
+    </button>
+    <q-scroll-area
+      v-show="$root.profile.commandCardStyle !== 'mini'"
+      class="col"
+      :thumb-style="{ width: '2px' }"
+    >
+      <q-tabs
+        :model-value="startOpen ? null : currentTag"
+        @update:model-value="
+          currentTag = $event;
+          $emit('update:startOpen', false);
+        "
+        vertical
+        switch-indicator
+        :dense="$root.profile.denseTagBar"
       >
-        <template #item="{ element }">
-          <q-tab
-            :name="element"
-            :data-active-panel="isTagStared(element)"
-            class="draggable-tag"
-          >
-            {{ element }}
-            <q-menu context-menu touch-position>
-              <q-list dense class="q-py-xs" style="min-width: 140px">
-                <q-item
-                  v-for="op in operations"
-                  :key="op.name"
-                  clickable
-                  v-close-popup
-                  :class="{ 'text-negative': op.name === '删除' }"
-                  :disable="op.name === '合并' && sortableTags.length < 2"
-                  @click="editTag(element, op.name)"
-                >
-                  <q-item-section side
-                    ><q-icon :name="op.icon" size="17px"
-                  /></q-item-section>
-                  <q-item-section>{{ op.name }}标签</q-item-section>
-                </q-item>
-              </q-list>
-            </q-menu>
-          </q-tab>
-        </template>
-      </draggable>
-      <!-- 固定标签（不可拖拽） -->
-      <q-tab
-        v-for="tag in fixedTags"
-        :key="tag"
-        :name="tag"
-        :data-search-result="tag === '搜索结果'"
-        :data-active-panel="isTagStared(tag)"
-        class="fixed-tag"
-      >
-        {{ tag }}
-        <q-tooltip v-if="tag === '未分类'">
-          所有没有添加标签的命令都会归在未分类 <br />
-          可以在新建命令时在标签一栏选择或直接键入标签名来添加标签
-        </q-tooltip>
-      </q-tab>
-    </q-tabs>
-  </q-scroll-area>
+        <!-- 可拖拽标签 -->
+        <draggable
+          v-model="sortableTags"
+          :animation="200"
+          ghost-class="ghost"
+          tag="div"
+          :item-key="(tag) => tag"
+          class="draggable-container"
+          handle=".q-tab"
+          @change="handleTagsChange"
+        >
+          <template #item="{ element }">
+            <q-tab
+              :name="element"
+              :data-active-panel="isTagStared(element)"
+              class="tag-row draggable-tag"
+              :ripple="false"
+            >
+              <template v-if="wide">
+                <span class="ellipsis" :title="element">{{ element }}</span>
+                <small aria-hidden="true">{{ counts.get(element) || 0 }}</small>
+              </template>
+              <span v-else class="short-label" :title="element">{{
+                element
+              }}</span>
+              <q-menu context-menu touch-position>
+                <q-list dense class="q-py-xs" style="min-width: 140px">
+                  <q-item
+                    v-for="op in operations"
+                    :key="op.name"
+                    clickable
+                    v-close-popup
+                    :class="{ 'text-negative': op.name === '删除' }"
+                    :disable="op.name === '合并' && sortableTags.length < 2"
+                    @click="editTag(element, op.name)"
+                  >
+                    <q-item-section side
+                      ><q-icon :name="op.icon" size="17px"
+                    /></q-item-section>
+                    <q-item-section>{{ op.name }}标签</q-item-section>
+                  </q-item>
+                </q-list>
+              </q-menu>
+            </q-tab>
+          </template>
+        </draggable>
+        <!-- 固定标签（不可拖拽） -->
+        <q-tab
+          v-for="tag in fixedTags"
+          :key="tag"
+          :name="tag"
+          :data-search-result="tag === '搜索结果'"
+          :data-active-panel="isTagStared(tag)"
+          class="tag-row fixed-tag"
+          :ripple="false"
+        >
+          <template v-if="wide">
+            <span class="ellipsis">{{ tag }}</span>
+            <small aria-hidden="true">{{
+              tag === "搜索结果" ? searchCount : counts.get(tag) || 0
+            }}</small>
+          </template>
+          <template v-else>{{ tag }}</template>
+          <q-tooltip v-if="tag === '未分类'">
+            所有没有添加标签的命令都会归在未分类 <br />
+            可以在新建命令时在标签一栏选择或直接键入标签名来添加标签
+          </q-tooltip>
+        </q-tab>
+      </q-tabs>
+    </q-scroll-area>
+  </div>
   <q-dialog v-model="editing">
     <q-card class="q-pa-lg" style="width: 380px; border-radius: 16px">
       <strong class="text-subtitle1">{{ action }}标签「{{ source }}」</strong>
@@ -130,13 +166,13 @@ const TAG_ORDER_KEY = "cfg_tagOrder";
 
 export default {
   name: "TagBar",
-  inheritAttrs: false,
   components: {
     draggable,
   },
-  emits: ["browse"],
+  emits: ["update:startOpen"],
   props: {
     startOpen: Boolean,
+    searchCount: Number,
     tabBarWidth: {
       type: String,
       required: true,
@@ -173,6 +209,20 @@ export default {
     });
   },
   computed: {
+    wide() {
+      return parseInt(this.tabBarWidth, 10) > 80;
+    },
+    counts() {
+      const counts = new Map();
+      for (const { tags } of Object.values(
+        this.commandManager.state.allQuickCommands
+      )) {
+        for (const tag of new Set(tags?.length ? tags : ["未分类"])) {
+          counts.set(tag, (counts.get(tag) || 0) + 1);
+        }
+      }
+      return counts;
+    },
     affected() {
       return Object.values(this.commandManager.state.allQuickCommands).filter(
         (c) => c.tags?.includes(this.source)
@@ -283,76 +333,136 @@ export default {
   background: transparent !important;
 }
 
-.q-scroll-area {
-  height: 100vh;
+.tag-bar :deep(.q-scrollarea__content) {
+  width: 100%;
 }
-
-/* 标签栏和底栏内的按钮悬浮效果 */
-.q-tabs .q-tab:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
+.tag-bar {
+  z-index: 1;
+  transition: width 0.25s ease;
+  --tag-accent: color-mix(in srgb, var(--q-primary) 80%, #15181e);
 }
-
-.body--dark .q-tabs .q-tab:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
+.body--dark .tag-bar {
+  --tag-accent: color-mix(in srgb, var(--q-primary) 65%, white);
 }
-
-.q-tab {
-  word-break: break-all;
-  white-space: normal;
-  position: relative;
-  color: var(--q-blue-grey) !important;
-  opacity: 0.7;
-  transition: none;
+.tag-bar.panel {
+  bottom: auto;
 }
-
-/* 激活标签样式 */
-.q-tab--active {
-  color: var(--q-primary) !important;
-  font-weight: 600 !important;
+.start-entry {
+  flex: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.start-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+}
+.short-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 18px;
+  overflow: hidden;
+}
+.q-tabs--dense .short-label {
+  -webkit-line-clamp: 1;
+}
+.tag-bar .tag-row {
+  padding: 3px 5px;
+  text-transform: none;
+  font-size: 13px;
   opacity: 1;
 }
-
-.q-tab:hover::after {
+.tag-bar :deep(.q-tab__indicator),
+.tag-bar :deep(.q-focus-helper) {
+  display: none;
+}
+.tag-bar :deep(.q-tab__content) {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  height: auto;
+}
+.tag-bar :deep(:is(.start-label, .q-tab__content)) {
+  border-radius: 9px;
+  color: color-mix(in srgb, currentColor 78%, transparent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tag-bar
+  .tag-row:is(:hover, :focus-visible)
+  :deep(:is(.start-label, .q-tab__content)) {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.tag-bar .tag-row:focus-visible :deep(:is(.start-label, .q-tab__content)) {
+  outline: 1px solid var(--q-primary);
+}
+.tag-bar .q-tab[data-active-panel="true"] :deep(.q-tab__content),
+.tag-bar .q-tab[data-search-result="true"] :deep(.q-tab__content) {
+  color: var(--tag-accent);
+}
+.tag-bar
+  .tag-row:is(.q-tab--active, .active)
+  :deep(:is(.start-label, .q-tab__content)) {
+  font-weight: 600;
+  color: var(--tag-accent);
+  background: color-mix(in srgb, var(--q-primary) 13%, transparent);
+}
+.tag-bar.wide .tag-row {
+  padding-inline: 7px;
+}
+.wide .start-label,
+.wide .tag-row :deep(.q-tab__content) {
+  flex-flow: row nowrap;
+  gap: 7px;
+  padding-inline: 13px;
+}
+.wide .ellipsis {
+  flex: 1;
+  text-align: left;
+}
+.start-arrow {
+  flex: none;
+  width: 20px;
+  opacity: 0.55;
+}
+.wide small {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  min-width: 20px;
+  padding-inline: 4px;
+  border-radius: 6px;
+  color: color-mix(in srgb, currentColor 80%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.wide .q-tab--active small {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.draggable-container:not(:empty) + .fixed-tag::before {
   content: "";
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--q-primary);
-  opacity: 0.1;
-  border-radius: 4px;
-  transition: opacity 0.3s;
+  inset: -6px 14px auto;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
-
-/* 特殊标签样式（搜索结果和激活面板） */
-.q-tab[data-search-result="true"],
-.q-tab[data-active-panel="true"] {
-  color: #4286de !important;
-  font-weight: 600 !important;
+.draggable-container:not(:empty) {
+  margin-bottom: 12px;
 }
-
-/* 标签悬浮效果 */
-.q-tab:hover {
-  opacity: 0.9;
-}
-
-.tag-bar :deep(.q-tab__indicator) {
-  transition: none !important;
-}
-
-/* 标签栏过渡动画 */
-.tag-bar {
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: width, opacity;
-  opacity: 1;
-  background: transparent;
-}
-
-/* 标签栏隐藏时的样式 */
-.tag-bar[style*="display: none"] {
-  opacity: 0;
-  width: 0 !important;
+@media (max-width: 1399px) {
+  .tag-bar.wide .tag-row {
+    padding-inline: 5px;
+  }
+  .wide .start-label,
+  .wide .tag-row :deep(.q-tab__content) {
+    padding-inline: 5px;
+  }
 }
 
 /* 拖拽相关样式 */
@@ -370,6 +480,6 @@ export default {
 }
 
 .fixed-tag {
-  cursor: default;
+  cursor: pointer;
 }
 </style>

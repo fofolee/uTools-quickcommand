@@ -3,19 +3,6 @@
     <!-- 主界面内容 -->
     <div class="main-content" :inert="assistantOpen || isEditorShow">
       <BackgroundLayer />
-      <q-btn
-        flat
-        no-caps
-        class="start-entry"
-        :class="{ active: startOpen }"
-        :style="{ width: tabBarWidth, height: entryHeight }"
-        :aria-pressed="startOpen"
-        aria-label="开始"
-        @click="startOpen = !startOpen"
-      >
-        <q-icon v-if="tabBarWidth !== '52px'" name="home" size="17px" />
-        开始
-      </q-btn>
       <Transition name="switch" appear>
         <StartPage
           v-if="startOpen"
@@ -32,13 +19,14 @@
       </Transition>
       <!-- 标签栏 -->
       <TagBar
-        :style="{ top: entryHeight }"
-        :start-open="startOpen"
-        @browse="startOpen = false"
+        v-model:start-open="startOpen"
+        :search-count="searchCount"
         :tab-bar-width="tabBarWidth"
       />
       <CommandPanels
         ref="panels"
+        @count="commandCount = $event"
+        @search-count="searchCount = $event"
         v-show="!startOpen"
         :footer-bar-height="footerBarHeight"
         :tab-bar-width="tabBarWidth"
@@ -47,6 +35,7 @@
       <!-- 底栏 -->
       <FooterBar
         v-show="!startOpen"
+        :command-count="commandCount"
         :settings="settings"
         @settings="settings = !settings"
         @assistant="openWorkbench"
@@ -141,6 +130,8 @@ export default {
       isEditorShow: false,
       commandEditorAction: {},
       footerBarHeight: "48px",
+      commandCount: 0,
+      searchCount: 0,
       settings: false,
       sessionKey: "management-assistant",
       threads: [],
@@ -151,9 +142,6 @@ export default {
     };
   },
   computed: {
-    entryHeight() {
-      return this.$root.profile.denseTagBar ? "36px" : "48px";
-    },
     startOpen: {
       get() {
         return this.commandManager.state.startOpen;
@@ -178,7 +166,10 @@ export default {
     },
     // 标签栏宽度
     tabBarWidth() {
-      return this.$root.profile.commandCardStyle === "mini" ? "52px" : "80px";
+      if (this.$root.profile.commandCardStyle === "mini") return "52px";
+      if (this.$q.screen.width < 1000) return "80px";
+      if (this.$q.screen.width < 1400) return "120px";
+      return this.$q.screen.width < 1800 ? "156px" : "168px";
     },
     fromNewCommand() {
       return this.$route.name === "newcommand";
@@ -398,26 +389,6 @@ export default {
 </script>
 
 <style scoped>
-.start-entry {
-  position: absolute;
-  inset: 0 auto auto 0;
-  z-index: 1;
-  font-weight: 600;
-  border-radius: 0;
-  padding: 0;
-}
-.start-entry:not(.active) {
-  opacity: 0.7;
-  font-weight: 400;
-}
-.start-entry i {
-  margin-right: 4px;
-}
-.start-entry.active {
-  color: var(--q-primary);
-
-  box-shadow: inset 2px 0 var(--q-primary);
-}
 .workbench-dialog {
   position: absolute;
   inset: 0;
