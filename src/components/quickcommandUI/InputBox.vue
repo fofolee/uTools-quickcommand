@@ -13,7 +13,9 @@
           :hint="options.hints[index]"
           hide-hint
           :autofocus="index === 0"
-          @keyup.enter="clickOK"
+          :type="options.multiline ? 'textarea' : 'text'"
+          :rows="options.multiline ? 5 : undefined"
+          @keydown.enter="submitKey"
         />
       </div>
     </q-card-section>
@@ -37,6 +39,12 @@ export default {
   methods: {
     hide() {
       this.$emit("hide");
+    },
+    submitKey(event) {
+      if (event.isComposing) return;
+      if (this.options.multiline && !event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      this.clickOK();
     },
     clickOK() {
       this.$emit("clickOK", this.results);

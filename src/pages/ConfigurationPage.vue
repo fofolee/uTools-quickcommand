@@ -12,6 +12,7 @@
           :recent-editors="commandManager.state.recentEditors"
           @assistant="openWorkbench"
           @create="addNewCommand"
+          @run="runCommand"
           @edit="editCommand"
           @locate="$refs.panels.locate($event)"
           @settings="settings = true"

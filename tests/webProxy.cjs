@@ -282,7 +282,25 @@ async function checkStartPage(browser) {
   );
   assert.equal(await page.locator(".footer-bar").isVisible(), false);
   await checkWelcomeLayout(page, start, "header", ".path");
-  await start.getByText("做一个网络测速工具").click();
+  await start.getByText("今天想创造什么？").waitFor();
+  await start.locator(".quickcommand .next").click();
+  const menu = page.locator(".home-results");
+  await menu.waitFor();
+  assert.equal(await menu.locator(".q-item").count(), 5);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  const modifier = await page.evaluate(() => utools.isMacOS() ? "Meta" : "Control");
+  await page.keyboard.press(modifier + "+k");
+  const field = start.locator(".find input");
+  assert.ok(await field.evaluate(el => el === document.activeElement));
+  await field.fill("去空格");
+  await menu.locator(".hit").filter({ hasText: "去空格" }).first().waitFor();
+  await menu.getByLabel("固定到首页").first().click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await start.locator(".pin").getByText("去除空格").waitFor();
+  await start.getByLabel("取消固定").click();
+  await start.getByText("做一个美观的网络测速工具").click();
   const dialog = page.getByRole("dialog", { name: "AI 工作台" });
   await page
     .locator(".workbench-dialog:not(.workbench-enter-active)")
@@ -300,7 +318,7 @@ async function checkStartPage(browser) {
     ".welcome"
   );
   const draft = dialog.locator("textarea").first();
-  assert.equal(await draft.inputValue(), "做一个网络测速工具");
+  assert.equal(await draft.inputValue(), "做一个美观的网络测速工具");
   await draft.fill("保留这条草稿");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
@@ -325,6 +343,11 @@ async function checkStartPage(browser) {
     }
     await page.waitForSelector(selector);
     if (entry === "新建流程") {
+      const auto = page.locator(".field .dock [role=checkbox]");
+      assert.equal(await auto.getAttribute("aria-checked"), "true");
+      await auto.click();
+      assert.equal(await auto.getAttribute("aria-checked"), "false");
+      await auto.click();
       const compact = page
         .locator(".field .dock button")
         .filter({ hasText: "紧凑" });
@@ -480,7 +503,7 @@ async function checkStartPage(browser) {
   const flow = start.locator(".quickcomposer");
   await flow.getByText("first", { exact: true }).waitFor();
   await flow.locator(".next").click();
-  await flow.getByText("second", { exact: true }).click();
+  await page.locator(".q-menu").getByText("second", { exact: true }).click();
   await page.waitForSelector(".composer-canvas.editor");
   await page.getByLabel("返回", { exact: true }).first().click();
   await page

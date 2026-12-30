@@ -5,6 +5,13 @@ const string = {
     return text.split("").reverse().join("");
   },
 
+  removeWhitespace(text, keepLines = true) {
+    return String(text).replace(
+      keepLines ? /[^\S\r\n\u2028\u2029]/g : /\s/g,
+      ""
+    );
+  },
+
   // 字符串替换
   replace: function (text, oldStr, newStr) {
     return text.replaceAll(oldStr, newStr);

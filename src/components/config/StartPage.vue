@@ -2,9 +2,10 @@
   <main class="start-page" :style="themeVars($root.activeTheme)">
     <div class="guide">
       <header>
-        <h1>今天想做什么？</h1>
+        <h1>今天想创造什么？</h1>
         <q-select
           class="find"
+          ref="search"
           :model-value="null"
           :options="results"
           option-label="label"
@@ -16,32 +17,82 @@
           behavior="menu"
           :autofocus="$root.profile.autofocusSearch"
           :input-debounce="80"
-          placeholder="搜索命令或拼音首字母"
+          placeholder="搜命令、节点或子操作"
           aria-label="搜索命令"
           @filter="filter"
-          @update:model-value="emit('locate', $event.command)"
+          popup-content-class="home-results"
+          @update:model-value="open"
         >
           <template #prepend><q-icon name="search" size="19px" /></template>
+          <template #append
+            ><kbd>{{ shortcut }}K</kbd></template
+          >
           <template #option="{ itemProps, opt }">
             <q-item v-bind="itemProps">
-              <q-item-section
-                avatar
-                style="min-width: 36px; padding-right: 10px"
-              >
+              <q-item-section avatar>
                 <img
+                  v-if="opt.command"
                   :src="opt.command.features.icon || 'logo/quickcommand.png'"
-                  alt=""
                   width="24"
                   height="24"
-                  style="object-fit: contain; border-radius: 5px"
+                />
+                <q-icon
+                  v-else
+                  :name="opt.icon || 'account_tree'"
+                  color="primary"
+                  size="21px"
                 />
               </q-item-section>
-              <q-item-section>{{ opt.label }}</q-item-section>
+              <q-item-section>
+                <q-item-label
+                  v-for="(line, i) in lines(opt)"
+                  :key="i"
+                  :caption="!!i"
+                  class="ellipsis"
+                >
+                  <span
+                    v-for="(part, j) in line"
+                    :key="j"
+                    :class="{ hit: part.hit }"
+                    >{{ part.text }}</span
+                  >
+                </q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <div class="row no-wrap">
+                  <q-btn
+                    v-if="opt.command && canRun(opt.command)"
+                    flat
+                    round
+                    dense
+                    size="sm"
+                    icon="play_arrow"
+                    aria-label="运行"
+                    @mousedown.prevent
+                    @click.stop="run(opt)"
+                    ><q-tooltip>运行</q-tooltip></q-btn
+                  >
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="sm"
+                    :icon="has(opt) ? 'bookmark' : 'bookmark_border'"
+                    :color="has(opt) ? 'primary' : undefined"
+                    :aria-label="pinLabel(opt)"
+                    @mousedown.prevent
+                    @click.stop="toggleHomePin(opt.key)"
+                    ><q-tooltip>{{ pinLabel(opt) }}</q-tooltip></q-btn
+                  >
+                </div>
+              </q-item-section>
             </q-item>
           </template>
           <template #no-option
             ><q-item dense
-              ><q-item-section>没有找到匹配的命令</q-item-section></q-item
+              ><q-item-section
+                >没有匹配项，试试「去空格」或「图片」</q-item-section
+              ></q-item
             ></template
           >
         </q-select>
@@ -55,6 +106,52 @@
           ><q-tooltip>设置与主题</q-tooltip></q-btn
         >
       </header>
+      <div v-if="pinned.length" class="pins" aria-label="已固定">
+        <div v-for="opt in pinned" :key="opt.key" class="pin">
+          <button
+            class="open-pin"
+            @click="open(opt)"
+            :title="
+              opt.label +
+              (opt.command
+                ? active(opt.command)
+                  ? ' · 定位卡片'
+                  : ' · 已停用，查看卡片'
+                : ' · 新建流程')
+            "
+          >
+            <img
+              v-if="opt.command"
+              :src="opt.command.features.icon || 'logo/quickcommand.png'"
+              width="18"
+              height="18"
+            />
+            <q-icon
+              v-else
+              :name="opt.icon || 'account_tree'"
+              color="primary"
+              size="18px"
+            />
+            <span class="ellipsis">{{ opt.label }}</span>
+            <small v-if="opt.command && !active(opt.command)">已停用</small>
+          </button>
+          <button
+            v-if="opt.command && canRun(opt.command)"
+            aria-label="运行"
+            title="运行"
+            @click="run(opt)"
+          >
+            <q-icon name="play_arrow" />
+          </button>
+          <button
+            aria-label="取消固定"
+            title="取消固定"
+            @click="toggleHomePin(opt.key)"
+          >
+            <q-icon name="bookmark" color="primary" />
+          </button>
+        </div>
+      </div>
       <div class="paths">
         <section
           v-for="path in paths"
@@ -93,13 +190,33 @@
             <div class="caption">
               <small>{{ caption(path) }}</small>
               <button
-                v-if="path.recent.length > 1"
                 class="next"
-                :aria-label="'下一条' + path.title"
-                title="下一条"
-                @click="advance(path)"
+                :aria-label="path.title + ' · ' + caption(path)"
+                aria-haspopup="menu"
               >
-                <q-icon name="navigate_next" />
+                <q-icon name="expand_more" />
+                <q-menu
+                  anchor="bottom right"
+                  self="top right"
+                  class="home-results"
+                >
+                  <q-list>
+                    <q-item
+                      v-for="item in entries(path)"
+                      :key="item.id || item.label"
+                      clickable
+                      v-close-popup
+                      @click="item.open()"
+                    >
+                      <q-item-section avatar
+                        ><q-icon :name="item.icon" color="primary" size="18px"
+                      /></q-item-section>
+                      <q-item-section class="ellipsis">{{
+                        item.label
+                      }}</q-item-section>
+                    </q-item>
+                  </q-list>
+                </q-menu>
               </button>
             </div>
             <button
@@ -119,17 +236,32 @@
 </template>
 
 <script setup>
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, onMounted, onUnmounted } from "vue";
+import { homeItems, homeSearch, homeFlow, resultLines } from "js/homeActions";
+import { homePins, toggleHomePin } from "js/homePins";
+import { canLaunch } from "js/commandDock";
+import { useCommandManager } from "js/commandManager";
 import StartArt from "./StartArt.vue";
 import { aiConversationStore } from "js/aiConversationStore";
 import { examples } from "js/composer/examples";
-import { flow } from "js/composer/core/document";
+
+const { state } = useCommandManager();
+const active = (command) =>
+  state.activatedQuickCommandFeatureCodes.includes(command.features.code);
+const canRun = (command) => canLaunch(command, active(command));
 const props = defineProps({
   commands: Object,
   threads: Array,
   recentEditors: Array,
 });
-const emit = defineEmits(["assistant", "create", "edit", "locate", "settings"]);
+const emit = defineEmits([
+  "assistant",
+  "run",
+  "create",
+  "edit",
+  "locate",
+  "settings",
+]);
 function themeVars(theme) {
   if (!theme) return {};
   return {
@@ -140,13 +272,51 @@ function themeVars(theme) {
 }
 const question = ref("");
 const results = shallowRef([]);
+const search = ref();
+const shortcut = window.utools.isMacOS() ? "⌘" : "Ctrl+";
+function focusSearch(e) {
+  const el = search.value?.$el;
+  if (
+    !(window.utools.isMacOS() ? e.metaKey : e.ctrlKey) ||
+    e.key.toLowerCase() !== "k" ||
+    e.shiftKey ||
+    e.altKey ||
+    !el?.offsetWidth ||
+    el.closest("[inert]") ||
+    document.querySelector(".q-dialog")
+  )
+    return;
+  e.preventDefault();
+  search.value.focus();
+  el.querySelector("input")?.select();
+}
+onMounted(() => document.addEventListener("keydown", focusSearch));
+onUnmounted(() => document.removeEventListener("keydown", focusSearch));
+const items = computed(() => homeItems(props.commands));
+const pinned = computed(() =>
+  homePins.value
+    .map((key) => items.value.find((x) => x.key === key))
+    .filter(Boolean)
+);
+const has = (opt) => homePins.value.includes(opt.key);
+const pinLabel = (opt) => (has(opt) ? "取消固定" : "固定到首页");
+function open(opt) {
+  if (opt.command) emit("locate", opt.command);
+  else emit("create", "quickcomposer", homeFlow(opt));
+}
+const query = ref("");
+function lines(opt) {
+  return resultLines(opt, query.value, opt.command && active(opt.command));
+}
+function run(opt) {
+  search.value.hidePopup();
+  emit("run", opt.command.features.code);
+}
 function filter(value, update, abort) {
-  const term = value.trim();
-  if (!term) return abort();
+  if (!value.trim()) return abort();
   update(() => {
-    results.value = Object.values(props.commands)
-      .filter((c) => window.pinyinMatch.match(c.features.explain, term))
-      .map((command) => ({ label: command.features.explain, command }));
+    query.value = value.trim();
+    results.value = homeSearch(items.value, value);
   });
 }
 function ask() {
@@ -165,6 +335,7 @@ function launch(path) {
 }
 function recentCommands(composer) {
   const matches = (id) =>
+    !homePins.value.includes("cmd:" + id) &&
     props.commands[id] &&
     (props.commands[id].program === "quickcomposer") === composer;
   const ids = props.recentEditors.filter(matches);
@@ -176,31 +347,30 @@ function recentCommands(composer) {
         .sort((a, b) => order(a) - order(b))
     );
   }
-  return ids.slice(0, 3).map((id) => ({
+  return ids.slice(0, 5).map((id) => ({
     id,
     label: props.commands[id].features.explain,
     icon: composer ? "account_tree" : "code",
     open: () => emit("edit", id),
   }));
 }
-const positions = ref({});
+
 function caption(path) {
   if (!path.recent.length) return path.suggestion;
   return props.recentEditors.includes(path.recent[0].id)
     ? "最近使用"
     : path.caption;
 }
-function advance(path) {
-  positions.value[path.id] =
-    ((positions.value[path.id] || 0) + 1) % path.recent.length;
+function entries(path) {
+  if (path.recent.length) return path.recent;
+  return [path.sample, ...path.more];
 }
 function entry(path) {
-  return path.recent[positions.value[path.id]] || path.recent[0] || path.sample;
+  return path.recent[0] || path.sample;
 }
-const prompt = "做一个网络测速工具";
-const demo = examples
-  .flatMap((group) => group.items)
-  .find((item) => item.startLabel);
+const prompt = "做一个美观的网络测速工具";
+const demos = examples.flatMap((g) => g.items);
+const demo = demos.find((item) => item.startLabel);
 const paths = computed(() => [
   {
     id: "ai",
@@ -213,12 +383,24 @@ const paths = computed(() => [
       label: prompt,
       open: () => emit("assistant", { prompt }),
     },
-    recent: aiConversationStore.recentConversations(props.threads).map((t) => ({
-      id: t.id,
-      label: t.title,
+    more: [
+      "做一个内存监控小组件",
+      "做一个美观的IP归属地查询工具",
+      "做一个文件批量重命名工具",
+      "快捷命令能干什么",
+    ].map((prompt) => ({
       icon: "chat_bubble_outline",
-      open: () => emit("assistant", { thread: t.id }),
+      label: prompt,
+      open: () => emit("assistant", { prompt }),
     })),
+    recent: aiConversationStore
+      .recentConversations(props.threads, 5)
+      .map((t) => ({
+        id: t.id,
+        label: t.title,
+        icon: "chat_bubble_outline",
+        open: () => emit("assistant", { thread: t.id }),
+      })),
   },
   {
     id: "quickcommand",
@@ -235,6 +417,17 @@ const paths = computed(() => [
           cmd: 'const desktop = utools.getPath("desktop");\nconsole.log(desktop);',
         }),
     },
+    more: [
+      ["读取剪贴板文本", "electron.clipboard.readText()"],
+      ["获取屏幕信息", "utools.getPrimaryDisplay()"],
+      ["获取下载目录", 'utools.getPath("downloads")'],
+      ["获取鼠标位置", "utools.getCursorScreenPoint()"],
+    ].map(([label, expr]) => ({
+      icon: "code",
+      label,
+      open: () =>
+        emit("create", "quickcommand", { cmd: "console.log(" + expr + ");" }),
+    })),
     recent: recentCommands(false),
   },
   {
@@ -247,23 +440,15 @@ const paths = computed(() => [
     sample: {
       icon: demo.icon,
       label: demo.startLabel,
-      open: () => {
-        const main = flow();
-        main.nodes = demo.build([main]).nodes;
-        emit("create", "quickcomposer", { flows: [main] });
-      },
+      open: () => open(demo),
     },
+    more: demos
+      .filter((item) => item !== demo)
+      .slice(0, 4)
+      .map((item) => ({ ...item, open: () => open(item) })),
     recent: recentCommands(true),
   },
 ]);
-paths.value.forEach(({ id }, index) => {
-  watch(
-    () => paths.value[index].recent[0]?.id,
-    () => {
-      positions.value[id] = 0;
-    }
-  );
-});
 </script>
 <style scoped>
 .start-page {
@@ -523,6 +708,58 @@ small {
   font-size: 13px;
   opacity: 0.56;
 }
+kbd {
+  font: 12px system-ui;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+  opacity: 0.7;
+}
+.pins,
+.pin,
+.pin button {
+  display: flex;
+  align-items: center;
+}
+.pins {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.pin {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 6px;
+  max-width: 100%;
+  box-shadow: 0 2px 6px #13234e06;
+}
+.pin button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  border-radius: 7px;
+  padding: 6px;
+  opacity: 0.58;
+}
+.pin .open-pin {
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+  opacity: 1;
+  font-weight: 500;
+}
+.pin button[aria-label="运行"] {
+  color: var(--theme);
+  opacity: 1;
+  font-size: 18px;
+}
+.pin button:hover {
+  background: var(--line);
+  opacity: 1;
+}
 @media (max-height: 480px) {
   .guide {
     padding: 12px 0;
@@ -558,5 +795,44 @@ small {
     min-width: 0;
     flex: 1;
   }
+}
+</style>
+
+<style>
+.home-results.q-menu {
+  padding: 5px;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #10274721, 0 0 0 1px #8293ad33;
+  min-width: min(356px, 90vw) !important;
+  max-width: min(410px, 94vw) !important;
+}
+.home-results .q-item {
+  padding: 9px 10px;
+  min-height: 39px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.home-results .q-item__section--avatar {
+  min-width: 34px;
+  padding-right: 10px;
+}
+.home-results .q-item__label--caption {
+  font-size: 11px;
+}
+.home-results .q-btn {
+  width: 29px;
+  height: 29px;
+  font-size: 10px !important;
+}
+.home-results .q-btn[aria-label="运行"] {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 9%, transparent);
+  margin-right: 4px;
+}
+.home-results .hit {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 12%, transparent);
+  border-radius: 3px;
+  font-weight: 650;
 }
 </style>

@@ -8,7 +8,7 @@
       aria-label="返回"
       @click="$emit('action', 'back')"
     >
-      <q-tooltip>返回命令列表</q-tooltip>
+      <q-tooltip>返回命令列表 · {{ shortcut }}[</q-tooltip>
     </q-btn>
     <q-btn
       flat
@@ -51,7 +51,7 @@
       class="run"
       @click="$emit('action', 'run')"
     >
-      <q-tooltip>运行{{ shortcut && " · " + shortcut + "B" }}</q-tooltip>
+      <q-tooltip>运行 · {{ shortcut }}B</q-tooltip>
     </q-btn>
     <q-btn
       unelevated
@@ -61,10 +61,14 @@
       label="保存"
       @click="$emit('action', 'save')"
     >
-      <q-tooltip>保存{{ shortcut && " · " + shortcut + "S" }}</q-tooltip>
+      <q-tooltip>保存 · {{ shortcut }}S</q-tooltip>
     </q-btn>
     <q-dialog v-model="showIconPicker">
-      <IconPicker :name="features.explain" :icon="features.icon" @iconChanged="changeFeature('icon', $event)" />
+      <IconPicker
+        :name="features.explain"
+        :icon="features.icon"
+        @iconChanged="changeFeature('icon', $event)"
+      />
     </q-dialog>
     <q-dialog :model-value="!!section" @update:model-value="section = ''">
       <CommandSettings
@@ -106,7 +110,6 @@ export default {
       },
     },
     shortcut() {
-      if (this.modelValue.program === "quickcomposer") return "";
       return window.utools.isMacOS() ? "⌘" : "Ctrl+";
     },
     sections() {
@@ -143,12 +146,37 @@ export default {
       ];
     },
   },
+  beforeUnmount() {
+    document.removeEventListener("keydown", this.editorShortcut, true);
+  },
   mounted() {
+    document.addEventListener("keydown", this.editorShortcut, true);
     // 等 Monaco 和编排搜索框完成初始化后再定位新命令名称。
     if (!this.features.explain)
       requestAnimationFrame(() => this.$refs.name?.focus());
   },
   methods: {
+    editorShortcut(e) {
+      if (
+        e.isComposing ||
+        e.shiftKey ||
+        e.altKey ||
+        !(window.utools.isMacOS() ? e.metaKey : e.ctrlKey)
+      )
+        return;
+      const action = { b: "run", s: "save", "[": "back" }[e.key.toLowerCase()];
+      if (
+        !action ||
+        !this.$el.offsetWidth ||
+        this.$el.closest("[inert]") ||
+        document.querySelector(".q-dialog")
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && (action !== "save" || this.canSave))
+        this.$emit("action", action);
+    },
     changeFeature(key, value) {
       this.$emit("update:modelValue", {
         ...this.modelValue,

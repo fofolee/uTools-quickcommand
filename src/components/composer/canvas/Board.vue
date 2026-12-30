@@ -16,7 +16,8 @@
       :min-zoom="0.08"
       :max-zoom="1.8"
       :edges-updatable="false"
-      @pane-ready="center(!dense && autoWrap)"
+      @pane-ready="center(!dense && view.auto)"
+      @move-end="onMoveEnd"
       @node-click="choose($event.node.id)"
       @pane-click="choose(null)"
       @node-drag-stop="move"
@@ -218,20 +219,18 @@
     </div>
     <div class="dock line">
       <div class="line group" role="group" aria-label="缩放">
-        <button aria-label="缩小" @click="zoomOut()">
+        <button aria-label="缩小" @click="manualZoom(1 / 1.2)">
           <q-icon name="remove" />
         </button>
         <span>{{ Math.round(viewport.zoom * 100) }}%</span>
-        <button aria-label="放大" @click="zoomIn()">
+        <button aria-label="放大" @click="manualZoom(1.2)">
           <q-icon name="add" />
         </button>
         <button @click="actualSize" aria-label="缩放到 100%">
           <q-icon name="center_focus_strong" />100%
           <q-tooltip :delay="350">恢复原始比例</q-tooltip>
         </button>
-        <button @click="center(true, 0.08)">
-          <q-icon name="fit_screen" /> 全览
-        </button>
+        <button @click="overview"><q-icon name="fit_screen" /> 全览</button>
       </div>
       <div class="line group" role="group" aria-label="布局">
         <button
@@ -252,17 +251,20 @@
         </button>
       </div>
       <button
-        @click="
-          if (!dense) $emit('arrange');
-          center(true, arrangeMinZoom);
-        "
+        role="checkbox"
+        :aria-checked="view.auto"
+        :class="{ on: view.auto }"
+        @click="view.auto = !view.auto"
       >
-        <q-icon name="account_tree" /> 整理
+        <q-icon :name="view.auto ? 'check_box' : 'check_box_outline_blank'" />
+        自动整理
+        <q-tooltip>随画布宽度自动排布，取消后恢复手动位置</q-tooltip>
       </button>
     </div>
   </section>
 </template>
 <script setup>
+import { view } from "js/composer/canvas/viewPreferences";
 import Actions from "./Actions.vue";
 import { examples } from "js/composer/examples";
 import NodeName from "./NodeName.vue";
@@ -283,7 +285,6 @@ const props = defineProps({
   title: String,
   flowId: String,
   vertical: Boolean,
-  autoWrap: Boolean,
   list: Array,
   selected: String,
   activeGroup: String,
@@ -297,20 +298,35 @@ const emit = defineEmits([
   "action",
   "position",
   "wire",
-  "arrange",
   "drop",
 ]);
 const welcome = ref();
 const area = ref(),
-  { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } =
-    useVueFlow();
-const dense = ref(localStorage.getItem("qc:compactLayout") === "true");
-watch(dense, (value) =>
-  localStorage.setItem("qc:compactLayout", String(value))
-);
+  { viewport, dimensions, setCenter, zoomTo, project } = useVueFlow();
+const dense = computed({
+  get: () => view.dense,
+  set: (value) => {
+    view.dense = value;
+  },
+});
+function manualZoom(factor) {
+  view.zoom = Math.max(0.08, Math.min(1.8, viewport.value.zoom * factor));
+  zoomTo(view.zoom);
+}
+function onMoveEnd({ event, flowTransform }) {
+  if (
+    event?.sourceEvent &&
+    ["wheel", "touchend", "dblclick"].includes(event.sourceEvent.type)
+  )
+    view.zoom = flowTransform.zoom;
+}
+function overview() {
+  view.zoom = null;
+  center(true, 0.08);
+}
 const arrangeMinZoom = 0.7;
 const capacity = computed(() => {
-  if (!dense.value && !props.autoWrap) return 0;
+  if (!dense.value && !view.auto) return 0;
   const { width, height } = dimensions.value;
   const w = Math.max(1, width - (dense.value ? 32 : 112));
   const h = Math.max(1, height - (dense.value ? 100 : 120));
@@ -345,7 +361,7 @@ const capacity = computed(() => {
   return best;
 });
 const graph = computed(() =>
-    layout(props.list, props.vertical, capacity.value, dense.value)
+    layout(props.list, props.vertical, capacity.value, dense.value, view.auto)
   ),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
@@ -437,11 +453,12 @@ function drop(e) {
     emit(
       "drop",
       key,
-      dense.value || props.autoWrap ? undefined : { x: p.x - 120, y: p.y - 50 }
+      dense.value || view.auto ? undefined : { x: p.x - 120, y: p.y - 50 }
     );
   }
 }
 function actualSize() {
+  view.zoom = 1;
   const focus = nodes.value.find(
     (n) => n.id === props.selected && n.type === "block"
   );
@@ -454,10 +471,7 @@ function actualSize() {
   else zoomTo(1);
 }
 let frame;
-function center(
-  overview = false,
-  minZoom = props.autoWrap ? arrangeMinZoom : 0.08
-) {
+function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
@@ -468,7 +482,7 @@ function center(
         area.value.clientHeight / 2 -
           top +
           (props.vertical ? denseSize.height / 2 : 0),
-        { zoom: 1 }
+        { zoom: view.zoom ?? 1 }
       );
       return;
     }
@@ -483,14 +497,16 @@ function center(
         y = Math.min(...positions.map((n) => n.y));
       const w = Math.max(...positions.map((n) => n.x + n.w)) - x,
         h = Math.max(...positions.map((n) => n.y + n.h)) - y;
-      const zoom = Math.max(
-        overview ? minZoom : 0.9,
-        Math.min(
-          1,
-          (area.value.clientWidth - 32) / w,
-          (area.value.clientHeight - 100) / h
-        )
-      );
+      const zoom =
+        view.zoom ??
+        Math.max(
+          overview ? minZoom : 0.9,
+          Math.min(
+            1,
+            (area.value.clientWidth - 32) / w,
+            (area.value.clientHeight - 100) / h
+          )
+        );
       const focus = nodes.value.find((n) => n.id === props.selected);
       const left =
         w * zoom > area.value.clientWidth &&
@@ -538,14 +554,14 @@ function center(
     if (!props.list.length) {
       const offset = Math.min(180, area.value.clientHeight / 2 - 56);
       setCenter(props.vertical ? 0 : 86, offset + (props.vertical ? 44 : 0), {
-        zoom: 1,
+        zoom: view.zoom ?? 1,
       });
-    } else if (!overview && focus && zoom < 0.82)
+    } else if (!view.zoom && !overview && focus && zoom < 0.82)
       setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
-    else if (!props.vertical && !overview && zoom < 0.6)
+    else if (!view.zoom && !props.vertical && !overview && zoom < 0.6)
       setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
     else {
-      const scale = Math.max(minZoom, zoom);
+      const scale = view.zoom ?? Math.max(minZoom, zoom);
       const left = Math.min(w / 2, (area.value.clientWidth / 2 - 24) / scale);
       const top = Math.min(h / 2, (area.value.clientHeight / 2 - 32) / scale);
       setCenter(x + left, y + top, { zoom: scale });
@@ -553,7 +569,9 @@ function center(
   });
 }
 // Closing the inspector changes the available width, not the viewport.
-watch([() => props.vertical, dense, capacity], () => center(!dense.value));
+watch([() => props.vertical, dense, () => view.auto, capacity], () =>
+  center(!dense.value)
+);
 watch(
   [() => props.list, () => nodes.value.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
@@ -590,8 +608,8 @@ watch(
 watch(
   () => [dimensions.value.width, dimensions.value.height],
   () => {
-    if (!props.list.length || dense.value || props.autoWrap)
-      center(!dense.value && props.autoWrap);
+    if (!props.list.length || dense.value || view.auto)
+      center(!dense.value && view.auto);
   }
 );
 onMounted(() => center());

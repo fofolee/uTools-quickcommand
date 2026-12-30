@@ -155,7 +155,7 @@ export default {
       source: "open",
       label: "打开编辑器",
     });
-    document.addEventListener("keydown", this.handleKeydown);
+    if (this.isRunCodePage) document.addEventListener("keydown", this.handleKeydown);
   },
   beforeUnmount() {
     this.agentCommandTaskSnapshot = null;

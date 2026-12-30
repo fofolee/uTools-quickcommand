@@ -129,8 +129,7 @@
             title="开始"
             :active-group="group.id"
             :list="current.nodes"
-            :vertical="current.vertical"
-            :auto-wrap="current.autoWrap"
+            :vertical="vertical"
             @direction="toggleLayout"
             :selected="chosen"
             @choose="choose"
@@ -141,7 +140,6 @@
             @demo="demo"
             @add="openInsert"
             @delete="erase"
-            @arrange="arrange"
           />
         </div>
         <Inspector
@@ -307,7 +305,7 @@ const {
   move,
   erase,
   action,
-  arrange,
+  vertical,
   toggleLayout,
 
   replace,

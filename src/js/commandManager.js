@@ -37,7 +37,10 @@ const defaultCommands = importAll(
 const recentKey = "qc:recentEditors";
 function loadRecentEditors() {
   try {
+    const saved = dbManager.getStorage(recentKey);
+    if (Array.isArray(saved)) return saved;
     const ids = JSON.parse(localStorage.getItem(recentKey));
+    if (Array.isArray(ids)) dbManager.setStorage(recentKey, ids);
     if (Array.isArray(ids)) return ids;
   } catch {
     // 本地存储不可用时仍可在本次会话中使用。
@@ -47,7 +50,7 @@ function loadRecentEditors() {
 function setRecentEditors(ids) {
   state.recentEditors = ids;
   try {
-    localStorage.setItem(recentKey, JSON.stringify(ids));
+    dbManager.setStorage(recentKey, ids);
   } catch {
     // 存储空间不足不影响打开编辑器。
   }

@@ -4,7 +4,8 @@ export function layout(
   list,
   vertical = false,
   capacity = 0,
-  dense = capacity > 0
+  dense = capacity > 0,
+  auto = false
 ) {
   // Measure along the flow axis, then map to screen coordinates.
   const runs = [];
@@ -91,7 +92,9 @@ export function layout(
   const loopHeight = (n) => (n.output ? 178 : 140);
   function place(items, path, x, y, source) {
     for (const [i, { n, arms, final, height }] of items.entries()) {
-      const offset = (!dense && (vertical ? n.verticalOffset : n.offset)) || {
+      const offset = (!dense &&
+        !auto &&
+        (vertical ? n.verticalOffset : n.offset)) || {
         x: 0,
         y: 0,
       };
@@ -108,11 +111,17 @@ export function layout(
           : 50
       );
       const pos =
-        !dense && !vertical && !path.length && n.position
+        !dense && !auto && !vertical && !path.length && n.position
           ? { ...n.position }
           : { x: origin.x + offset.x, y: origin.y + offset.y };
       entries.set(n.id, { n, path, i });
-      put(n.id, "block", pos, {}, { draggable: !dense, selectable: true });
+      put(
+        n.id,
+        "block",
+        pos,
+        {},
+        { draggable: !dense && !auto, selectable: true }
+      );
       link(source, n.id);
       source = n.id;
       const left = x;

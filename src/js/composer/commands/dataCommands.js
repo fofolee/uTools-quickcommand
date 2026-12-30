@@ -101,7 +101,20 @@ export const dataCommands = {
           },
         },
         {
+          value: "quickcomposer.data.string.removeWhitespace",
+          label: "去除空格",
+          keywords: "删空格 去空格 删除空格 去掉空格 清理空白 去空白",
+          hint: "删除空格和制表符。批量处理单号时请保留换行。",
+          icon: "space_bar",
+          config: [
+            { label: "原始文本", component: "VariableInput" },
+            { label: "保留换行", component: "CheckButton", defaultValue: true },
+          ],
+          outputs: { label: "清理结果" },
+        },
+        {
           value: "quickcomposer.data.string.replace",
+          hint: "将所有匹配文本替换为新内容。「替换为」留空即可删除。",
           label: "字符串替换",
           icon: "find_replace",
           config: [

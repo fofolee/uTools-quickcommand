@@ -1,3 +1,4 @@
+import { view } from "./viewPreferences";
 import { recordNode } from "./recent";
 import { computed, ref, provide, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
@@ -42,6 +43,9 @@ export function useDocument(props, emit) {
     pending = ref(null),
     warning = ref(migrationError);
   const current = computed(() => flows.value.find((f) => f.id === part.value));
+  const vertical = computed(
+    () => view.vertical ?? current.value.vertical ?? false
+  );
   const route = useRoute(),
     globals = computed(() => (route.name === "composer" ? [] : hostPorts));
   const trail = computed(() => {
@@ -155,9 +159,9 @@ export function useDocument(props, emit) {
     if (position) {
       const base = layout(
         current.value.nodes,
-        current.value.vertical
+        vertical.value
       ).nodes.find((n) => n.id === item.id).position;
-      item[current.value.vertical ? "verticalOffset" : "offset"] = {
+      item[vertical.value ? "verticalOffset" : "offset"] = {
         x: position.x - base.x,
         y: position.y - base.y,
       };
@@ -189,7 +193,7 @@ export function useDocument(props, emit) {
           delete n.position;
           delete n.offset;
           delete n.verticalOffset;
-        } else if (current.value.vertical) n.verticalOffset = p;
+        } else if (vertical.value) n.verticalOffset = p;
         else if (n.position) {
           n.position = { x: n.position.x + p.x, y: n.position.y + p.y };
         } else n.offset = p;
@@ -208,12 +212,7 @@ export function useDocument(props, emit) {
     if (key === "toggle") n.disabled = !n.disabled;
   }
   function toggleLayout() {
-    remember();
-    current.value.vertical = !current.value.vertical;
-  }
-  function arrange() {
-    move([...walk(current.value.nodes)].map((n) => [n.id, null]));
-    current.value.autoWrap = true;
+    view.vertical = !vertical.value;
   }
   function erase(id, force = false) {
     const i = list.value.findIndex((n) => n.id === id);
@@ -352,7 +351,7 @@ export function useDocument(props, emit) {
     move,
     erase,
     action,
-    arrange,
+    vertical,
     toggleLayout,
     duplicate,
     replace,

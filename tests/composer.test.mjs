@@ -362,6 +362,8 @@ import stringOps from "../plugin/lib/quickcomposer/data/string.js";
       group.items.map((item) => [item.label, item.build])
     )
   );
+  assert.equal(stringOps.removeWhitespace("SF 12\r\nYT 34"), "SF12\r\nYT34");
+  assert.equal(stringOps.removeWhitespace("SF 12\nYT 34", false), "SF12YT34");
   async function runExample(label, options = {}) {
     const main = doc.flow();
     const { nodes, child } = gallery.get(label)([main]);
@@ -1012,11 +1014,16 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const items = Array.from({ length: 18 }, (_, i) => ({
     id: "node" + i,
     offset: { x: 650, y: -30 },
+    verticalOffset: { x: -100, y: 60 },
   }));
   const normal = layout(items).nodes;
   for (const vertical of [true, false]) {
     const clean = items.map(({id}) => ({id}));
     const wrapped = layout(clean, vertical, 5, false);
+    const auto = layout(items, vertical, 5, false, true);
+    assert.deepEqual(auto.nodes.map(n => n.position), wrapped.nodes.map(n => n.position));
+    assert.equal(auto.nodes[1].draggable, false);
+    assert.equal(normal[1].draggable, true);
     assert.equal(wrapped.nodes[4].data.outlet, vertical ? "right" : "bottom");
     assert.equal(wrapped.nodes[6].data.outlet, vertical ? "top" : "left");
     assert.equal(wrapped.nodes[6].data.reversed, true);

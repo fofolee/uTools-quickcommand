@@ -12,8 +12,15 @@ export function fileDialogFor(rule) {
 
 async function readInput(rule, fromDock, paths) {
   if (rule.type === "regex" || rule.type === "over") {
-    const prompt = fromDock ? quickcommand.showSystemInputBox : quickcommand.showInputBox;
-    return (await prompt(["需要处理的文本"]))?.[0];
+    if (fromDock)
+      return (await quickcommand.showSystemInputBox(["需要处理的文本"]))?.[0];
+    const result = await quickcommand.showInputBox({
+      labels: ["需要处理的文本"],
+      values: [""],
+      multiline: true,
+      hints: ["支持多行粘贴，按 ⌘ / Ctrl + Enter 确定"],
+    });
+    return result?.[0];
   }
   const options = fileDialogFor(rule);
   if (!options) return {};
