@@ -16,22 +16,17 @@
       :options="Object.keys(programs)"
     >
       <template v-slot:prepend>
-        <q-icon name="terminal" size="18px" class="q-ml-sm" />
+        <img class="q-ml-sm" width="20" height="20" alt="" :src="programs[currentCommand.program]?.icon" />
         <q-tooltip>{{
           isWidget
             ? "桌面组件仅支持 HTML，如需切换语言请先在触发方式中关闭桌面组件"
             : "切换运行环境"
         }}</q-tooltip>
       </template>
-      <template v-slot:append>
-        <q-avatar size="20px" square v-if="isRunCodePage">
-          <img :src="programs[currentCommand.program].icon" />
-        </q-avatar>
-      </template>
       <template v-slot:option="scope">
         <q-item v-bind="scope.itemProps">
           <q-item-section avatar>
-            <img width="32" :src="programs[scope.opt].icon" />
+            <img width="24" height="24" alt="" :src="programs[scope.opt].icon" />
           </q-item-section>
           <q-item-section>
             <q-item-label v-html="scope.opt" />
