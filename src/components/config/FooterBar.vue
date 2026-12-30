@@ -118,6 +118,7 @@
 </template>
 
 <script>
+import { goShareCenter } from "js/homeActions";
 import { useCommandManager } from "js/commandManager.js";
 
 export default {
@@ -164,9 +165,7 @@ export default {
     };
   },
   methods: {
-    goShareCenter() {
-      utools.shellOpenExternal("https://qc.qaz.ink/");
-    },
+    goShareCenter,
     // 搜索方法
     updateSearch(value) {
       this.commandManager.state.commandSearchKeyword = value;

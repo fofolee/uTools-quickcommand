@@ -27,7 +27,6 @@
           <!-- 语言选择器及相关配置 -->
           <CommandLanguage
             v-model="commandManager.state.currentCommand"
-            @action="handleAction"
           />
 
           <!-- 操作按钮 -->
@@ -50,16 +49,6 @@
     </CodeEditor>
   </div>
 
-  <!-- 可视化编排 -->
-  <q-dialog v-model="showComposer" maximized>
-    <CommandComposer
-      ref="composer"
-      v-model="composerInfo"
-      @action="handleComposerAction"
-      :disabled-control-buttons="['save']"
-    />
-  </q-dialog>
-
   <!-- 运行结果 -->
   <CommandRunResult ref="result"></CommandRunResult>
 </template>
@@ -69,9 +58,6 @@ import { iconBridge } from "js/commandIcon";
 import { defineAsyncComponent, computed } from "vue";
 import CommandConfig from "components/editor/CommandConfig.vue";
 import CommandRunResult from "components/CommandRunResult";
-import { importScript as parseCode } from "js/composer/core/importScript";
-import { lookup as findCommandByValue } from "js/composer/catalog";
-import CommandComposer from "components/composer/CommandComposer.vue";
 import CommandLanguage from "components/editor/CommandLanguage";
 import CommandActions from "components/editor/CommandActions";
 import programs from "js/options/programs.js";
@@ -98,21 +84,15 @@ export default {
     CommandRunResult,
     CommandLanguage,
     CommandActions,
-    CommandComposer,
   },
   emits: ["editorEvent"],
   data() {
     return {
       programLanguages: Object.keys(programs),
-      showComposer: false,
-      composerSource: null,
-      assistantOpen: true,
+      assistantOpen: this.$route.name !== "code",
       listener: null,
       agentCommandTaskSnapshot: null,
       draftAgentSessionKey: `draft-command-${getUniqueId({ short: true })}`,
-      composerInfo: {
-        program: "quickcomposer",
-      },
     };
   },
   setup() {
@@ -250,23 +230,6 @@ export default {
       editorVersionStore.migrateCommandKey(oldKey, newKey);
       aiConversationStore.migrateConversation(oldKey, newKey);
     },
-    handleComposerAction(actionType, actionData) {
-      switch (actionType) {
-        case "run":
-          // actionData 完整命令
-          this.runCurrentCommand(actionData);
-          break;
-        case "apply":
-          // actionData 命令的cmd
-          this.showComposer = false;
-          this.commandManager.state.currentCommand.cmd = actionData;
-          this.$refs.editor.formatDocument();
-          break;
-        case "close":
-          this.showComposer = false;
-          break;
-      }
-    },
     // 保存
     saveCurrentCommand() {
       const previousSessionKey = this.agentSessionKey;
@@ -312,31 +275,6 @@ export default {
         case "back":
           closePreviewWidget();
           this.$emit("editorEvent", "back");
-          break;
-        case "show-composer":
-          {
-            const command = this.commandManager.state.currentCommand;
-            if (
-              command.program === "quickcommand" &&
-              command.cmd?.trim() &&
-              command.cmd !== this.composerSource
-            ) {
-              try {
-                this.composerInfo.flows = parseCode(
-                  command.cmd,
-                  findCommandByValue,
-                  this.composerInfo.flows
-                );
-                this.composerSource = command.cmd;
-              } catch (e) {
-                quickcommand.showMessageBox(
-                  "脚本无法自动导入，原代码保留。" + e.message,
-                  "warning"
-                );
-              }
-            }
-          }
-          this.showComposer = true;
           break;
         case "insert-text":
           this.$refs.editor.replaceEditorSelection(data);

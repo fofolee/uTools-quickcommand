@@ -40,14 +40,6 @@
       @click="showHelp"
     />
     <q-btn
-      v-if="currentCommand.program === 'quickcommand'"
-      flat
-      dense
-      icon="qc_flow"
-      label="编排"
-      @click="$emit('action', 'show-composer')"
-    />
-    <q-btn
       v-if="!['quickcommand', 'html'].includes(currentCommand.program)"
       flat
       dense

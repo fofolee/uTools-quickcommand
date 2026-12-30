@@ -54,19 +54,15 @@
         'quickcommand-tools': currentCommand.program === 'quickcommand',
       }"
     >
-      <template v-if="currentCommand.program === 'quickcommand'">
-        <q-btn
-          v-for="(item, index) in ['qc_docs', 'qc_flow']"
-          :key="index"
-          dense
-          flat
-          class="settings-btn"
-          :label="['文档', '可视化'][index]"
-          :icon="item"
-          @click="handleQuickCommandAction(index)"
-        >
-        </q-btn>
-      </template>
+      <q-btn
+        v-if="currentCommand.program === 'quickcommand'"
+        dense
+        flat
+        class="settings-btn"
+        label="文档"
+        icon="qc_docs"
+        @click="showHelp"
+      />
 
       <template v-else-if="currentCommand.program !== 'html'">
         <q-btn
@@ -200,7 +196,7 @@ export default {
       required: true,
     },
   },
-  emits: ["update:modelValue", "action"],
+  emits: ["update:modelValue"],
   data() {
     return {
       programs,
@@ -251,13 +247,6 @@ export default {
       const target = keys.reduce((obj, key) => obj[key], newModelValue);
       target[lastKey] = value;
       this.$emit("update:modelValue", newModelValue);
-    },
-    handleQuickCommandAction(index) {
-      const actions = [
-        () => this.showHelp(),
-        () => this.$emit("action", "show-composer"),
-      ];
-      actions[index]();
     },
     showHelp() {
       window.showUb.docs();

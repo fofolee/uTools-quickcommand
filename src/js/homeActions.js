@@ -106,3 +106,7 @@ export function resultLines(opt, query, enabled) {
     rows[1].unshift({ text: query, hit: true }, { text: " · " });
   return rows;
 }
+
+export function goShareCenter() {
+  window.utools.shellOpenExternal("https://qc.qaz.ink/");
+}

@@ -100,6 +100,15 @@
           flat
           round
           dense
+          icon="qc_share_center"
+          aria-label="分享中心"
+          @click="goShareCenter"
+          ><q-tooltip>分享中心</q-tooltip></q-btn
+        >
+        <q-btn
+          flat
+          round
+          dense
           icon="settings"
           aria-label="设置"
           @click="emit('settings')"
@@ -187,45 +196,28 @@
             </button>
           </div>
           <div class="links">
-            <div class="caption">
+            <button
+              v-if="entries(path).length > 1"
+              class="caption"
+              :aria-label="path.title + ' · ' + caption(path)"
+              :aria-expanded="expanded"
+              @click="expanded = !expanded"
+            >
               <small>{{ caption(path) }}</small>
-              <button
-                class="next"
-                :aria-label="path.title + ' · ' + caption(path)"
-                aria-haspopup="menu"
-              >
-                <q-icon name="expand_more" />
-                <q-menu
-                  anchor="bottom right"
-                  self="top right"
-                  class="home-results"
-                >
-                  <q-list>
-                    <q-item
-                      v-for="item in entries(path)"
-                      :key="item.id || item.label"
-                      clickable
-                      v-close-popup
-                      @click="item.open()"
-                    >
-                      <q-item-section avatar
-                        ><q-icon :name="item.icon" color="primary" size="18px"
-                      /></q-item-section>
-                      <q-item-section class="ellipsis">{{
-                        item.label
-                      }}</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </button>
+              <q-icon :name="expanded ? 'expand_less' : 'expand_more'" />
+            </button>
+            <div v-else class="caption">
+              <small>{{ caption(path) }}</small>
             </div>
             <button
+              v-for="item in entries(path).slice(0, expanded ? recentLimit : 1)"
+              :key="item.id || item.label"
               class="link"
-              :title="entry(path).label"
-              @click="entry(path).open()"
+              :title="item.label"
+              @click="item.open()"
             >
-              <q-icon :name="entry(path).icon" />
-              <span class="ellipsis">{{ entry(path).label }}</span>
+              <q-icon :name="item.icon" />
+              <span class="ellipsis">{{ item.label }}</span>
               <q-icon class="arrow" name="north_east" />
             </button>
           </div>
@@ -237,7 +229,13 @@
 
 <script setup>
 import { computed, ref, shallowRef, onMounted, onUnmounted } from "vue";
-import { homeItems, homeSearch, homeFlow, resultLines } from "js/homeActions";
+import {
+  goShareCenter,
+  homeItems,
+  homeSearch,
+  homeFlow,
+  resultLines,
+} from "js/homeActions";
 import { homePins, toggleHomePin } from "js/homePins";
 import { canLaunch } from "js/commandDock";
 import { useCommandManager } from "js/commandManager";
@@ -333,6 +331,8 @@ function launch(path) {
   if (path.id === "ai") emit("assistant");
   else emit("create", path.id);
 }
+const expanded = ref(false);
+const recentLimit = 3;
 function recentCommands(composer) {
   const matches = (id) =>
     !homePins.value.includes("cmd:" + id) &&
@@ -347,7 +347,7 @@ function recentCommands(composer) {
         .sort((a, b) => order(a) - order(b))
     );
   }
-  return ids.slice(0, 5).map((id) => ({
+  return ids.slice(0, recentLimit).map((id) => ({
     id,
     label: props.commands[id].features.explain,
     icon: composer ? "qc_flow" : "qc_command",
@@ -365,9 +365,6 @@ function entries(path) {
   if (path.recent.length) return path.recent;
   return [path.sample, ...path.more];
 }
-function entry(path) {
-  return path.recent[0] || path.sample;
-}
 const prompt = "做一个美观的网络测速工具";
 const demos = examples.flatMap((g) => g.items);
 const demo = demos.find((item) => item.startLabel);
@@ -383,18 +380,15 @@ const paths = computed(() => [
       label: prompt,
       open: () => emit("assistant", { prompt }),
     },
-    more: [
-      "做一个内存监控小组件",
-      "做一个美观的IP归属地查询工具",
-      "做一个文件批量重命名工具",
-      "快捷命令能干什么",
-    ].map((prompt) => ({
-      icon: "chat_bubble_outline",
-      label: prompt,
-      open: () => emit("assistant", { prompt }),
-    })),
+    more: ["做一个内存监控小组件", "做一个美观的IP归属地查询工具"].map(
+      (prompt) => ({
+        icon: "chat_bubble_outline",
+        label: prompt,
+        open: () => emit("assistant", { prompt }),
+      })
+    ),
     recent: aiConversationStore
-      .recentConversations(props.threads, 5)
+      .recentConversations(props.threads, recentLimit)
       .map((t) => ({
         id: t.id,
         label: t.title,
@@ -420,8 +414,6 @@ const paths = computed(() => [
     more: [
       ["读取剪贴板文本", "electron.clipboard.readText()"],
       ["获取屏幕信息", "utools.getPrimaryDisplay()"],
-      ["获取下载目录", 'utools.getPath("downloads")'],
-      ["获取鼠标位置", "utools.getCursorScreenPoint()"],
     ].map(([label, expr]) => ({
       icon: "qc_command",
       label,
@@ -444,7 +436,7 @@ const paths = computed(() => [
     },
     more: demos
       .filter((item) => item !== demo)
-      .slice(0, 4)
+      .slice(0, recentLimit - 1)
       .map((item) => ({ ...item, open: () => open(item) })),
     recent: recentCommands(true),
   },
@@ -669,18 +661,16 @@ p {
   min-width: 0;
   padding: 0 var(--pad) 10px;
 }
-.caption {
+.links .caption {
+  width: 100%;
   border-top: 1px solid var(--line);
   padding-top: 9px;
   justify-content: space-between;
   min-height: 32px;
 }
-.caption .next {
-  border-radius: 6px;
-  padding: 2px;
-}
-.caption .next:hover {
-  background: var(--transparent-bg-color);
+button.caption:hover small {
+  color: var(--ink);
+  opacity: 1;
 }
 small {
   font-size: 12px;
@@ -773,7 +763,7 @@ kbd {
   .path {
     --pad: 13px;
   }
-  .caption {
+  .links .caption {
     padding-top: 5px;
   }
   .links .link {
