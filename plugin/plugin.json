@@ -39,7 +39,7 @@
         "可视化编排",
         "RunComposer"
       ],
-      "icon": "features/code.png"
+      "icon": "features/composer.png"
     },
     {
       "code": "newcommand",
