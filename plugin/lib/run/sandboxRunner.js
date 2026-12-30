@@ -54,20 +54,19 @@ function checkStopped(ctx) {
 
 // Node publishes child_process before a PID exists. Observe it on the next
 // microtask, scoped to the originating script, including third-party helpers.
-let nativeScope;
+const activity = require("./asyncActivity");
+let subscribed = false;
 const observed = new WeakSet();
 function observeNativeChildren(load) {
-  if (!load || nativeScope) return;
+  if (!load || subscribed) return;
   try {
-    const { AsyncLocalStorage } = load("async_hooks");
     const channel = load("diagnostics_channel").channel("child_process");
-    const scope = new AsyncLocalStorage();
     channel.subscribe(({ process: child }) => {
-      const owner = scope.getStore();
+      const owner = activity.current();
       if (!owner) return;
-      scope.exit(() => queueMicrotask(() => trackChild(child, owner)));
+      activity.outside(() => queueMicrotask(() => trackChild(child, owner)));
     });
-    nativeScope = scope;
+    subscribed = true;
   } catch {
     // Older runtimes still use the direct child_process wrappers.
   }
@@ -128,7 +127,7 @@ function wrapFetch(rawFetch, runContext) {
     checkStopped(runContext);
     const nextInit =
       init && typeof init === "object" ? { ...init } : {};
-    if (!nextInit.signal) {
+    if (!nextInit.signal && !input?.signal) {
       nextInit.signal = runContext.signal;
     }
     const promise = rawFetch(input, nextInit);
@@ -204,9 +203,9 @@ function wrapTimers(ctx, host = globalThis, timeouts = host) {
       };
       // A timer's sleep process is implementation detail. Restore the run
       // scope for user code so its own processes are still observed.
-      const fire = () => nativeScope ? nativeScope.run(ctx, invoke) : invoke();
+      const fire = () => activity.run(ctx, invoke);
       const create = () => schedule.call(source, fire, ms);
-      const id = nativeScope ? nativeScope.exit(create) : create();
+      const id = activity.outside(create);
       pending.set(id, token);
       ctx.trackTimer(token, () => clear(id));
       return id;
@@ -291,6 +290,13 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
       };
     }
   }
+  if (typeof cloned.showProcessBar === "function") {
+    const show = cloned.showProcessBar;
+    cloned.showProcessBar = (options) => {
+      checkStopped(runContext);
+      return runContext.trackPromise(show(options, runContext.signal));
+    };
+  }
   cloned.signal = runContext.signal;
   cloned.setTimeout = timers.setTimeout;
   cloned.clearTimeout = timers.clearTimeout;
@@ -300,10 +306,12 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
       release();
       resolve();
     }, ms);
-    const release = runContext.trackDisposer(() => {
+    const cancel = () => {
       timers.clearTimeout(handle);
       reject(runContext.signal.reason || new Error("已停止"));
-    });
+    };
+    const release = () => runContext.signal.removeEventListener("abort", cancel);
+    runContext.signal.addEventListener("abort", cancel, { once: true });
   }));
 
   if (typeof baseQuickcommand.runCode === "function") {
@@ -457,10 +465,8 @@ function runSandboxCode({
   runContext,
   callback,
   awaitResult = false,
-  onFinished,
 }) {
   installGlobalErrorRouter();
-  const isExternalCtx = !!runContext;
   const ctx = runContext;
   const safeError = (err) => typeof addVars.__qcMask === "function" ? addVars.__qcMask(err) : err;
   const emitCallbackError = (err) => {
@@ -483,61 +489,37 @@ function runSandboxCode({
     legacyCallback: callback,
   });
 
+  activity.install(sandboxBase.require);
   observeNativeChildren(sandboxBase.require);
   const evaluate = () => evaluateInCompartment(code, context);
-  const execute = () => nativeScope && sandboxBase.require
-    ? nativeScope.run(ctx, evaluate)
+  const execute = () => sandboxBase.require
+    ? activity.run(ctx, evaluate)
     : evaluate();
   const finishError = (err) => {
     const opts = { status: "error", error: err };
     if (ctx.hasPendingWork()) ctx.finishWhenIdle(opts);
     else ctx.finish(opts);
   };
-  const settleIfIdle = () => {
-    if (ctx.isFinished || ctx.hasPendingWork()) return;
-    ctx.finish();
-    onFinished?.(ctx.getDetail());
-  };
-
   if (!awaitResult) {
-    pushActiveContext(ctx);
-    let result;
-    try {
-      result = execute();
-    } catch (err) {
+    const failScript = (err) => {
+      if (ctx.isAborted) return;
       err = safeError(err);
       ctx.recordError(err);
       emitCallbackError(err);
       finishError(err);
-      onFinished?.(ctx.getDetail());
+    };
+    pushActiveContext(ctx);
+    try {
+      const result = execute();
+      if (result && typeof result.then === "function") {
+        ctx.trackPromise(Promise.resolve(result).catch(failScript));
+      }
+      ctx.finishWhenIdle();
+    } catch (err) {
+      failScript(err);
+    } finally {
       popActiveContext(ctx);
-      return;
     }
-
-    if (result && typeof result.then === "function") {
-      ctx.trackPromise(
-        result.then(
-          () => {
-            Promise.resolve().then(settleIfIdle);
-          },
-          (err) => {
-            if (ctx.isAborted) return;
-            err = safeError(err);
-            ctx.recordError(err);
-            emitCallbackError(err);
-            finishError(err);
-            onFinished?.(ctx.getDetail());
-          }
-        )
-      );
-      popActiveContext(ctx);
-      return;
-    }
-
-    popActiveContext(ctx);
-    Promise.resolve().then(() => {
-      if (isExternalCtx) settleIfIdle();
-    });
     return;
   }
 
@@ -547,7 +529,6 @@ function runSandboxCode({
     err = safeError(err);
     ctx.recordError(err);
     finishError(err);
-    onFinished?.(ctx.getDetail());
     throw liteError(err) || formatError(err).message;
   };
   pushActiveContext(ctx);

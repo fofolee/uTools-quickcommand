@@ -382,3 +382,54 @@ test("stop clears PID timers without killing another run or losing callback erro
   await assert.rejects(b.ctx.waitForIdle(), /timer error/);
   assert.equal(b.ctx.status, "error");
 });
+
+test("finishing a log cannot cancel a command, even while sleeping", async () => {
+  const f = fixture({ api: processTimers });
+  f.run(`
+    setTimeout(() => console.log('timer'), 35);
+    quickcommand.asyncSleep(80).then(() => console.log('sleep'));
+    void 0;
+  `);
+  f.ctx.finish();
+  assert.equal(f.ctx.status, "success");
+  assert.equal(f.ctx.signal.aborted, false);
+  await delay(220);
+  assert.deepEqual(f.output, ["timer", "sleep"]);
+  assert.equal(f.ctx.status, "success");
+  assert.equal(f.ctx.getDetail().logs.length, 2);
+});
+
+test("silent native work delays only its own log, never the caller", async () => {
+  const a = fixture(), b = fixture();
+  const server = require("net").createServer((socket) => socket.end());
+  try {
+    const watcher = a.run('require("fs").watch(".")', true);
+    try {
+      server.listen(0, "127.0.0.1");
+      b.run('require("fs").stat(".", () => {}); void 0');
+      await a.ctx.waitForIdle();
+      await delay(120);
+      assert.equal(b.ctx.status, "success");
+      assert.equal(a.ctx.status, "running");
+    } finally {
+      watcher.close();
+    }
+    await delay(120);
+    assert.equal(a.ctx.status, "success");
+  } finally {
+    server.close();
+  }
+});
+
+test("stop only signals the progress bar belonging to that run", async () => {
+  const signals = [];
+  const api = { showProcessBar: async (_, signal) => signals.push(signal) };
+  const a = fixture({ api }), b = fixture({ api });
+  for (const f of [a, b]) f.run("quickcommand.showProcessBar({}); setTimeout(() => {}, 100)");
+  a.manager.stopRun(a.ctx.runId);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+  await delay(160);
+  assert.equal(b.ctx.status, "success");
+  assert.equal(signals[1].aborted, false);
+});

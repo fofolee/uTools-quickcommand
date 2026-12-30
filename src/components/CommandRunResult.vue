@@ -34,7 +34,7 @@
               ></q-icon>
             </q-avatar>
             <span class="text-weight-bold text-h7">{{
-              isRunning ? "正在运行..." : wasStopped ? "已停止" : "运行结果"
+              isRunning ? "正在运行..." : wasStopped ? "已请求停止" : "运行结果"
             }}</span>
           </div>
           <ResultMenu
@@ -45,7 +45,7 @@
             :closebtn="!fromUtools"
             :textbtn="!enableHtml"
             :imagebtn="!enableHtml && isDataUrl"
-            @stop="abortActiveRun('已手动终止')"
+            @stop="abortActiveRun('已请求停止命令')"
             @showImg="showBase64Img"
             @updateResult="runResult = $event"
             :style="{
@@ -251,12 +251,12 @@ export default {
       // ctrl c 终止
       this.ctrlCListener = (e) => {
         if (e.key === "c" && e.ctrlKey && this.isRunning) {
-          this.abortActiveRun("命令已终止");
+          this.abortActiveRun("已请求停止命令");
         }
       };
       document.addEventListener("keydown", this.ctrlCListener);
     },
-    abortActiveRun(reason = "命令已终止") {
+    abortActiveRun(reason = "已请求停止命令") {
       if (!this.activeRun?.stop) return;
       const stopped = this.activeRun.stop(reason);
       if (stopped) {

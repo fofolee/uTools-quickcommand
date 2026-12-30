@@ -15,7 +15,7 @@ const STATUS_MAP = {
   running: { label: "运行中" },
   success: { label: "成功" },
   error: { label: "失败" },
-  aborted: { label: "已终止" },
+  aborted: { label: "已请求停止" },
   timeout: { label: "超时" },
 };
 

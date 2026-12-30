@@ -1,3 +1,4 @@
+const activity = require("./asyncActivity");
 const {
   MAX_LOG_ENTRIES,
   MAX_LOG_BYTES,
@@ -75,7 +76,7 @@ function createRunContext(meta = {}, callbacks = {}) {
   let lastErrorText = "";
 
   const notifyUpdate = () => {
-    callbacks.onUpdate?.(getSummary());
+    activity.outside(() => callbacks.onUpdate?.(getSummary()));
   };
 
   const notifyIdleCheck = () => {
@@ -90,7 +91,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     resumed = true;
     status = "running";
     finishedAt = null;
-    callbacks.onResume?.(getSummary());
+    activity.outside(() => callbacks.onResume?.(getSummary()));
     scheduleIdleCheck();
   };
 
@@ -114,7 +115,7 @@ function createRunContext(meta = {}, callbacks = {}) {
           };
           logs.push(clipped);
           logBytes = MAX_LOG_BYTES;
-          callbacks.onLog?.(runId, clipped);
+          activity.outside(() => callbacks.onLog?.(runId, clipped));
           return clipped;
         }
       }
@@ -122,7 +123,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     }
     logs.push(entry);
     logBytes += entryBytes;
-    callbacks.onLog?.(runId, entry);
+    activity.outside(() => callbacks.onLog?.(runId, entry));
     return entry;
   };
 
@@ -131,7 +132,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     logs = [];
     logBytes = 0;
     truncated = false;
-    callbacks.onClear?.(runId);
+    activity.outside(() => callbacks.onClear?.(runId));
     notifyUpdate();
   };
 
@@ -161,7 +162,8 @@ function createRunContext(meta = {}, callbacks = {}) {
     if (finished || hasPendingWork()) return;
     Promise.resolve().then(() => {
       if (finished || hasPendingWork()) return;
-      notifyWaiters();
+      activity.outside(notifyWaiters);
+      if (activity.deferLog(context, scheduleIdleCheck)) return;
       if (idleFinish || resumed) finish(idleFinish || {});
       else notifyIdleCheck();
     });
@@ -219,26 +221,24 @@ function createRunContext(meta = {}, callbacks = {}) {
     return pids.size > 0 || timers.size > 0 || pendingAsync.size > 0;
   };
 
-  const cleanupResources = ({ killPids = false, reason } = {}) => {
+  const stopResources = () => {
     for (const [id, clearFn] of [...timers.entries()]) {
       timers.delete(id);
       try {
         clearFn?.(id);
       } catch {}
     }
+    for (const pid of pids) killProcessTree(pid);
+    pids.clear();
+  };
+
+  const notifyDisposers = (reason) => {
     for (const fn of [...disposers.values()]) {
       disposers.delete(fn);
       try {
         fn(reason);
       } catch {}
     }
-    if (killPids && pids.size > 0) {
-      const targetPids = [...pids];
-      pids.clear();
-      return Promise.all(targetPids.map((pid) => killProcessTree(pid)));
-    }
-    pids.clear();
-    return Promise.resolve();
   };
 
   const finalize = ({
@@ -278,10 +278,10 @@ function createRunContext(meta = {}, callbacks = {}) {
   const finish = (opts = {}) => {
     idleFinish = null;
     if (!finalize(opts)) return getDetail();
-    cleanupResources({ killPids: false });
+    notifyDisposers();
     const detail = getDetail();
     notifyWaiters();
-    callbacks.onFinish?.(detail);
+    activity.outside(() => callbacks.onFinish?.(detail));
     return detail;
   };
 
@@ -301,10 +301,11 @@ function createRunContext(meta = {}, callbacks = {}) {
     try {
       controller.abort(new Error(message));
     } catch {}
-    cleanupResources({ killPids: true, reason: message });
+    stopResources();
+    notifyDisposers(message);
     const detail = getDetail();
     notifyWaiters();
-    callbacks.onFinish?.(detail);
+    activity.outside(() => callbacks.onFinish?.(detail));
     return detail;
   };
 
@@ -333,7 +334,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     logs: logs.map(cloneEntry),
   });
 
-  return {
+  const context = {
     runId,
     code,
     name,
@@ -370,6 +371,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     getSummary,
     getDetail,
   };
+  return context;
 }
 
 module.exports = {

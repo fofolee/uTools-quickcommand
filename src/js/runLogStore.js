@@ -138,7 +138,7 @@ function setCommandLogDisabled(root, code, disabled) {
   return true;
 }
 
-function stopRun(runId, reason = "已从日志中心终止") {
+function stopRun(runId, reason = "已从日志中心请求停止") {
   const manager = getManager();
   if (!manager || !runId) return false;
   const ok = manager.stopRun(runId, reason);
