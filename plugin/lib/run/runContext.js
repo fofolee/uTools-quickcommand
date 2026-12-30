@@ -47,6 +47,31 @@ function createRunContext(meta = {}, callbacks = {}) {
   let logBytes = 0;
   let truncated = false;
   let finished = false;
+  let idleFinish = null;
+  let resumed = false;
+  const idleWaiters = new Set();
+  const notifyWaiters = () => {
+    for (const check of idleWaiters) check();
+  };
+  // Let chained Promise callbacks register further work before the caller
+  // finalizes its result. The caller retains its deadline until this resolves.
+  const waitForIdle = () => new Promise((resolve, reject) => {
+    let scheduled = false;
+    const check = () => {
+      if (scheduled || (!finished && hasPendingWork())) return;
+      scheduled = true;
+      setTimeout(() => {
+        scheduled = false;
+        if (!finished && hasPendingWork()) return;
+        idleWaiters.delete(check);
+        if (controller.signal.aborted) reject(controller.signal.reason);
+        else if (error) reject(new Error(error));
+        else resolve();
+      }, 0);
+    };
+    idleWaiters.add(check);
+    check();
+  });
   let lastErrorText = "";
 
   const notifyUpdate = () => {
@@ -55,6 +80,18 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const notifyIdleCheck = () => {
     callbacks.onIdleCheck?.();
+  };
+
+  // Native callbacks (fs, sockets, etc.) can arrive after an idle snapshot.
+  // Only cancellation is terminal. Keep the original runId for subsequent work.
+  const resume = () => {
+    if (!finished || controller.signal.aborted) return;
+    finished = false;
+    resumed = true;
+    status = "running";
+    finishedAt = null;
+    callbacks.onResume?.(getSummary());
+    scheduleIdleCheck();
   };
 
   const appendLog = (entryInput, { force = false } = {}) => {
@@ -112,7 +149,8 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const trackPid = (pid) => {
     if (!Number.isInteger(pid) || pid <= 0) return;
-    if (finished) {
+    resume();
+    if (controller.signal.aborted) {
       killProcessTree(pid);
       return;
     }
@@ -122,7 +160,10 @@ function createRunContext(meta = {}, callbacks = {}) {
   const scheduleIdleCheck = () => {
     if (finished || hasPendingWork()) return;
     Promise.resolve().then(() => {
-      if (!finished && !hasPendingWork()) notifyIdleCheck();
+      if (finished || hasPendingWork()) return;
+      notifyWaiters();
+      if (idleFinish || resumed) finish(idleFinish || {});
+      else notifyIdleCheck();
     });
   };
 
@@ -133,7 +174,8 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const trackTimer = (id, clearFn) => {
     if (id === undefined || id === null) return id;
-    if (finished) {
+    resume();
+    if (controller.signal.aborted) {
       try {
         clearFn?.(id);
       } catch {}
@@ -150,6 +192,8 @@ function createRunContext(meta = {}, callbacks = {}) {
 
   const trackPromise = (promise) => {
     if (!promise || typeof promise.then !== "function") return promise;
+    resume();
+    if (controller.signal.aborted) return promise;
     pendingAsync.add(promise);
     const onSettle = () => {
       pendingAsync.delete(promise);
@@ -224,10 +268,19 @@ function createRunContext(meta = {}, callbacks = {}) {
     return true;
   };
 
+  // Completion of the entry script need not mean completion of its timers or children.
+  const finishWhenIdle = (opts = {}) => {
+    if (finished) return;
+    idleFinish = opts;
+    scheduleIdleCheck();
+  };
+
   const finish = (opts = {}) => {
+    idleFinish = null;
     if (!finalize(opts)) return getDetail();
     cleanupResources({ killPids: false });
     const detail = getDetail();
+    notifyWaiters();
     callbacks.onFinish?.(detail);
     return detail;
   };
@@ -250,6 +303,7 @@ function createRunContext(meta = {}, callbacks = {}) {
     } catch {}
     cleanupResources({ killPids: true, reason: message });
     const detail = getDetail();
+    notifyWaiters();
     callbacks.onFinish?.(detail);
     return detail;
   };
@@ -306,6 +360,11 @@ function createRunContext(meta = {}, callbacks = {}) {
     trackPromise,
     trackDisposer,
     hasPendingWork,
+    waitForIdle,
+    get activePids() { return [...pids]; },
+    managedCompletion: !!meta.managedCompletion,
+    resume,
+    finishWhenIdle,
     finish,
     abort,
     getSummary,

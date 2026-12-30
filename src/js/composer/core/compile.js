@@ -34,7 +34,7 @@ function validateBindings(data, read) {
   for (const child of Object.values(data)) validateBindings(child, read);
 }
 
-export function compile(flows, debug) {
+export function compile(flows, debug, cancellable = false) {
   // Debug probes return the original value, so expressions run exactly once.
   function probe(id, event, key = "", v) {
     const args = [id, event, key].map((x) => t.stringLiteral(x));
@@ -89,6 +89,12 @@ export function compile(flows, debug) {
       for (const n of list) {
         if (n.disabled) continue;
         try {
+          if (debug?.checkCancellation || cancellable) {
+            const stopped = debug?.checkCancellation
+              ? probe(n.id, "cancelled")
+              : expr('typeof quickcommand !== "undefined" && quickcommand.signal?.aborted');
+            statements.push(t.ifStatement(stopped, t.returnStatement()));
+          }
           if (debug)
             statements.push(t.expressionStatement(probe(n.id, "start")));
           const start = statements.length;

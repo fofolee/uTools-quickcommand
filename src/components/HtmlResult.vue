@@ -39,6 +39,8 @@ const CONSOLE_LEVELS = ["log", "info", "warn", "error", "debug"];
 // 保持旧命令的同步调用和回调语义。cloneDeep 只复制数据，不隔离函数引用。
 function createContext(runContext) {
   const notify = (level, icon) => (...args) => {
+    if (runContext?.isAborted) return;
+    runContext?.resume();
     if (level === "error") {
       runContext?.recordError(args.length === 1 ? args[0] : args.join(" "));
     } else {
@@ -49,6 +51,8 @@ function createContext(runContext) {
     }
   };
   const onError = (err) => {
+    if (runContext?.isAborted) return;
+    runContext?.resume();
     runContext?.recordError(err);
     quickcommand.showMessageBox(
       err?.message || String(err || "未知错误"),
@@ -66,6 +70,7 @@ function createContext(runContext) {
   const qcClone = window.lodashM.cloneDeep(quickcommand);
   if (runContext && typeof quickcommand.runCode === "function") {
     qcClone.runCode = (code, options = {}) => {
+      if (runContext.isAborted) return Promise.reject(runContext.signal.reason);
       const opts =
         options && typeof options === "object"
           ? { ...options, runContext }
@@ -105,10 +110,13 @@ export default {
       ? window.qcRunManager?.getActiveRun?.(this.runId) || null
       : null;
 
+    // Only explicit cancellation tears down the document and its own timers.
+    this.runContext?.signal.addEventListener("abort", this.stopDocument, { once: true });
     // 部分 HTTP 开发环境禁止访问初始沙箱文档，保留普通页面预览。
     if (!frame.contentDocument) {
       this.restricted = true;
       this.height = 300;
+      frame.addEventListener("load", this.onLoad, { once: true });
       frame.srcdoc = frameStyle + this.html;
       this.runContext?.appendLog({
         level: "warn",
@@ -149,13 +157,20 @@ export default {
       } catch {}
     }
     this.$refs.frame?.removeEventListener("load", this.onLoad);
+    this.runContext?.signal.removeEventListener("abort", this.stopDocument);
     this.observer?.disconnect();
-    if (this.runContext && !this.runContext.isFinished) {
-      this.runContext.finish();
+    if (this.runContext?.program === "html" && !this.runContext.isFinished) {
+      this.runContext.finishWhenIdle();
     }
   },
   methods: {
+    stopDocument() {
+      this.observer?.disconnect();
+      if (this.$refs.frame) this.$refs.frame.srcdoc = "";
+    },
     onLoad() {
+      // An interactive document can outlive the work it started.
+      if (this.runContext?.program === "html") this.runContext.finishWhenIdle();
       const doc = this.$refs.frame.contentDocument;
       if (!doc?.body) return;
       if (utools.isDarkColors()) doc.body.style.color = "white";

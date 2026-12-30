@@ -46,22 +46,77 @@ function installGlobalErrorRouter() {
   });
 }
 
+const customPromise = Symbol.for("nodejs.util.promisify.custom");
+
+function checkStopped(ctx) {
+  if (ctx.isAborted) throw ctx.signal.reason || new Error("已停止");
+}
+
+// Node publishes child_process before a PID exists. Observe it on the next
+// microtask, scoped to the originating script, including third-party helpers.
+let nativeScope;
+const observed = new WeakSet();
+function observeNativeChildren(load) {
+  if (!load || nativeScope) return;
+  try {
+    const { AsyncLocalStorage } = load("async_hooks");
+    const channel = load("diagnostics_channel").channel("child_process");
+    const scope = new AsyncLocalStorage();
+    channel.subscribe(({ process: child }) => {
+      const owner = scope.getStore();
+      if (!owner) return;
+      scope.exit(() => queueMicrotask(() => trackChild(child, owner)));
+    });
+    nativeScope = scope;
+  } catch {
+    // Older runtimes still use the direct child_process wrappers.
+  }
+}
+
+function trackChild(child, ctx) {
+  if (!Number.isInteger(child?.pid) || observed.has(child)) return child;
+  observed.add(child);
+  ctx.trackPid(child.pid);
+  if (ctx.isAborted) return child;
+  ctx.appendLog({ level: "system", stream: "system", text: "子进程已启动 · PID " + child.pid });
+  const cleanup = () => ctx.untrackPid(child.pid);
+  // Release the PID at exit, but collect stdout/stderr through close.
+  ctx.trackPromise(new Promise((resolve) => child.once("close", resolve)));
+  child.once("close", (code, signal) => {
+    cleanup();
+    ctx.appendLog({
+      level: "system", stream: "system",
+      text: "子进程已退出 · PID " + child.pid + (signal ? " · " + signal : " · 退出码 " + code),
+    });
+  });
+  child.once("exit", cleanup);
+  child.once("error", cleanup);
+  return child;
+}
+
 function wrapChildProcess(rawChildProcess, runContext) {
-  if (!rawChildProcess || !runContext) return rawChildProcess;
   const wrapped = Object.assign({}, rawChildProcess);
-  const trackChild = (child) => {
-    if (child && Number.isInteger(child.pid)) {
-      runContext.trackPid(child.pid);
-      const cleanup = () => runContext.untrackPid(child.pid);
-      child.once?.("close", cleanup);
-      child.once?.("exit", cleanup);
-      child.once?.("error", cleanup);
-    }
-    return child;
-  };
   for (const method of ["spawn", "exec", "execFile", "fork"]) {
     if (typeof rawChildProcess[method] === "function") {
-      wrapped[method] = (...args) => trackChild(rawChildProcess[method](...args));
+      const original = rawChildProcess[method];
+      wrapped[method] = (...args) => {
+        checkStopped(runContext);
+        if ((method === "exec" || method === "execFile") && typeof args.at(-1) === "function") {
+          const callback = args.pop();
+          args.push(function (...values) {
+            if (!runContext.isAborted) return callback.apply(this, values);
+          });
+        }
+        return trackChild(original(...args), runContext);
+      };
+      if (original[customPromise]) {
+        wrapped[method][customPromise] = (...args) => {
+          checkStopped(runContext);
+          const task = original[customPromise](...args);
+          trackChild(task.child, runContext);
+          return runContext.trackPromise(task);
+        };
+      }
     }
   }
   return wrapped;
@@ -70,6 +125,7 @@ function wrapChildProcess(rawChildProcess, runContext) {
 function wrapFetch(rawFetch, runContext) {
   if (typeof rawFetch !== "function" || !runContext) return rawFetch;
   return (input, init) => {
+    checkStopped(runContext);
     const nextInit =
       init && typeof init === "object" ? { ...init } : {};
     if (!nextInit.signal) {
@@ -83,6 +139,7 @@ function wrapFetch(rawFetch, runContext) {
 function wrapAxios(rawAxios, runContext) {
   if (typeof rawAxios !== "function" || !runContext) return rawAxios;
   const attachSignal = (config) => {
+    checkStopped(runContext);
     if (!config || typeof config !== "object") return { signal: runContext.signal };
     if (config.signal) return config;
     return { ...config, signal: runContext.signal };
@@ -113,16 +170,16 @@ function wrapAxios(rawAxios, runContext) {
   return wrapped;
 }
 
-function wrapTimers(rawQuickcommand, runContext) {
-  const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
-  const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
-  const nativeSetInterval = globalThis.setInterval.bind(globalThis);
-  const nativeClearInterval = globalThis.clearInterval.bind(globalThis);
+function wrapTimers(runContext, host = globalThis) {
+  const nativeSetTimeout = host.setTimeout.bind(host);
+  const nativeClearTimeout = host.clearTimeout.bind(host);
+  const nativeSetInterval = host.setInterval.bind(host);
+  const nativeClearInterval = host.clearInterval.bind(host);
 
   const setTimeoutFn = (callback, ms, ...args) => {
-    if (runContext.isAborted || runContext.isFinished) return null;
+    if (runContext.isAborted) return null;
     const handle = nativeSetTimeout(() => {
-      if (runContext.isAborted || runContext.isFinished) {
+      if (runContext.isAborted) {
         runContext.untrackTimer(handle);
         return;
       }
@@ -156,9 +213,9 @@ function wrapTimers(rawQuickcommand, runContext) {
   };
 
   const setIntervalFn = (callback, ms, ...args) => {
-    if (runContext.isAborted || runContext.isFinished) return null;
+    if (runContext.isAborted) return null;
     const handle = nativeSetInterval(() => {
-      if (runContext.isAborted || runContext.isFinished) {
+      if (runContext.isAborted) {
         clearIntervalFn(handle);
         return;
       }
@@ -198,27 +255,92 @@ function wrapTimers(rawQuickcommand, runContext) {
   };
 }
 
+function nodeTimers(raw, promises, ctx) {
+  const tracked = { ...raw, ...wrapTimers(ctx, raw), promises };
+  tracked.setTimeout[customPromise] = promises.setTimeout;
+  tracked.setImmediate = (fn, ...args) => {
+    checkStopped(ctx);
+    const id = raw.setImmediate(() => {
+      try {
+        if (!ctx.isAborted) ctx.trackPromise(fn(...args));
+      } catch (err) {
+        ctx.recordError(err);
+        ctx._emitSandboxError?.(err);
+      } finally {
+        ctx.untrackTimer(id);
+      }
+    });
+    return ctx.trackTimer(id, raw.clearImmediate);
+  };
+  tracked.clearImmediate = (id) => {
+    ctx.untrackTimer(id);
+    raw.clearImmediate(id);
+  };
+  tracked.setImmediate[customPromise] = promises.setImmediate;
+  return tracked;
+}
+
+function promiseTimers(raw, ctx) {
+  const api = { ...raw };
+  const options = (opts) => {
+    checkStopped(ctx);
+    const signal = opts?.signal;
+    if (signal && typeof AbortSignal.any !== "function") return opts;
+    return { ...opts, signal: signal ? AbortSignal.any([signal, ctx.signal]) : ctx.signal };
+  };
+  api.setTimeout = (ms, value, opts) => ctx.trackPromise(raw.setTimeout(ms, value, options(opts)));
+  api.setImmediate = (value, opts) => ctx.trackPromise(raw.setImmediate(value, options(opts)));
+  api.setInterval = (ms, value, opts) => {
+    const iterator = raw.setInterval(ms, value, options(opts));
+    const next = iterator.next.bind(iterator);
+    iterator.next = (...args) => ctx.trackPromise(next(...args));
+    return iterator;
+  };
+  if (raw.scheduler) api.scheduler = {
+    wait: (ms, opts) => api.setTimeout(ms, undefined, opts),
+    yield: () => api.setImmediate(),
+  };
+  return api;
+}
+
 function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
   const cloned =
     typeof window !== "undefined" && window.lodashM?.cloneDeep
       ? window.lodashM.cloneDeep(baseQuickcommand)
       : { ...baseQuickcommand };
 
+  // Old scripts often open the next dialog without returning its Promise.
+  for (const name of ["showInputBox", "showButtonBox", "showConfirmBox", "showTextArea", "showSelectList"]) {
+    const show = cloned[name];
+    if (typeof show === "function") {
+      cloned[name] = (...args) => {
+        checkStopped(runContext);
+        const dialog = show.apply(cloned, args);
+        return runContext.trackPromise(dialog.then((value) => {
+          checkStopped(runContext);
+          return value;
+        }));
+      };
+    }
+  }
   cloned.signal = runContext.signal;
   cloned.setTimeout = timers.setTimeout;
   cloned.clearTimeout = timers.clearTimeout;
-  cloned.asyncSleep = (ms) =>
-    new Promise((resolve) => {
-      if (runContext.isAborted || runContext.isFinished) return resolve();
-      const handle = timers.setTimeout(resolve, ms);
-      runContext.trackDisposer(() => {
-        timers.clearTimeout(handle);
-        resolve();
-      });
+  cloned.asyncSleep = (ms) => runContext.trackPromise(new Promise((resolve, reject) => {
+    checkStopped(runContext);
+    const handle = timers.setTimeout(() => {
+      release();
+      resolve();
+    }, ms);
+    const release = runContext.trackDisposer(() => {
+      timers.clearTimeout(handle);
+      reject(runContext.signal.reason || new Error("已停止"));
     });
+  }));
 
   if (typeof baseQuickcommand.runCode === "function") {
     cloned.runCode = (code, options = {}) => {
+      checkStopped(runContext);
       const opts =
         options && typeof options === "object"
           ? { ...options, runContext }
@@ -234,7 +356,8 @@ function buildConsole(runContext, externalConsole, legacyCallback, mask) {
   const out = {};
   for (const level of CONSOLE_LEVELS) {
     out[level] = (...args) => {
-      if (runContext.isAborted || runContext.isFinished) return;
+      if (runContext.isAborted) return;
+      runContext.resume();
       if (mask) args = args.map(mask);
       runContext.appendLog({ level, stream: "console", args });
       if (typeof externalConsole?.[level] === "function") {
@@ -250,7 +373,8 @@ function buildConsole(runContext, externalConsole, legacyCallback, mask) {
     };
   }
   out.clear = () => {
-    if (runContext.isAborted || runContext.isFinished) return;
+    if (runContext.isAborted) return;
+    runContext.resume();
     runContext.clearLogs();
     if (typeof externalConsole?.clear === "function") {
       externalConsole.clear();
@@ -260,6 +384,19 @@ function buildConsole(runContext, externalConsole, legacyCallback, mask) {
     }
   };
   return out;
+}
+
+// A native event may already be queued at cancellation time. Guard the host
+// side effects as well as stopping tracked timers and children.
+function guardActions(api, names, ctx) {
+  for (const name of names) {
+    const fn = api[name];
+    if (typeof fn === "function") {
+      api[name] = function (...args) {
+        if (!ctx.isAborted) return fn.apply(this, args);
+      };
+    }
+  }
 }
 
 function buildCompartmentContext({
@@ -276,7 +413,7 @@ function buildCompartmentContext({
 
   const mask = typeof extraVars.__qcMask === "function" ? extraVars.__qcMask : null;
   delete extraVars.__qcMask;
-  const timers = wrapTimers(baseQuickcommand, runContext);
+  const timers = wrapTimers(runContext);
   const sandbox = {
     ...sandboxBase,
     ...extraVars,
@@ -287,8 +424,33 @@ function buildCompartmentContext({
     clearInterval: timers.clearInterval,
   };
 
+  guardActions(sandbox, ["open", "locate", "visit", "system", "message", "keyTap", "copyTo", "send"], runContext);
+  if (sandbox.utools) {
+    sandbox.utools = { ...sandbox.utools };
+    guardActions(sandbox.utools, Object.keys(sandbox.utools).filter((key) =>
+      /^(copy|simulate|shellOpen|shellShow|hideMainWindow|showMainWindow|outPlugin|showNotification|redirect)/.test(key)
+    ), runContext);
+    if (Object.isFrozen(sandboxBase.utools)) Object.freeze(sandbox.utools);
+  }
+
   if (sandboxBase.child_process) {
     sandbox.child_process = wrapChildProcess(sandboxBase.child_process, runContext);
+  }
+  if (sandboxBase.require) {
+    let nativeTimers, nativePromises;
+    // Preserve require.resolve/cache and never modify Node's shared module.
+    sandbox.require = new Proxy(sandboxBase.require, {
+      apply(target, receiver, args) {
+        const id = typeof args[0] === "string" ? args[0].replace(/^node:/, "") : "";
+        if (id === "child_process" && sandbox.child_process) return sandbox.child_process;
+        if (id === "timers" || id === "timers/promises") {
+          nativePromises ||= promiseTimers(target("timers/promises"), runContext);
+          if (id === "timers/promises") return nativePromises;
+          return nativeTimers ||= nodeTimers(target("timers"), nativePromises, runContext);
+        }
+        return Reflect.apply(target, receiver, args);
+      },
+    });
   }
   if (sandboxBase.fetch) {
     sandbox.fetch = wrapFetch(sandboxBase.fetch, runContext);
@@ -349,6 +511,16 @@ function runSandboxCode({
     legacyCallback: callback,
   });
 
+  observeNativeChildren(sandboxBase.require);
+  const evaluate = () => evaluateInCompartment(code, context);
+  const execute = () => nativeScope && sandboxBase.require
+    ? nativeScope.run(ctx, evaluate)
+    : evaluate();
+  const finishError = (err) => {
+    const opts = { status: "error", error: err };
+    if (ctx.hasPendingWork()) ctx.finishWhenIdle(opts);
+    else ctx.finish(opts);
+  };
   const settleIfIdle = () => {
     if (ctx.isFinished || ctx.hasPendingWork()) return;
     ctx.finish();
@@ -359,12 +531,12 @@ function runSandboxCode({
     pushActiveContext(ctx);
     let result;
     try {
-      result = evaluateInCompartment(code, context);
+      result = execute();
     } catch (err) {
       err = safeError(err);
       ctx.recordError(err);
       emitCallbackError(err);
-      ctx.finish({ status: "error", error: err });
+      finishError(err);
       onFinished?.(ctx.getDetail());
       popActiveContext(ctx);
       return;
@@ -381,7 +553,7 @@ function runSandboxCode({
             err = safeError(err);
             ctx.recordError(err);
             emitCallbackError(err);
-            ctx.finish({ status: "error", error: err });
+            finishError(err);
             onFinished?.(ctx.getDetail());
           }
         )
@@ -397,53 +569,32 @@ function runSandboxCode({
     return;
   }
 
-  return new Promise((resolve, reject) => {
-    pushActiveContext(ctx);
-    let result;
-    try {
-      result = evaluateInCompartment(code, context);
-    } catch (err) {
-      popActiveContext(ctx);
-      err = safeError(err);
-      ctx.recordError(err);
-      ctx.finish({ status: "error", error: err });
-      onFinished?.(ctx.getDetail());
-      reject(liteError(err) || formatError(err).message);
-      return;
-    }
+  // Expression substitutions use the synchronous result directly. Only scripts
+  // which actually return a Promise should expose a Promise to the caller.
+  const fail = (err) => {
+    err = safeError(err);
+    ctx.recordError(err);
+    finishError(err);
+    onFinished?.(ctx.getDetail());
+    throw liteError(err) || formatError(err).message;
+  };
+  pushActiveContext(ctx);
+  let result;
+  try {
+    result = execute();
+  } catch (err) {
+    return fail(err);
+  } finally {
     popActiveContext(ctx);
-
-    if (result && typeof result.then === "function") {
-      result.then(
-        (value) => {
-          Promise.resolve().then(() => {
-            if (!ctx.isFinished && !ctx.hasPendingWork()) {
-              ctx.finish();
-              onFinished?.(ctx.getDetail());
-            }
-          });
-          resolve(value);
-        },
-        (err) => {
-          err = safeError(err);
-          ctx.recordError(err);
-          ctx.finish({ status: "error", error: err });
-          onFinished?.(ctx.getDetail());
-          reject(liteError(err) || formatError(err).message);
-        }
-      );
-      ctx.trackPromise(result);
-      return;
-    }
-
-    Promise.resolve().then(() => {
-      if (!ctx.isFinished && !ctx.hasPendingWork()) {
-        ctx.finish();
-        onFinished?.(ctx.getDetail());
-      }
+  }
+  if (result && typeof result.then === "function") {
+    return ctx.trackPromise(Promise.resolve(result).catch(fail)).then((value) => {
+      if (!ctx.managedCompletion) ctx.finishWhenIdle();
+      return value;
     });
-    resolve(result);
-  });
+  }
+  if (!ctx.managedCompletion) ctx.finishWhenIdle();
+  return result;
 }
 
 module.exports = {

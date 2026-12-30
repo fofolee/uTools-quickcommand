@@ -25,6 +25,7 @@
           <div class="row items-center no-wrap">
             <q-avatar :size="`${headerHeight}`">
               <q-spinner-dots v-if="isRunning" color="primary" size="20px" />
+              <q-icon v-else-if="wasStopped" name="stop_circle" color="grey" size="sm" />
               <q-icon
                 v-else
                 :class="runResultStatus ? 'text-green' : 'text-red'"
@@ -33,7 +34,7 @@
               ></q-icon>
             </q-avatar>
             <span class="text-weight-bold text-h7">{{
-              isRunning ? "正在运行..." : "运行结果"
+              isRunning ? "正在运行..." : wasStopped ? "已停止" : "运行结果"
             }}</span>
           </div>
           <ResultMenu
@@ -56,8 +57,11 @@
           :style="{ maxHeight: maxHeight - headerHeight + 'px' }"
           class="scroll"
         >
+          <div v-if="silentPid && !runResult.length" class="q-px-md q-py-sm text-grey">
+            子进程 PID {{ silentPid }} · {{ isRunning ? "暂无输出" : "无输出" }}
+          </div>
           <ResultArea
-            v-if="isResultShow"
+            v-else-if="isResultShow"
             @frameLoad="frameLoad"
             :frameInitHeight="frameInitHeight"
             :enableHtml="enableHtml"
@@ -104,10 +108,14 @@ export default {
       activeRun: null,
       currentRunId: "",
       isRunning: false,
+      wasStopped: false,
       lastEarlyExit: false,
       lastStderr: "",
       unsubscribeRun: null,
       resultVersion: 0,
+      generation: 0,
+      silentPid: null,
+      silentTimer: null,
       urlReg:
         /^((ht|f)tps?):\/\/([\w\-]+(\.[\w\-]+)*\/)*[\w\-]+(\.[\w\-]+)*\/?(\?([\w\-\.,@?^=%&:\/~\+#]*)+)?/,
     };
@@ -148,6 +156,9 @@ export default {
     },
     async fire(currentCommand) {
       this.clearRunSubscription();
+      const generation = ++this.generation;
+      this.wasStopped = false;
+      this.silentPid = null;
       this.lastStderr = "";
       this.enableHtml = currentCommand.output === "html";
       let { outPlugin, action } = outputTypes[currentCommand.output];
@@ -170,9 +181,9 @@ export default {
         this.$root.enterData,
         this.$root.nativeProfile,
         (stdout, stderr) =>
-          currentCommand.program === "html"
+          generation === this.generation && (currentCommand.program === "html"
             ? this.showRunResult(stdout, true)
-            : this.handleResult(stdout, stderr, { ...resultOpts, isExternal }),
+            : this.handleResult(stdout, stderr, { ...resultOpts, isExternal })),
         {
           trigger: "manual",
           onExit: (exitCode, signal) => {
@@ -200,15 +211,32 @@ export default {
       this.activeRun = handle;
       this.currentRunId = handle?.runId || "";
       this.isRunning = !!handle?.runContext && !handle.runContext.isFinished;
+      // Only show a silent process for a normal text result. Never synthesize
+      // stdout or obscure input dialogs for other commands.
+      const watchProcess = () => {
+        if (currentCommand.output !== "text" || this.silentTimer || this.isResultShow) return;
+        this.silentTimer = setTimeout(() => {
+          this.silentTimer = null;
+          const pid = handle.runContext?.activePids?.[0];
+          if (!pid || !this.isRunning || this.runResult.length || this.generation !== generation) return;
+          this.silentPid = pid;
+          this.isResultShow = true;
+          this.$nextTick(() => this.autoHeight({ height: 48 }));
+        }, 500);
+      };
       if (this.currentRunId && window.qcRunManager?.subscribe) {
+        watchProcess();
         this.unsubscribeRun = window.qcRunManager.subscribe((event) => {
           if (event.runId !== this.currentRunId) return;
+          if (event.type === "resume") this.isRunning = true;
+          if (event.type === "resume" || event.type === "log") watchProcess();
           if (event.type === "finish") {
             this.isRunning = false;
+            this.wasStopped = event.detail?.status === "aborted";
             if (event.detail?.status === "error" || event.detail?.status === "timeout") {
               this.runResultStatus = false;
             }
-            this.clearRunSubscription();
+            if (handle.runContext.isAborted) this.clearRunSubscription();
           }
         });
       }
@@ -242,6 +270,8 @@ export default {
       }
     },
     clearRunSubscription() {
+      clearTimeout(this.silentTimer);
+      this.silentTimer = null;
       if (this.unsubscribeRun) {
         this.unsubscribeRun();
         this.unsubscribeRun = null;
@@ -316,7 +346,18 @@ export default {
       if (content.__clearQuickcommandRunResult) {
         this.runResult = [];
       } else {
-        content = await this.handleContent(content);
+        const generation = this.generation;
+        try {
+          content = await this.handleContent(content);
+        } catch (err) {
+          if (generation !== this.generation) return;
+          this.activeRun?.runContext?.recordError(err);
+          this.activeRun?.runContext?.finishWhenIdle();
+          this.enableHtml = false;
+          isSuccess = false;
+          content = [String(err)];
+        }
+        if (generation !== this.generation) return;
         this.runResult = this.runResult.concat(content);
       }
       this.runResultStatus = isSuccess;
@@ -358,6 +399,7 @@ export default {
       this.stopRun();
     },
     stopRun() {
+      this.generation++;
       this.clearRunSubscription();
       this.isRunning = false;
       this.activeRun = null;

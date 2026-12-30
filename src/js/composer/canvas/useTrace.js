@@ -94,6 +94,7 @@ export function createTrace() {
     const code = compile(command.flows, {
       name,
       until: until ? selected : null,
+      checkCancellation: true,
     });
     command[editorRun] = {
       code,
@@ -138,6 +139,7 @@ export function createTrace() {
           running.value = { id: key, flow, section, callers };
         }
         function probe(key, event, field, value) {
+          if (event === "cancelled") return context?.isAborted;
           if (generation !== run) return value;
           if (event === "start" || event === "section")
             enter(key, event === "section" ? field : null);

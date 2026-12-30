@@ -35,7 +35,7 @@ export async function executeScript(app, command, logger, input, options = {}) {
 
   const finishOwn = (opts) => {
     if (ownRunContext && runContext && !runContext.isFinished) {
-      runContext.finish(opts);
+      runContext.finishWhenIdle(opts);
     }
   };
 
@@ -61,7 +61,8 @@ export async function executeScript(app, command, logger, input, options = {}) {
         },
         { runContext }
       );
-      finishOwn({ status: "success" });
+      if (ownRunContext) runContext.finishWhenIdle();
+      else await runContext?.waitForIdle?.();
     } catch (err) {
       finishOwn({ status: "error", error: err });
       throw err;
@@ -167,6 +168,7 @@ export function createMcpBridge(app) {
         output: command.output || "",
         inputPreview: input ?? "",
         autoFinishOnIdle: false,
+        managedCompletion: true,
       });
 
       const record =
@@ -231,10 +233,7 @@ export function createMcpBridge(app) {
           execute(),
         ]);
         if (runContext && !runContext.isFinished) {
-          runContext.finish({
-            status: error !== undefined ? "error" : "success",
-            error,
-          });
+          runContext.finish(error !== undefined ? { status: "error", error } : {});
         }
       } catch (e) {
         error = String(e?.message || e);

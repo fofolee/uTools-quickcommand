@@ -1,11 +1,55 @@
 const { createRunContext } = require("./runContext");
-const { createLogStore } = require("./logStore");
+const { createLogStore, toSummary } = require("./logStore");
 
 function createRunManager({ logStore = createLogStore() } = {}) {
   const activeRuns = new Map();
   const ephemeralRuns = new Map();
   const disabledCodes = new Set();
   const listeners = new Set();
+  // A lease belongs to one run, not to a command. Delete, eviction and mute
+  // revoke it without cancelling the command or retaining the sandbox.
+  const leases = new Map();
+  const dirty = new Map();
+  const revoke = (id) => {
+    const lease = leases.get(id);
+    if (!lease) return;
+    lease.muted = true;
+    leases.delete(id);
+    dirty.delete(id);
+    const ctx = activeRuns.get(id);
+    if (ctx) {
+      activeRuns.delete(id);
+      ephemeralRuns.set(id, ctx);
+    }
+  };
+  const persist = (detail) => {
+    try {
+      logStore.save(detail, revoke);
+    } catch (err) {
+      console.warn("无法保存运行日志", err);
+    }
+  };
+  let flushTimer;
+  const flush = () => {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    for (const [id, detail] of dirty) {
+      dirty.delete(id);
+      if (leases.has(id)) persist(detail);
+    }
+  };
+  const save = (detail, lease) => {
+    const now = Date.now();
+    if (detail.status === "aborted" || detail.status === "timeout" ||
+        !lease.lastWrite || now - lease.lastWrite >= 500) {
+      dirty.delete(detail.runId);
+      lease.lastWrite = now;
+      persist(detail);
+    } else {
+      dirty.set(detail.runId, detail);
+      if (!flushTimer) flushTimer = setTimeout(flush, 500);
+    }
+  };
 
   const isLogDisabled = (code) => !!code && disabledCodes.has(code);
 
@@ -15,6 +59,9 @@ function createRunManager({ logStore = createLogStore() } = {}) {
       codes.forEach((code) => {
         if (code) disabledCodes.add(String(code));
       });
+    }
+    for (const [id, lease] of leases) {
+      if (isLogDisabled(lease.code)) revoke(id);
     }
   };
 
@@ -29,43 +76,52 @@ function createRunManager({ logStore = createLogStore() } = {}) {
   };
 
   const startRun = (meta = {}) => {
-    const skipLog = isLogDisabled(meta.code);
+    const lease = { code: meta.code, muted: isLogDisabled(meta.code) };
     let ctx = null;
     ctx = createRunContext(meta, {
-      onLog: skipLog
+      onLog: lease.muted
         ? undefined
         : (runId, entry) => {
-            emit({ type: "log", runId, entry });
+            if (!lease.muted) emit({ type: "log", runId, entry });
           },
-      onClear: skipLog
+      onClear: lease.muted
         ? undefined
         : (runId) => {
-            emit({ type: "clear", runId });
+            if (!lease.muted) emit({ type: "clear", runId });
           },
-      onUpdate: skipLog
+      onUpdate: lease.muted
         ? undefined
         : (summary) => {
-            emit({ type: "update", runId: summary.runId, summary });
+            if (!lease.muted) emit({ type: "update", runId: summary.runId, summary });
           },
+      onResume: (summary) => {
+        if (lease.muted) ephemeralRuns.set(ctx.runId, ctx);
+        else {
+          activeRuns.set(ctx.runId, ctx);
+          emit({ type: "start", runId: ctx.runId, summary });
+        }
+        emit({ type: "resume", runId: ctx.runId });
+      },
       onIdleCheck: () => {
         if (ctx && !ctx.isFinished && !ctx.hasPendingWork() && meta.autoFinishOnIdle) {
           ctx.finish();
         }
       },
       onFinish: (detail) => {
-        if (skipLog) {
+        if (lease.muted) {
           ephemeralRuns.delete(detail.runId);
           emit({ type: "finish", runId: detail.runId, detail, ephemeral: true });
           return;
         }
         activeRuns.delete(detail.runId);
-        logStore.save(detail);
+        save(detail, lease);
         emit({ type: "finish", runId: detail.runId, detail });
       },
     });
-    if (skipLog) {
+    if (lease.muted) {
       ephemeralRuns.set(ctx.runId, ctx);
     } else {
+      leases.set(ctx.runId, lease);
       activeRuns.set(ctx.runId, ctx);
       emit({ type: "start", runId: ctx.runId, summary: ctx.getSummary() });
     }
@@ -110,7 +166,7 @@ function createRunManager({ logStore = createLogStore() } = {}) {
       status: isError ? "error" : "success",
       error: isError ? entry.text : "",
     });
-    logStore.save(detail);
+    persist(detail);
     emit({ type: "finish", runId: detail.runId, detail });
     return detail;
   };
@@ -151,14 +207,14 @@ function createRunManager({ logStore = createLogStore() } = {}) {
   };
 
   const listRuns = (filter = {}) => {
-    const active = listActiveRuns().filter((item) => matchActive(item, filter));
-    const activeIds = new Set(active.map((item) => item.runId));
-    const stored = logStore.list({ ...filter, offset: 0, limit: 0 }).filter((item) => {
-      return !activeIds.has(item.runId);
-    });
-    const merged = [...active, ...stored].sort(
-      (a, b) => (b.startedAt || 0) - (a.startedAt || 0)
+    const stored = logStore.list({ ...filter, offset: 0, limit: 0 }).filter(
+      (item) => !activeRuns.has(item.runId) && !dirty.has(item.runId)
     );
+    const latest = [...dirty.values()]
+      .filter((d) => !activeRuns.has(d.runId))
+      .map(toSummary);
+    const merged = [...stored, ...listActiveRuns().concat(latest).filter((item) => matchActive(item, filter))]
+      .sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
     const offset = Math.max(0, Number(filter.offset) || 0);
     const limit = Number(filter.limit) > 0 ? Number(filter.limit) : merged.length;
     return merged.slice(offset, offset + limit);
@@ -167,27 +223,31 @@ function createRunManager({ logStore = createLogStore() } = {}) {
   const getRunDetail = (runId) => {
     const active = activeRuns.get(runId);
     if (active) return active.getDetail();
-    return logStore.get(runId);
+    return dirty.get(runId) || logStore.get(runId);
   };
 
   const deleteRun = (runId) => {
     if (activeRuns.has(runId)) return false;
+    revoke(runId);
     const removed = logStore.remove(runId);
     if (removed) emit({ type: "remove", runId });
     return removed;
   };
 
   const clearRuns = (opts = {}) => {
+    for (const [id, lease] of leases) {
+      if (!opts.code || lease.code === opts.code) revoke(id);
+    }
     logStore.clear(opts);
     emit({ type: "clear-all", ...opts });
   };
 
   const getStats = () => {
-    const stats = logStore.getStats();
+    const stats = logStore.getStats(listRuns());
     const activeCount = activeRuns.size;
     stats.byStatus.running = activeCount;
     stats.activeCount = activeCount;
-    stats.total += activeCount;
+
     return stats;
   };
 
@@ -198,6 +258,7 @@ function createRunManager({ logStore = createLogStore() } = {}) {
   };
 
   return {
+    flush,
     startRun,
     getActiveRun,
     stopRun,

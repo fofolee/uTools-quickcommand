@@ -395,10 +395,10 @@ export default defineComponent({
                 return;
               }
               if (stderr) {
-                runContext?.finish({ status: "error", error: stderr });
+                runContext?.finishWhenIdle({ status: "error", error: stderr });
                 done([stderr.toString()]);
               } else {
-                runContext?.finish({ status: "success" });
+                runContext?.finishWhenIdle();
                 done(stdout);
               }
             },

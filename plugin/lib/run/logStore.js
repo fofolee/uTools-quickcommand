@@ -82,7 +82,7 @@ function createLogStore({
     writeJsonSafe(indexFile, list);
   };
 
-  const save = (detail) => {
+  const save = (detail, onEvict) => {
     if (!detail?.runId) return null;
     const { detailsDir } = resolvePaths();
     const summary = toSummary(detail);
@@ -93,7 +93,10 @@ function createLogStore({
       current.sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
       if (current.length > maxRecords) {
         const evicted = current.splice(maxRecords);
-        evicted.forEach((item) => safeUnlink(detailFilePath(detailsDir, item.runId)));
+        evicted.forEach((item) => {
+          safeUnlink(detailFilePath(detailsDir, item.runId));
+          onEvict?.(item.runId);
+        });
       }
       writeIndex(current);
     } catch {}
@@ -174,8 +177,7 @@ function createLogStore({
     writeIndex([]);
   };
 
-  const getStats = () => {
-    const items = readIndex();
+  const getStats = (items = readIndex()) => {
     const byStatus = {
       running: 0,
       success: 0,
