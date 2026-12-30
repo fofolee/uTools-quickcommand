@@ -9,6 +9,12 @@ export const ipcRenderer = {
     return native.sendTo(...args);
   },
 };
+// The readiness handshake uses Electron IPC, so run it in the owning preload.
+export function whenReady(win, start, failed) {
+  return native.whenReady(win.webContents.id, start, (message) =>
+    failed(Error(message))
+  );
+}
 export function watchForeground(update) {
   return native.watchForeground(update);
 }

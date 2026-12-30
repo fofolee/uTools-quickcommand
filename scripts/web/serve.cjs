@@ -58,7 +58,7 @@ const compiler = webpack({
   plugins: [
     new VueLoaderPlugin(),
     new webpack.NormalModuleReplacementPlugin(
-      /^(electron|\.\/foreground)$/,
+      /^(electron|\.\/foreground|\.\.\/host\/windowReady)$/,
       (resource) => {
         if (/[\\/]plugin[\\/]lib[\\/](dock|widget)$/.test(resource.context))
           resource.request = path.join(__dirname, "adapter/native.js");

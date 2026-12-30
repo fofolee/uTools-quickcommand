@@ -1,3 +1,4 @@
+import { deletionQueue } from "./commandDeletion";
 import { shareCommand } from "./composer/core/passwords";
 import { normalizeAICommand } from "./composer/core/askAI";
 import {
@@ -233,22 +234,56 @@ export function useCommandManager() {
     return code;
   };
 
-  // 删除命令
-  const removeCommand = (code) => {
-    utoolsFull.copyText(JSON.stringify(shareCommand(state.allQuickCommands[code]), null, 4));
-    delete state.allQuickCommands[code];
-    dbManager.delDB("qc_" + code);
-    setRecentEditors(state.recentEditors.filter((id) => id !== code));
-    removeCommandFromHistory(code);
-    disableCommand(code);
-    removeWidgetState(code, utoolsFull);
-    getAllQuickCommandTags();
+  // 每批只复制一次。多条命令采用与全部导出相同的可导入格式。
+  const enqueueRemoval = deletionQueue(async (entries) => {
+    const current = (code, item) => state.allQuickCommands[code] === item;
+    const items = [...entries].filter(([code, item]) => current(code, item));
+    if (!items.length) return;
+    const backup = items.length === 1
+      ? shareCommand(items[0][1])
+      : Object.fromEntries(items.map(([id, item]) => [id, shareCommand(item)]));
+    const removed = new Set();
+    try {
+      if (utoolsFull.copyText(JSON.stringify(backup, null, 4)) === false)
+        throw Error("无法备份到剪贴板，已取消删除");
+      for (const [code, item] of items) {
+        // uTools DB and feature calls are synchronous IPC. Let the host
+        // process its events before issuing another group of requests.
+        if (removed.size && removed.size % 3 === 0)
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        if (!current(code, item)) continue;
+        const result = dbManager.delDB("qc_" + code);
+        if (result === false || result?.error || result?.ok === false)
+          throw Error("删除命令失败，请刷新后重试");
+        removed.add(code);
+        delete state.allQuickCommands[code];
+        utoolsFull.removeFeature(code);
+        if (isWidgetCommand(item)) {
+          window.desktopWidgets?.close(code);
+          removeWidgetState(code, utoolsFull);
+        }
+        removeCommandFromHistory(code);
+      }
+    } catch (error) {
+      quickcommand.showMessageBox(error.message, "error");
+      return;
+    } finally {
+      if (removed.size) {
+        state.activatedQuickCommandFeatureCodes =
+          state.activatedQuickCommandFeatureCodes.filter((id) => !removed.has(id));
+        if (state.recentEditors.some((id) => removed.has(id)))
+          setRecentEditors(state.recentEditors.filter((id) => !removed.has(id)));
+        getAllQuickCommandTags();
+      }
+    }
     quickcommand.showMessageBox(
-      "删除成功，为防止误操作，已将删除的命令复制到剪贴板",
-      "success",
-      1000,
-      "bottom-right"
+      `已删除 ${removed.size} 条命令，备份已复制到剪贴板`,
+      "success", 1000, "bottom-right"
     );
+  });
+  const removeCommand = (code) => {
+    const item = state.allQuickCommands[code];
+    if (item && !isDefaultCommand(code)) return enqueueRemoval(code, item);
   };
 
   // 从历史记录中删除命令

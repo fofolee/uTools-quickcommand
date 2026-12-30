@@ -62,6 +62,15 @@ module.exports = function webPreload(win, added) {
         ),
       };
     }
+    function whenReady(id, start, failed) {
+      const entry = children.get(id);
+      if (entry?.channel !== "qc-widget") throw Error("组件窗口不存在");
+      return require("../host/windowReady").whenReady(
+        entry.child,
+        start,
+        (err) => failed(err.message)
+      );
+    }
     function sendTo(id, channel, state) {
       const entry = children.get(id);
       if (
@@ -85,7 +94,10 @@ module.exports = function webPreload(win, added) {
       for (const child of children.values()) child.destroy();
     }
     return {
-      api: { ...exported, webNative: { create, sendTo, watchForeground } },
+      api: {
+        ...exported,
+        webNative: { create, sendTo, whenReady, watchForeground },
+      },
       dispose,
     };
   };

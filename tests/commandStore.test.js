@@ -252,3 +252,32 @@ testMergedTools().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+
+async function testDeletionQueue() {
+  const { deletionQueue } = await import("../src/js/commandDeletion.js");
+  const batches = [];
+  let release;
+  const enqueue = deletionQueue(async (entries) => {
+    batches.push([...entries]);
+    if (batches.length === 1) await new Promise((resolve) => { release = resolve; });
+    if (entries.has("failed")) throw Error("failed");
+  });
+  const first = enqueue("a", 1);
+  assert.equal(first, enqueue("a", 1));
+  assert.equal(first, enqueue("b", 2));
+  await new Promise(setImmediate);
+  const second = enqueue("c", 3);
+  await new Promise(setImmediate);
+  assert.deepStrictEqual(batches, [[["a", 1], ["b", 2]]]);
+  release();
+  await second;
+  assert.deepStrictEqual(batches[1], [["c", 3]]);
+  await assert.rejects(enqueue("failed", 4), /failed/);
+  await enqueue("d", 5);
+  assert.deepStrictEqual(batches[3], [["d", 5]]);
+  console.log("批量删除合并、去重、串行与异常恢复通过");
+}
+testDeletionQueue().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

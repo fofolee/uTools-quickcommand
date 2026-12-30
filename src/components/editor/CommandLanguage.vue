@@ -16,7 +16,13 @@
       :options="Object.keys(programs)"
     >
       <template v-slot:prepend>
-        <img class="q-ml-sm" width="20" height="20" alt="" :src="programs[currentCommand.program]?.icon" />
+        <img
+          class="q-ml-sm"
+          width="20"
+          height="20"
+          alt=""
+          :src="programs[currentCommand.program]?.icon"
+        />
         <q-tooltip>{{
           isWidget
             ? "桌面组件仅支持 HTML，如需切换语言请先在触发方式中关闭桌面组件"
@@ -26,7 +32,12 @@
       <template v-slot:option="scope">
         <q-item v-bind="scope.itemProps">
           <q-item-section avatar>
-            <img width="24" height="24" alt="" :src="programs[scope.opt].icon" />
+            <img
+              width="24"
+              height="24"
+              alt=""
+              :src="programs[scope.opt].icon"
+            />
           </q-item-section>
           <q-item-section>
             <q-item-label v-html="scope.opt" />
@@ -37,7 +48,12 @@
 
     <q-space />
 
-    <q-btn-group unelevated class="button-group" :class="{ 'quickcommand-tools': currentCommand.program === 'quickcommand' }">
+    <div
+      class="language-tools"
+      :class="{
+        'quickcommand-tools': currentCommand.program === 'quickcommand',
+      }"
+    >
       <template v-if="currentCommand.program === 'quickcommand'">
         <q-btn
           v-for="(item, index) in ['qc_docs', 'qc_flow']"
@@ -52,100 +68,132 @@
         </q-btn>
       </template>
 
-      <q-btn-dropdown
-        v-model="isSettingsVisible"
-        v-else-if="currentCommand.program !== 'html'"
-        class="settings-btn"
-        dense
-        flat
-        label="设置"
-        color="primary"
-        icon="settings"
-      >
-        <q-list dense>
-          <!-- 自定义解释器 -->
-          <q-item
-            v-for="(item, index) in Object.keys(currentCommand.customOptions)"
-            :key="index"
-            v-show="currentCommand.program === 'custom'"
+      <template v-else-if="currentCommand.program !== 'html'">
+        <q-btn
+          flat
+          dense
+          no-caps
+          icon="qc_environment"
+          stretch
+          label="环境"
+          aria-label="环境配置"
+          @click="showEnv = true"
+        >
+          <q-tooltip>本机环境配置 · PATH 与解释器</q-tooltip>
+        </q-btn>
+        <q-btn
+          flat
+          dense
+          no-caps
+          icon="tune"
+          stretch
+          label="设置"
+          aria-label="脚本设置"
+        >
+          <q-tooltip>脚本参数与编码</q-tooltip>
+          <q-menu
+            v-model="isSettingsVisible"
+            anchor="bottom right"
+            self="top right"
+            :offset="[0, 6]"
+            class="script-options"
           >
-            <q-input
-              stack-label
-              autofocus
-              dense
-              filled
-              class="full-width"
-              :label="
-                [
-                  '解释器路径，如：/opt/python',
-                  '运行参数，如：-u',
-                  '脚本后缀，不含点，如：py',
-                ][index]
-              "
-              :model-value="currentCommand.customOptions[item]"
-              @update:model-value="
-                (val) => updateModelValue(`customOptions.${item}`, val)
-              "
-            >
-              <template v-slot:prepend>
-                <q-icon name="code" />
-              </template>
-            </q-input>
-          </q-item>
-          <!-- 脚本参数 -->
-          <q-item v-show="currentCommand.program !== 'quickcommand'">
-            <q-input
-              dense
-              stack-label
-              filled
-              label="脚本参数"
-              class="full-width"
-              :model-value="currentCommand.scptarg"
-              @update:model-value="updateModelValue('scptarg', $event)"
-            >
-              <template v-slot:prepend>
-                <q-icon name="input" />
-              </template>
-            </q-input>
-          </q-item>
-          <!-- 编码设置 -->
-          <q-item
-            v-for="(item, index) in Object.keys(currentCommand.charset)"
-            :key="index"
-            v-show="currentCommand.program !== 'quickcommand'"
-          >
-            <q-select
-              dense
-              filled
-              stack-label
-              options-dense
-              clearable
-              class="full-width"
-              :label="['脚本编码', '输出编码'][index]"
-              :model-value="currentCommand.charset[item]"
-              @update:model-value="
-                (val) => updateModelValue(`charset.${item}`, val)
-              "
-              :options="['GBK', 'utf8', 'Big5']"
-              type="text"
-            >
-              <template v-slot:prepend>
-                <q-icon :name="['format_size', 'output'][index]" />
-              </template>
-            </q-select>
-          </q-item>
-        </q-list>
-      </q-btn-dropdown>
-    </q-btn-group>
+            <div class="row items-center q-gutter-x-xs q-pa-sm">
+              <q-icon name="tune" size="16px" color="primary" />
+              <strong>脚本设置</strong>
+            </div>
+            <q-list dense>
+              <!-- 自定义解释器 -->
+              <q-item
+                v-for="(item, index) in Object.keys(
+                  currentCommand.customOptions
+                )"
+                :key="index"
+                v-show="currentCommand.program === 'custom'"
+              >
+                <q-input
+                  stack-label
+                  autofocus
+                  dense
+                  outlined
+                  class="full-width"
+                  :label="
+                    [
+                      '解释器路径，如：/opt/python',
+                      '运行参数，如：-u',
+                      '脚本后缀，不含点，如：py',
+                    ][index]
+                  "
+                  :model-value="currentCommand.customOptions[item]"
+                  @update:model-value="
+                    (val) => updateModelValue(`customOptions.${item}`, val)
+                  "
+                >
+                  <template v-slot:prepend>
+                    <q-icon name="code" />
+                  </template>
+                </q-input>
+              </q-item>
+              <!-- 脚本参数 -->
+              <q-item>
+                <q-input
+                  dense
+                  stack-label
+                  outlined
+                  label="脚本参数"
+                  class="full-width"
+                  :model-value="currentCommand.scptarg"
+                  @update:model-value="updateModelValue('scptarg', $event)"
+                >
+                  <template v-slot:prepend>
+                    <q-icon name="input" />
+                  </template>
+                </q-input>
+              </q-item>
+              <!-- 编码设置 -->
+              <q-item
+                v-for="(item, index) in Object.keys(currentCommand.charset)"
+                :key="index"
+              >
+                <q-select
+                  dense
+                  outlined
+                  stack-label
+                  options-dense
+                  clearable
+                  class="full-width"
+                  :label="['脚本编码', '输出编码'][index]"
+                  :model-value="currentCommand.charset[item]"
+                  @update:model-value="
+                    (val) => updateModelValue(`charset.${item}`, val)
+                  "
+                  :options="['GBK', 'utf8', 'Big5']"
+                  type="text"
+                >
+                  <template v-slot:prepend>
+                    <q-icon :name="['format_size', 'output'][index]" />
+                  </template>
+                </q-select>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
+        <q-dialog v-model="showEnv">
+          <EnvConfigMenu />
+        </q-dialog>
+      </template>
+    </div>
   </div>
 </template>
 
 <script>
 import { outputRestriction, isWidgetCommand } from "js/commandRules";
+import EnvConfigMenu from "components/menu/EnvConfigMenu.vue";
 import programs from "js/options/programs.js";
 
 export default {
   name: "CommandLanguage",
+  components: { EnvConfigMenu },
   props: {
     modelValue: {
       type: Object,
@@ -156,6 +204,7 @@ export default {
   data() {
     return {
       programs,
+      showEnv: false,
       isSettingsVisible: false,
     };
   },
@@ -240,5 +289,32 @@ export default {
   background: var(--transparent-bg-color);
   border-radius: 7px;
   font-size: 13px;
+}
+.language-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  white-space: nowrap;
+}
+:global(.q-menu.script-options) {
+  width: min(290px, 94vw);
+  border-radius: 14px;
+  padding: 4px 6px 9px;
+  background: var(--utools-bg-color);
+}
+:global(.script-options .q-item) {
+  padding: 4px 8px;
+}
+:global(.script-options .q-field__control) {
+  border-radius: 9px;
+}
+@container editor-header (max-width: 400px) {
+  .language-tools:not(.quickcommand-tools) :deep(.q-btn__content > .block) {
+    display: none;
+  }
+  .language-tools :deep(.q-icon) {
+    margin: 0;
+  }
 }
 </style>

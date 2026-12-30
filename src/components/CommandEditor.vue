@@ -417,6 +417,7 @@ export default {
 }
 
 .command-editor-header {
+  container: editor-header / inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
