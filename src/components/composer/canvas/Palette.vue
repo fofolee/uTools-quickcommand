@@ -13,21 +13,31 @@
       aria-label="搜索节点"
       ref="box"
       v-model="query"
-      @keydown.enter.prevent="firstMatch"
-      placeholder="搜索操作或拼音"
+      type="search"
+      @keydown="navigate"
+      placeholder="搜名称、拼音或用途"
     />
-    <div class="entries">
+    <div v-if="word" class="summary line">
+      {{ matches.length }} 个匹配<q-space />↑↓ 选择　↵ 插入
+    </div>
+    <div ref="entries" class="entries">
       <section v-for="g in groups" :key="g.label">
-        <button class="category line" @click="open[g.label] = !open[g.label]">
+        <button
+          v-if="!word"
+          class="category line"
+          @click="open[g.label] = !open[g.label]"
+        >
           <q-icon :name="g.icon || 'category'" size="16px" /> {{ g.label
           }}<q-space /><q-icon
-            :name="open[g.label] || query ? 'expand_less' : 'expand_more'"
+            :name="open[g.label] ? 'expand_less' : 'expand_more'"
           />
         </button>
-        <template v-if="query || open[g.label]">
+        <template v-if="word || open[g.label]">
           <button
             class="op line"
-            v-for="a in g.commands"
+            v-for="(a, i) in g.commands"
+            :class="{ selected: word && active === i }"
+            :title="[a.label, a.description].filter(Boolean).join(' · ')"
             :key="a.value"
             :draggable="!popup"
             @dragstart="
@@ -41,17 +51,26 @@
             <q-icon
               :name="icons[a.value] || a.icon || g.icon"
               size="15px"
-            /><span class="ellipsis">{{ a.label }}</span
+            /><span class="ellipsis"
+              >{{ a.label
+              }}<small v-if="word" class="ellipsis"
+                >{{ a.category
+                }}{{ a.parent !== a.label ? " · " + a.parent : "" }}</small
+              ></span
             ><q-space /><q-icon name="add" class="plus" />
           </button>
         </template>
       </section>
-      <small v-if="!groups.length">未找到匹配操作</small>
+      <small v-if="!groups.length"
+        >未找到操作，试试减少关键词或搜索「图片 裁剪」</small
+      >
     </div>
   </aside>
 </template>
 <script setup>
-import { ref, computed, reactive } from "vue";
+import { searchEntries, searchEntriesByQuery } from "js/composer/search";
+import { recent } from "js/composer/canvas/recent";
+import { ref, computed, reactive, watch, nextTick } from "vue";
 import { operations, primitives } from "js/composer/catalog";
 const props = defineProps({
   popup: Boolean,
@@ -60,14 +79,36 @@ const props = defineProps({
   match: Boolean,
 });
 const emit = defineEmits(["insert", "close"]);
-function firstMatch(event) {
-  const first = groups.value[0]?.commands[0];
-  if (!event.isComposing && query.value.trim() && first)
-    emit("insert", first.value);
+const active = ref(0);
+const entries = ref();
+function navigate(event) {
+  if (event.isComposing || !word.value) return;
+  if (event.key === "Escape") {
+    event.stopPropagation();
+    event.preventDefault();
+    query.value = "";
+    return;
+  }
+  const items = matches.value;
+  if (!items.length) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    emit("insert", items[active.value].value);
+  } else if (["ArrowUp", "ArrowDown"].includes(event.key)) {
+    event.preventDefault();
+    active.value =
+      (active.value + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+      items.length;
+    nextTick(() =>
+      entries.value
+        ?.querySelector(".selected")
+        ?.scrollIntoView({ block: "nearest" })
+    );
+  }
 }
 const query = ref(""),
   box = ref(),
-  open = reactive({ 基础: true, 逻辑: true, 调用子流程: true });
+  open = reactive({ 最近使用: true, 基础: true, 逻辑: true, 调用子流程: true });
 const icons = {
   "@log": "chat_bubble_outline",
   "@set": "data_object",
@@ -77,9 +118,9 @@ const icons = {
   "@guard": "shield",
   "@switch": "alt_route",
 };
-const groups = computed(() => {
+const categories = computed(() => {
   const basic = ["@set", "@log", "@return", "@code"];
-  const word = query.value.trim().toLowerCase();
+
   const sets = [
     {
       label: "基础",
@@ -112,32 +153,34 @@ const groups = computed(() => {
   return sets
     .map((g) => ({
       ...g,
-      commands: g.commands.flatMap((a) => {
-        if (g.label !== "基础" && a.value === "quickcomposer.invoke") return [];
-        if (!word) return [a];
-        const match = (x) =>
-          x.label?.toLowerCase().includes(word) ||
-          x.keywords?.toLowerCase().includes(word) ||
-          x.value.toLowerCase().includes(word) ||
-          window.pinyinMatch?.match(x.label, word);
-        if (a.label?.toLowerCase() === word) return [a];
-        const exact = a.component
-          ? null
-          : a.subCommands?.find((s) => s.label?.toLowerCase() === word);
-        if (exact) return [{ ...exact, icon: exact.icon || a.icon }];
-        if (match(a)) return [a];
-        if (a.presets)
-          return a.presets
-            .map((p) => ({ ...p, value: a.value + "::" + p.key }))
-            .filter(match);
-        return a.component
-          ? []
-          : (a.subCommands || [])
-              .filter(match)
-              .map((s) => ({ ...s, icon: s.icon || a.icon }));
-      }),
+      commands: g.commands.filter(
+        (a) => g.label === "基础" || a.value !== "quickcomposer.invoke"
+      ),
     }))
     .filter((g) => g.commands.length);
+});
+const word = computed(() => query.value.trim());
+const index = computed(() => searchEntries(categories.value));
+const matches = computed(() =>
+  searchEntriesByQuery(index.value, word.value, window.pinyinMatch)
+);
+watch(matches, () => {
+  active.value = 0;
+  if (entries.value) entries.value.scrollTop = 0;
+});
+const groups = computed(() => {
+  if (word.value)
+    return matches.value.length
+      ? [{ label: "搜索结果", commands: matches.value }]
+      : [];
+  const commands = recent.value
+    .map((id) => index.value.get(id))
+    .filter(Boolean);
+  if (!commands.length) return categories.value;
+  return [
+    { label: "最近使用", icon: "history", commands },
+    ...categories.value,
+  ];
 });
 defineExpose({
   focus() {
@@ -194,6 +237,19 @@ defineExpose({
 .plus {
   opacity: 0;
 }
+.summary,
+.op small {
+  color: var(--sub);
+  font-size: 11px;
+}
+.op small {
+  display: block;
+}
+.palette button.op.selected {
+  background: var(--wash);
+  color: var(--blue);
+}
+.op.selected .plus,
 .op:hover .plus {
   opacity: 1;
 }

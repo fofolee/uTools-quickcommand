@@ -1,3 +1,4 @@
+import { recordNode } from "./recent";
 import { computed, ref, provide, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -62,6 +63,7 @@ export function useDocument(props, emit) {
     scope(current.value, path.value, chosen.value, globals.value)
   );
   provide("upstream", sources);
+  provide("currentFlow", current);
   provide("getCurrentVariables", () =>
     sources.value.map((p) => ({
       name: p.symbol,
@@ -149,6 +151,7 @@ export function useDocument(props, emit) {
         : list.value.length;
     connectInput(item, list.value[index - 1]);
     list.value.splice(index, 0, item);
+    recordNode(key);
     if (position) {
       const base = layout(
         current.value.nodes,

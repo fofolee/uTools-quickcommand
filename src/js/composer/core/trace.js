@@ -61,3 +61,20 @@ export function preview(v) {
   const s = typeof v === "string" ? v : JSON.stringify(v) ?? "未返回";
   return s.length > 90 ? s.slice(0, 90) + "…" : s;
 }
+
+// 不读取异常堆栈、命令参数或对象上的自定义 getter。
+export function errorPreview(error) {
+  try {
+    const message =
+      typeof error === "string"
+        ? error
+        : Object.getOwnPropertyDescriptor(error, "message")?.value;
+    if (typeof message === "string" && message) {
+      if (secret.test(message)) return "〈已隐藏〉";
+      return message.slice(0, 4096);
+    }
+  } catch {
+    // 部分宿主异常不可跨上下文读取。
+  }
+  return "节点运行失败，未返回错误信息";
+}

@@ -6,7 +6,7 @@ import {
   onBeforeUnmount,
 } from "vue";
 import { walk, results, hostPorts, flow, id } from "../core/document.js";
-import { sample, editorRun } from "../core/trace.js";
+import { sample, editorRun, errorPreview } from "../core/trace.js";
 import { compile } from "../core/compile.js";
 
 export function useTrace() {
@@ -165,7 +165,11 @@ export function createTrace() {
           )
             sensitive.add(JSON.stringify(value).slice(1, -1));
           let snap = sample(
-            event === "input" && n?.kind === "branch" ? Boolean(value) : value,
+            event === "error"
+              ? errorPreview(value)
+              : event === "input" && n?.kind === "branch"
+              ? Boolean(value)
+              : value,
             labels.get(field) || field
           );
           if (sensitive.size) {
@@ -207,7 +211,8 @@ export function createTrace() {
           else if (event === "input") {
             if (row.inputs.length === 100) row.inputs.shift();
             row.inputs.push([field, snap]);
-          } else if (event === "output" || event === "result")
+          } else if (event === "error") row.error = snap;
+          else if (event === "output" || event === "result")
             row.outputs.push([labels.get(field) || "结果", snap]);
           records.set(key, { ...record });
           return value;

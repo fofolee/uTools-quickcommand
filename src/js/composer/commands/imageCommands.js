@@ -16,6 +16,59 @@ const WATERMARK_POSITIONS = [
   { label: "居中", value: "center" },
 ];
 
+function imagePath(save, multiple = false, limited = false) {
+  const extensions = limited
+    ? ["jpg", "jpeg", "webp"]
+    : ["jpg", "jpeg", "png", "webp", "avif"];
+  if (!save) extensions.push("gif", "tif", "tiff", "svg");
+  return {
+    label: save ? "输出文件" : multiple ? "输入图片列表" : "输入文件",
+    component: "VariableInput",
+    options: {
+      dialog: {
+        type: save ? "save" : "open",
+        options: {
+          title: save ? "另存为新图片" : "选择图片",
+          filters: [{ name: "图片", extensions }],
+          ...(!save && {
+            properties: multiple
+              ? ["openFile", "multiSelections"]
+              : ["openFile"],
+          }),
+        },
+      },
+    },
+  };
+}
+
+function sharpNode(key, label, icon, keywords, description, ...fields) {
+  const formats = key === "fitSize" ? "JPG 或 WebP" : "JPG、PNG、WebP 或 AVIF";
+  return {
+    value: "quickcomposer.image." + key,
+    label,
+    icon,
+    keywords: "sharp " + keywords,
+    description:
+      `需 uTools 8.0+。仅静态图片，自动校正方向并清除元数据。请另存为新的 ${formats} 文件。` +
+      description,
+    asyncMode: "await",
+    config: [
+      imagePath(false, key === "stitch"),
+      imagePath(true, false, key === "fitSize"),
+      ...fields,
+    ],
+    outputs: { label: "输出图片路径", suggestName: "imagePath" },
+  };
+}
+const numberField = (label, defaultValue, min, max) => ({
+  component: "NumberInput",
+  label,
+  defaultValue,
+  min,
+  max,
+  step: 1,
+});
+
 export const imageCommands = {
   label: "图片操作",
   icon: "image",
@@ -94,6 +147,7 @@ export const imageCommands = {
     {
       value: "quickcomposer.image.resize",
       label: "调整大小",
+      keywords: "图片缩放 修改尺寸 分辨率 resize",
       icon: "aspect_ratio",
       asyncMode: "await",
       config: [
@@ -445,6 +499,7 @@ export const imageCommands = {
     {
       value: "quickcomposer.image.convert",
       label: "格式转换",
+      keywords: "图片转格式 jpg png webp 转换图片",
       icon: "transform",
       asyncMode: "await",
       config: [
@@ -563,5 +618,97 @@ export const imageCommands = {
         },
       ],
     },
+    sharpNode(
+      "fitSize",
+      "压缩到指定大小",
+      "photo_size_select_small",
+      "限制体积 压缩到KB 证件照 图片大小 上传限制",
+      "优先保留原尺寸，质量降低后仍超限才缩小尺寸。",
+      numberField("文件上限（KB）", 200, 1, 102400)
+    ),
+    sharpNode(
+      "stitch",
+      "拼接长图",
+      "view_agenda",
+      "长截图 图片拼接 拼图 合并图片 横向 纵向",
+      "选择 2 至 50 张图片或引用路径数组，按数组顺序排列，空白处填白。",
+      {
+        component: "QSelect",
+        label: "拼接方向",
+        defaultValue: "vertical",
+        options: [
+          { label: "纵向", value: "vertical" },
+          { label: "横向", value: "horizontal" },
+        ],
+      },
+      numberField("间距（像素）", 0, 0, 2000)
+    ),
+    sharpNode(
+      "redact",
+      "遮挡敏感区域",
+      "visibility_off",
+      "截图打码 黑块 涂黑 隐私 遮盖 脱敏",
+      "以校正方向后的左上角为原点，用不透明黑块覆盖指定矩形。",
+      numberField("左侧 X", 0, 0, 32768),
+      numberField("顶部 Y", 0, 0, 32768),
+      numberField("区域宽度", 100, 1, 32768),
+      numberField("区域高度", 40, 1, 32768)
+    ),
+    sharpNode(
+      "compress",
+      "压缩图片",
+      "compress",
+      "图片压缩 瘦身 清除元数据 去除EXIF 隐私 自动校正方向 avif webp",
+      "PNG 使用无损压缩，质量仅影响其他格式。JPEG 透明区域填白。",
+      numberField("质量", 85, 1, 100)
+    ),
+    sharpNode(
+      "trim",
+      "自动裁边",
+      "crop_free",
+      "去白边 去黑边 去透明边 去边框 trim",
+      "以左上角为背景，容差越大裁掉的近似色越多。",
+      numberField("颜色容差", 10, 0, 255)
+    ),
+    sharpNode(
+      "fillBackground",
+      "透明背景填色",
+      "format_color_fill",
+      "透明底 白底 换底色 flatten",
+      "仅填充透明区域。",
+      {
+        label: "背景颜色",
+        component: "VariableInput",
+        defaultValue: newVarInputVal("str", "#ffffff"),
+      }
+    ),
+    sharpNode(
+      "thumbnail",
+      "生成缩略图",
+      "photo_size_select_small",
+      "头像 封面 等比 居中裁剪 缩图",
+      "等比缩放并居中裁满目标尺寸。",
+      numberField("宽度（像素）", 320, 1, 16384),
+      numberField("高度（像素）", 320, 1, 16384)
+    ),
+    sharpNode(
+      "filter",
+      "图片滤镜",
+      "filter",
+      "灰度 黑白 高斯模糊 锐化 反色 负片 自动对比度",
+      "",
+      {
+        label: "滤镜",
+        component: "QSelect",
+        defaultValue: "greyscale",
+        options: [
+          { label: "灰度", value: "greyscale" },
+          { label: "模糊", value: "blur" },
+          { label: "锐化", value: "sharpen" },
+          { label: "反色", value: "negate" },
+          { label: "自动对比度", value: "normalise" },
+        ],
+      }
+    ),
   ],
 };

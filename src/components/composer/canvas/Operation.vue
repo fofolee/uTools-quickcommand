@@ -19,7 +19,17 @@
         :model-value="n.op"
         @update:model-value="select"
       />
-      <small v-if="sub?.hint">{{ sub.hint }}</small>
+      <small v-if="hint">{{ hint }}</small>
+      <MacElementPicker
+        v-if="
+          /^quickcomposer\.macos\.tools\.(pressButton|waitElement|clickElement|fillInput|clickRow)$/.test(
+            n.op
+          )
+        "
+        :key="n.id + n.op"
+        :node="n"
+        @apply="applyPick"
+      />
       <template v-for="(f, i) of schema" :key="n.op + i">
         <ListField
           v-if="f.layout"
@@ -36,11 +46,23 @@
           @update:model-value="set(i, $event)"
         />
       </template>
-      <small v-if="!schema.length && !sub?.hint">此操作无需参数</small>
+      <MacControls
+        v-if="
+          [
+            'quickcomposer.macos.tools.clickMenu',
+            'quickcomposer.macos.tools.pressButton',
+          ].includes(n.op)
+        "
+        :node="n"
+        @select="set(1, { type: 'literal', value: $event, wrapped: true })"
+      />
+      <small v-if="!schema.length && !hint">此操作无需参数</small>
     </template>
   </div>
 </template>
 <script setup>
+import MacElementPicker from "./MacElementPicker.vue";
+import MacControls from "./MacControls.vue";
 import Picker from "./Picker.vue";
 import ScriptField from "./ScriptField.vue";
 import { computed } from "vue";
@@ -58,6 +80,7 @@ const definition = computed(() =>
 const sub = computed(() =>
   definition.value?.subCommands?.find((s) => s.value === n.value.op)
 );
+const hint = computed(() => sub.value?.hint || definition.value?.description);
 const schema = computed(() => fields(definition.value, props.draft.op));
 const editor = computed(
   () => props.draft.kind === "extension" && editors[definition.value?.component]
@@ -78,6 +101,10 @@ function updateExtension(data) {
     return;
   n.value.settings = settings;
   n.value.expression = code;
+}
+function applyPick(fields) {
+  for (const [key, value] of Object.entries(fields))
+    set(Number(key), { type: "literal", value });
 }
 function set(i, v) {
   delete n.value.original;

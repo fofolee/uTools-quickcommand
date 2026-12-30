@@ -8,4 +8,5 @@ module.exports = {
   system,
   finder,
   browser,
+  tools: require("./tools"),
 };

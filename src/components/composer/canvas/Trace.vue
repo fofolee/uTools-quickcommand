@@ -15,6 +15,12 @@
       </button>
       <small v-if="record.count > 100">保留最近 100 次</small>
     </div>
+    <section v-if="row.error" class="danger" role="alert">
+      <b>运行错误</b>
+      <div class="entry">
+        <pre>{{ row.error }}</pre>
+      </div>
+    </section>
     <section v-for="group in groups" :key="group.title">
       <b>{{ group.title }}</b>
       <div v-for="([label, v], i) of group.items" :key="i" class="entry">
@@ -22,7 +28,9 @@
         <pre>{{ format(v) }}</pre>
       </div>
     </section>
-    <small v-if="!groups.length">已进入此节点，没有记录到参数或返回值。</small>
+    <small v-if="!groups.length && !row.error"
+      >已进入此节点，没有记录到参数或返回值。</small
+    >
   </div>
 </template>
 <script setup>

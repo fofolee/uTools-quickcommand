@@ -46,6 +46,7 @@ export const fileCommands = {
     {
       value: "utools.shellShowItemInFolder",
       label: "文件管理器中显示",
+      keywords: "在访达中显示 finder 定位文件 打开所在目录 选中文件 资源管理器",
       neverHasOutput: true,
       config: [
         {

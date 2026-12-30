@@ -41,6 +41,67 @@ const windowOutputStructure = {
   },
 };
 
+function macTool(key, label, icon, keywords, description, output, ...config) {
+  return {
+    value: "quickcomposer.macos.tools." + key,
+    label,
+    icon,
+    keywords,
+    description,
+    config,
+    asyncMode: "await",
+    outputs: { label: output, suggestName: key + "Result" },
+  };
+}
+function appField() {
+  return { ...textField("应用名称或 Bundle ID"), options: { macApp: true } };
+}
+function textField(label, property) {
+  return {
+    label,
+    component: "VariableInput",
+    ...(property && {
+      options: {
+        dialog: { type: "open", options: { properties: [property] } },
+      },
+    }),
+  };
+}
+
+function windowFields() {
+  return [appField(), textField("窗口标题（留空用活动窗口）")];
+}
+function indexField() {
+  return {
+    component: "NumberInput",
+    label: "匹配序号",
+    defaultValue: 1,
+    min: 1,
+    step: 1,
+  };
+}
+function elementFields() {
+  return [
+    ...windowFields(),
+    {
+      label: "控件类型",
+      component: "QSelect",
+      defaultValue: "AXTabButton",
+      options: [
+        { label: "选项卡", value: "AXTabButton" },
+        { label: "按钮", value: "AXButton" },
+        { label: "复选框", value: "AXCheckBox" },
+        { label: "单选按钮", value: "AXRadioButton" },
+        { label: "链接", value: "AXLink" },
+        { label: "弹出按钮", value: "AXPopUpButton" },
+        { label: "文本", value: "AXStaticText" },
+      ],
+    },
+    textField("控件名称"),
+    indexField(),
+  ];
+}
+
 export const macosCommands = {
   label: "Mac自动化",
   icon: "laptop_mac",
@@ -74,6 +135,7 @@ export const macosCommands = {
         {
           value: "quickcomposer.macos.app.launch",
           label: "启动应用",
+          keywords: "打开软件 打开应用 启动程序 打开程序 激活应用",
           icon: "launch",
           config: [
             {
@@ -444,5 +506,110 @@ export const macosCommands = {
         },
       ],
     },
+    macTool(
+      "listMenus",
+      "读取应用菜单",
+      "menu",
+      "菜单栏 子菜单 列出菜单",
+      "需辅助功能权限。先启动应用。路径留空列出顶层菜单，填「显示」列出它的子项。",
+      "菜单名称列表",
+      appField(),
+      textField("上级菜单路径（可选）")
+    ),
+    macTool(
+      "clickMenu",
+      "点击应用菜单",
+      "touch_app",
+      "点击菜单 点击菜单项 菜单栏 子菜单 执行菜单",
+      "需辅助功能权限。先启动应用，按显示名称逐级填写，例如「显示 > 科学」。支持多级子菜单。",
+      "已点击的菜单路径",
+      appField(),
+      textField("菜单路径")
+    ),
+    macTool(
+      "listButtons",
+      "读取窗口按钮",
+      "view_list",
+      "列出按钮 读取控件",
+      "需辅助功能权限。读取指定应用活动窗口中的原生按钮名称。",
+      "按钮名称列表",
+      appField()
+    ),
+    macTool(
+      "pressButton",
+      "点击窗口按钮",
+      "smart_button",
+      "点击按钮 点击控件 按名称点击",
+      "需辅助功能权限。激活应用后等待最多 5 秒，同名按钮有多个时停止。",
+      "已点击的按钮名称",
+      appField(),
+      textField("按钮名称"),
+      {
+        label: "同名浮窗已聚焦时跳过点击",
+        component: "CheckButton",
+        defaultValue: false,
+      }
+    ),
+    macTool(
+      "waitElement",
+      "等待窗口元素",
+      "hourglass_empty",
+      "等待控件 查找元素 等待选项卡",
+      "按控件名称精确匹配。可填写浮窗标题，最多等待 5 秒。",
+      "匹配元素名称",
+      ...elementFields()
+    ),
+    macTool(
+      "clickElement",
+      "点击窗口元素",
+      "ads_click",
+      "点击控件 点击选项卡 标签页 复选框 链接",
+      "按名称匹配，序号从 1 开始。没有系统点击动作时会核对位置并移动鼠标点击。",
+      "已点击的元素名称",
+      ...elementFields()
+    ),
+    macTool(
+      "fillInput",
+      "填写窗口输入框",
+      "keyboard",
+      "输入文本 搜索框 填写文本 设置值 写入文本",
+      "按名称定位输入框或组合框，替换原内容后核对。仅用于普通文本。",
+      "写入成功",
+      ...windowFields(),
+      textField("输入框名称"),
+      textField("输入内容"),
+      indexField()
+    ),
+    macTool(
+      "clickRow",
+      "点击列表行",
+      "format_list_numbered",
+      "点击搜索结果 选中列表项 第一条 第一个结果",
+      "按名称包含的文字筛选列表行，再按显示顺序选取。无系统点击动作时会移动鼠标。返回名称、序号及可识别的网址。",
+      "列表行信息",
+      ...windowFields(),
+      textField("行名称包含（可选）"),
+      indexField()
+    ),
+    macTool(
+      "readPage",
+      "读取浏览器页面信息",
+      "web",
+      "Edge Chrome 获取页面信息 网址 标题 网页内容 获取当前标签页",
+      "读取本机 Edge 或 Chrome 活动标签页的标题、网址、标签 ID 和页面标题层级。可引用「点击列表行」的输出，最多等待目标网址 20 秒。",
+      "页面信息",
+      appField(),
+      textField("预期网址或列表行信息（可选）")
+    ),
+    macTool(
+      "spotlight",
+      "Spotlight 搜索文件",
+      "search",
+      "聚焦 查找文件 文件搜索",
+      "按文件名搜索已索引的项目，目录留空时搜索全局。",
+      "路径列表",
+      textField("文件名关键词"),
+      textField("搜索目录（可选）", "openDirectory")
+    ),
   ],
 };

@@ -91,6 +91,7 @@ export function compile(flows, debug) {
         try {
           if (debug)
             statements.push(t.expressionStatement(probe(n.id, "start")));
+          const start = statements.length;
           let ordinal = 0;
           const read = (input) =>
             capture(n.id, "input", String(++ordinal), value(input, scope));
@@ -249,6 +250,22 @@ export function compile(flows, debug) {
                   probe(n.id, "port", n.writeTo, identifier(n.output.symbol))
                 )
               );
+            // 只在调试时捕获调用错误，保留原始异常给外层异常分支。
+            if (["task", "extension", "call"].includes(n.kind)) {
+              const error = identifier("_nodeError");
+              statements.push(
+                t.tryStatement(
+                  t.blockStatement(statements.splice(start)),
+                  t.catchClause(
+                    error,
+                    t.blockStatement([
+                      t.expressionStatement(probe(n.id, "error", "", error)),
+                      t.throwStatement(error),
+                    ])
+                  )
+                )
+              );
+            }
             if (debug.until === n.id) statements.push(t.returnStatement());
           }
           if (n.wait !== "callback")

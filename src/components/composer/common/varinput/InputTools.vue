@@ -7,6 +7,10 @@
     @emit-value="updateValBySelect"
     class="prepend-btn"
   />
+  <MacAppSelector
+    v-if="options.macApp"
+    @select="updateValBySelect('str', $event)"
+  />
   <!-- 文件选择按钮 -->
   <FileSelector
     v-if="options.dialog"
@@ -29,6 +33,7 @@
   />
 </template>
 <script setup>
+import MacAppSelector from "./MacAppSelector.vue";
 import ItemList from "./ItemList.vue";
 import FileSelector from "./FileSelector.vue";
 import CssSelector from "./CssSelector.vue";
