@@ -170,88 +170,56 @@ function wrapAxios(rawAxios, runContext) {
   return wrapped;
 }
 
-function wrapTimers(runContext, host = globalThis) {
-  const nativeSetTimeout = host.setTimeout.bind(host);
-  const nativeClearTimeout = host.clearTimeout.bind(host);
-  const nativeSetInterval = host.setInterval.bind(host);
-  const nativeClearInterval = host.clearInterval.bind(host);
-
-  const setTimeoutFn = (callback, ms, ...args) => {
-    if (runContext.isAborted) return null;
-    const handle = nativeSetTimeout(() => {
-      if (runContext.isAborted) {
-        runContext.untrackTimer(handle);
-        return;
-      }
-      pushActiveContext(runContext);
-      try {
-        const ret = typeof callback === "function" ? callback(...args) : undefined;
-        if (ret && typeof ret.catch === "function") {
-          runContext.trackPromise(
-            ret.catch((err) => {
-              runContext.recordError(err);
-              runContext._emitSandboxError?.(err);
-            })
-          );
+function wrapTimers(ctx, host = globalThis, timeouts = host) {
+  const wrap = (repeat, source, schedule, cancel) => {
+    const pending = new Map();
+    const clear = (id) => {
+      const token = pending.get(id);
+      if (!token) return;
+      pending.delete(id);
+      ctx.untrackTimer(token);
+      cancel.call(source, id);
+    };
+    const start = (callback, ms, ...args) => {
+      if (ctx.isAborted) return null;
+      // PID, DOM and Node handles have separate namespaces.
+      const token = {};
+      const report = (err) => {
+        ctx.recordError(err);
+        ctx._emitSandboxError?.(err);
+      };
+      const invoke = () => {
+        if (ctx.isAborted || pending.get(id) !== token) return;
+        if (!repeat) pending.delete(id);
+        pushActiveContext(ctx);
+        try {
+          const result = callback(...args);
+          if (result?.then) ctx.trackPromise(Promise.resolve(result).catch(report));
+        } catch (err) {
+          report(err);
+        } finally {
+          popActiveContext(ctx);
+          if (!repeat) ctx.untrackTimer(token);
         }
-      } catch (err) {
-        runContext.recordError(err);
-        runContext._emitSandboxError?.(err);
-      } finally {
-        popActiveContext(runContext);
-        runContext.untrackTimer(handle);
-      }
-    }, ms);
-    runContext.trackTimer(handle, nativeClearTimeout);
-    return handle;
+      };
+      // A timer's sleep process is implementation detail. Restore the run
+      // scope for user code so its own processes are still observed.
+      const fire = () => nativeScope ? nativeScope.run(ctx, invoke) : invoke();
+      const create = () => schedule.call(source, fire, ms);
+      const id = nativeScope ? nativeScope.exit(create) : create();
+      pending.set(id, token);
+      ctx.trackTimer(token, () => clear(id));
+      return id;
+    };
+    return { start, clear };
   };
-
-  const clearTimeoutFn = (handle) => {
-    if (handle === null || handle === undefined) return;
-    runContext.untrackTimer(handle);
-    nativeClearTimeout(handle);
-  };
-
-  const setIntervalFn = (callback, ms, ...args) => {
-    if (runContext.isAborted) return null;
-    const handle = nativeSetInterval(() => {
-      if (runContext.isAborted) {
-        clearIntervalFn(handle);
-        return;
-      }
-      pushActiveContext(runContext);
-      try {
-        const ret = typeof callback === "function" ? callback(...args) : undefined;
-        if (ret && typeof ret.catch === "function") {
-          runContext.trackPromise(
-            ret.catch((err) => {
-              runContext.recordError(err);
-              runContext._emitSandboxError?.(err);
-            })
-          );
-        }
-      } catch (err) {
-        runContext.recordError(err);
-        runContext._emitSandboxError?.(err);
-      } finally {
-        popActiveContext(runContext);
-      }
-    }, ms);
-    runContext.trackTimer(handle, nativeClearInterval);
-    return handle;
-  };
-
-  const clearIntervalFn = (handle) => {
-    if (handle === null || handle === undefined) return;
-    runContext.untrackTimer(handle);
-    nativeClearInterval(handle);
-  };
-
+  const once = wrap(false, timeouts, timeouts.setTimeout, timeouts.clearTimeout);
+  const repeated = wrap(true, host, host.setInterval, host.clearInterval);
   return {
-    setTimeout: setTimeoutFn,
-    clearTimeout: clearTimeoutFn,
-    setInterval: setIntervalFn,
-    clearInterval: clearIntervalFn,
+    setTimeout: once.start,
+    clearTimeout: once.clear,
+    setInterval: repeated.start,
+    clearInterval: repeated.clear,
   };
 }
 
@@ -413,7 +381,11 @@ function buildCompartmentContext({
 
   const mask = typeof extraVars.__qcMask === "function" ? extraVars.__qcMask : null;
   delete extraVars.__qcMask;
-  const timers = wrapTimers(runContext);
+  const timers = wrapTimers(
+    runContext,
+    globalThis,
+    baseQuickcommand.setTimeout && baseQuickcommand.clearTimeout ? baseQuickcommand : globalThis
+  );
   const sandbox = {
     ...sandboxBase,
     ...extraVars,

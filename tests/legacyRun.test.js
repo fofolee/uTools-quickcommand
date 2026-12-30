@@ -346,3 +346,39 @@ test("MCP waits for tracked work, honours timeout and agrees with log status", a
   assert.equal((await run('console.error("bad")')).ok, false);
   assert.equal(details.at(-1).status, "error");
 });
+
+const processTimers = nativeRequire("./lib/quickcommand/timers");
+
+test("sandbox shares PID timers, supports cross-cancel and isolates child logs", async () => {
+  const f = fixture({ api: processTimers });
+  const id = f.run(`
+    const a = quickcommand.setTimeout(() => console.log("cancelled"), 300);
+    clearTimeout(a);
+    const b = setTimeout(() => console.log("cancelled"), 300);
+    quickcommand.clearTimeout(b);
+    setTimeout(async value => {
+      await quickcommand.asyncSleep(20);
+      console.log(value);
+    }, 30, "done")
+  `, true);
+  assert.ok(Number.isInteger(id) && id > 1);
+  process.kill(id, 0);
+  await f.ctx.waitForIdle();
+  assert.deepEqual(f.output, ["done"]);
+  assert.deepEqual(f.ctx.getDetail().logs.map(l => l.text), ["done"]);
+  assert.equal(f.ctx.status, "success");
+});
+
+test("stop clears PID timers without killing another run or losing callback errors", async () => {
+  const a = fixture({ api: processTimers }), b = fixture({ api: processTimers });
+  const id = a.run('setTimeout(() => console.log("late"), 2000)', true);
+  b.run(`clearTimeout(${id}); quickcommand.setTimeout(async () => {throw Error("timer error")}, 40)`);
+  process.kill(id, 0);
+  assert.ok(a.manager.stopRun(a.ctx.runId));
+  await delay(100);
+  assert.throws(() => process.kill(id, 0), { code: "ESRCH" });
+  assert.equal(a.ctx.status, "aborted");
+  assert.deepEqual(a.output, []);
+  await assert.rejects(b.ctx.waitForIdle(), /timer error/);
+  assert.equal(b.ctx.status, "error");
+});

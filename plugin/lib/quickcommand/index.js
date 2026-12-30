@@ -34,17 +34,6 @@ const createTerminalCommand = require("../run/createTerminalCommand");
 
 const ctlKey = window.utools.isMacOs() ? "command" : "control";
 
-const getSleepCodeByShell = (ms) => {
-  var cmd, tempFilePath;
-  if (window.utools.isWindows()) {
-    tempFilePath = getQuickcommandTempFile("vbs", "SleepVBSScript");
-    cmd = `echo set ws=CreateObject("Wscript.Shell") > ${tempFilePath} && echo Wscript.sleep ${ms} >> ${tempFilePath} && cscript /nologo ${tempFilePath}`;
-  } else {
-    cmd = `sleep ${ms / 1000}`;
-  }
-  return cmd;
-};
-
 const quickcommand = {
   readClipboardContent() {
     return clipboardContent(
@@ -63,42 +52,7 @@ const quickcommand = {
     window.utools.simulateKeyboardTap("v", ctlKey);
   },
 
-  // setTimout 不能在 vm2 中使用，同时在 electron 中有 bug
-  sleep: function (ms) {
-    try {
-      // node 16.13.1
-      child_process.execSync(getSleepCodeByShell(ms), {
-        timeout: ms,
-        windowsHide: true,
-      });
-    } catch (ex) {}
-    return;
-  },
-
-  // 重写 setTimeout
-  setTimeout: function (callback, ms) {
-    const child = child_process.exec(
-      getSleepCodeByShell(ms),
-      {
-        timeout: ms,
-      },
-      () => {
-        if (child.signalCode === "SIGKILL") return;
-        callback();
-      }
-    );
-    return child.pid;
-  },
-
-  clearTimeout: function (pid) {
-    kill(pid, "SIGKILL");
-  },
-
-  asyncSleep: async function (ms) {
-    return new Promise((resolve) => {
-      this.setTimeout(resolve, ms);
-    });
-  },
+  ...require("./timers"),
 
   // 关闭进程
   kill: function (pid, signal = "SIGTERM", cb) {
