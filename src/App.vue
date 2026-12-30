@@ -35,6 +35,7 @@ import {
   removeTask,
 } from "./js/schedules";
 import QuickCommand from "components/quickcommandUI/QuickCommand";
+import { passwordContext } from "js/composer/core/passwords";
 import { generateFlowsCode } from "js/composer/runtime";
 const { migrateStoredAIConfigs } = require("js/aiConfigUtils.js");
 
@@ -380,15 +381,12 @@ export default defineComponent({
                 done(stdout);
               }
             },
-            mainInput === undefined
-              ? {}
-              : {
-                  enterData: {
-                    code: featureCode,
-                    type: "text",
-                    payload: mainInput,
-                  },
-                },
+            {
+              ...passwordContext(command),
+              ...(mainInput === undefined ? {} : {
+                enterData: { code: featureCode, type: "text", payload: mainInput },
+              }),
+            },
             { runContext }
           );
         } else {

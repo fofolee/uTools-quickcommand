@@ -11,13 +11,14 @@ function button(x,y){
    if(!$.AXIsProcessTrusted())return
    const out=Ref()
    if($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(),x,y,out)!==0)return
-   const element=out[0]
+   const element=ObjC.castRefToObject(out[0])
    if(ObjC.unwrap(attribute(element,'AXRole'))!=='AXButton')return
    return ObjC.unwrap(attribute(element,'AXIdentifier'))
  }catch(_){}
 }
 function press(pid,selector){
- const root=attribute($.AXUIElementCreateApplication(pid),'AXFocusedWindow')
+ const windowRef=attribute($.AXUIElementCreateApplication(pid),'AXFocusedWindow')
+ const root=windowRef&&ObjC.castRefToObject(windowRef)
  if(!root)throw Error('无法访问目标窗口，请检查辅助功能权限')
  const pending=[root],matches=[]
  let visited=0
@@ -58,6 +59,22 @@ function raiseWindow(pid,id){
 function send(action){
  $.NSFileHandle.fileHandleWithStandardOutput.writeData($(JSON.stringify(action)+'\n').dataUsingEncoding($.NSUTF8StringEncoding))
 }
+// Read changes only in an explicitly clicked, initially empty, editable field.
+function field(pid){
+ const focused=attribute($.AXUIElementCreateApplication(pid),'AXFocusedUIElement')
+ if(!focused)return
+ const el=ObjC.castRefToObject(focused)
+ const attr=name=>{const a=attribute(el,name);return a?ObjC.unwrap(ObjC.castRefToObject(a)):''}
+ if(!['AXTextField','AXTextArea','AXComboBox'].includes(attr('AXRole')))return
+ if(/secure|password|passcode|otp|token|secret|credit.card|验证码|密码/i.test(
+   ['AXSubrole','AXIdentifier','AXTitle','AXDescription','AXPlaceholderValue'].map(attr).join(' ')))return {el,manual:true}
+ const editable=Ref()
+ if($.AXUIElementIsAttributeSettable(el,$('AXValue'),editable)!==0||!editable[0])return
+ const value=attribute(el,'AXValue')
+ if(!value)return
+ const text=ObjC.unwrap(ObjC.castRefToObject(value))
+ if(typeof text==='string' && text.length<=4096)return {el,text}
+}
 function run(args){
  if(args[0]){
    const target=JSON.parse(args[0])
@@ -73,17 +90,29 @@ function run(args){
    if(target.windowId)raiseWindow(app.processIdentifier,String(target.windowId))
    return
  }
- const keys={36:'enter',48:'tab',53:'escape',123:'left',124:'right',125:'down',126:'up'}
+ const textEnabled=args[1]==='text'
+ if(textEnabled&&!$.AXIsProcessTrusted())throw Error('请为 uTools 开启辅助功能权限后再录制')
+ let tracking=null,armUntil=0,nextRead=0,fieldId=0
+ const keys={36:'enter',76:'enter',48:'tab',53:'escape',123:'left',124:'right',125:'down',126:'up'}
  const shortcuts={0:'a',6:'z',7:'x',8:'c',9:'v',1:'s',3:'f'}
- const down=k=>Boolean($.CGEventSourceKeyState(1,Number(k)))
+ const down=k=>Boolean($.CGEventSourceKeyState(0,Number(k)))
  let previous={},lastApp='',windowId=0,nextCheck=0
  const parent=$.getppid()
- const end=Date.now()+300000
- while(parent>1 && $.getppid()===parent && Date.now()<end){
+ // Use native key-down notifications for navigation only. Polling misses brief taps.
+ const taps=[]
+ let monitor, appObj
+ if($.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler){
+   appObj=$.NSApplication.sharedApplication
+   monitor=$.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler(1024, e=>{
+     if(keys[e.keyCode]&&!e.isARepeat)taps.push([String(e.keyCode),Number(e.modifierFlags)])
+   })
+ }
+ while(parent>1 && $.getppid()===parent){
    // JXA retains bridged objects. NSAutoreleasePool cannot be retained.
    const front=$.NSWorkspace.sharedWorkspace.frontmostApplication
    const app=ObjC.unwrap(front.bundleIdentifier)
    const skip=!app||/utools/i.test(app)
+   if(skip||app!==lastApp){tracking=null;armUntil=0}
    if(!skip && (app!==lastApp||Date.now()>=nextCheck)){
      const win=visibleWindows(front.processIdentifier)[0]
      const id=win?win.kCGWindowNumber:0
@@ -96,7 +125,14 @@ function run(args){
    for(let b=0;b<2;b++){
      const key='mouse'+b
      current[key]=Boolean($.CGEventSourceButtonState(1,b))
-     if(!skip && current[key] && !previous[key]){
+     // A fast press and release can both land between two samples.
+     const counter=key+'Count'
+     current[counter]=$.CGEventSourceCounterForEventType(0,b?3:1)
+     const tapped=previous[counter]!==undefined && current[counter]!==previous[counter]
+     if(!skip && !previous[key] && (current[key]||tapped)){
+       tracking=null
+       armUntil=textEnabled&&!b?Date.now()+600:0
+       nextRead=Date.now()+45
        const p=$.NSEvent.mouseLocation
        const x=Math.round(p.x),y=Math.round($.NSScreen.screens.firstObject.frame.size.height-p.y)
        const selector=!b&&button(x,y)
@@ -104,21 +140,56 @@ function run(args){
        else send({kind:'mouse',button:b?'RightClick':'Click',x,y})
      }
    }
+   if(!skip && (tracking||Date.now()<armUntil) && Date.now()>=nextRead){
+     nextRead=Date.now()+70
+     try{
+       const f=field(front.processIdentifier)
+       if(tracking){
+         if(!f||f.manual||!$.CFEqual(tracking.el,f.el))tracking=null
+         else if(f.text!==tracking.text){
+           tracking.text=f.text
+           send({kind:'text',selector:'field'+fieldId,value:f.text})
+         }
+       }else if(f){
+         armUntil=0
+         if(f.manual)send({kind:'manual'})
+         else if(f.text===''){tracking=f;fieldId++}
+       }
+     }catch(_){tracking=null;armUntil=0}
+   }
    const command=down(55)||down(54), shift=down(56)||down(60)
    const allowed=command?Object.assign({},keys,shortcuts):keys
+   const pending=taps.splice(0)
    for(const k of Object.keys(allowed)){
+     if(monitor && keys[k])continue
      current[k]=down(k)
-     if(!skip && current[k] && !previous[k]){
+     if(current[k]&&!previous[k])pending.push([k,null])
+   }
+   for(const [k,flags] of pending){
+     if(!skip){
+       if(allowed[k]==='tab'||allowed[k]==='enter'||allowed[k]==='escape'){
+         tracking=null
+         armUntil=textEnabled&&allowed[k]==='tab'?Date.now()+600:0
+         nextRead=Date.now()+60
+       }else if(tracking){
+         // Editing keys are reflected in AXValue. Keep non-editing shortcuts.
+         if(!command || !['s','f','c'].includes(allowed[k]))continue
+         tracking=null
+       }
        const mods=[]
-       if(command)mods.push('command')
-       if(shift)mods.push('shift')
-       if(down(58)||down(61))mods.push('alt')
-       if(down(59)||down(62))mods.push('control')
+       if(flags===null?command:flags&1048576)mods.push('command')
+       if(flags===null?shift:flags&131072)mods.push('shift')
+       if(flags===null?(down(58)||down(61)):flags&524288)mods.push('alt')
+       if(flags===null?(down(59)||down(62)):flags&262144)mods.push('control')
        send({kind:'key',key:allowed[k],mods})
      }
    }
    previous=current
    // Process workspace notifications between samples so the foreground app stays current.
-   $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(.018))
+   const until=$.NSDate.dateWithTimeIntervalSinceNow(.012)
+   if(monitor){
+     const event=appObj.nextEventMatchingMaskUntilDateInModeDequeue(0xffffffff,until,$.NSDefaultRunLoopMode,true)
+     if(event&&!event.isNil())appObj.sendEvent(event)
+   }else $.NSRunLoop.currentRunLoop.runUntilDate(until)
  }
 }

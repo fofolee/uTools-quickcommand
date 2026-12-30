@@ -585,6 +585,12 @@ export const ubrowserOperationConfigs = {
       },
     ],
   },
+  scrollContainer: {
+    value: "evaluate",
+    label: "滚动容器",
+    icon: "swap_vert",
+    config: [selector, ...position],
+  },
   scrollToPosition: {
     value: "scroll",
     label: "滚动到坐标",

@@ -1,3 +1,4 @@
+import { id, reference } from "../core/document.js";
 import { getUniqueId } from "../../common/uuid.js";
 import { newVarInputVal as input } from "../varInputValManager.js";
 
@@ -5,11 +6,16 @@ export function appendAction(events, e) {
   const action = { time: Date.now(), ...e };
   const prev = events.at(-1);
   if (prev?.kind === action.kind) {
-    if (action.kind === "scroll" && action.time - prev.time < 400) events.pop();
+    if (
+      action.kind === "scroll" &&
+      action.selector === prev.selector &&
+      action.time - prev.time < 400
+    )
+      events.pop();
     if (
       action.selector &&
       prev.selector === action.selector &&
-      ["value", "check"].includes(action.kind)
+      ["value", "text", "check", "manual"].includes(action.kind)
     )
       events.pop();
     if (
@@ -23,7 +29,7 @@ export function appendAction(events, e) {
       action.button = "DoubleClick";
     }
   }
-  events.push(action);
+  if (action.kind !== "text" || action.value) events.push(action);
 }
 
 export function buildSteps(events, url, flow, find, generateBrowser) {
@@ -52,6 +58,19 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     });
   }
   function parameter(e) {
+    if (e.kind === "manual") {
+      let i = 1;
+      while (
+        names.has("password" + i) ||
+        flow.customVariables.some((p) => p.label === "密码 " + i)
+      )
+        i++;
+      const name = "password" + i;
+      names.add(name);
+      const key = id();
+      variables.push({ name, label: "密码 " + i, type: "password", id: key });
+      return { ...input("var", name), binding: reference(key) };
+    }
     if (!e.parameter) return input("str", e.value);
     const base = /^input[A-Za-z0-9_]{0,30}$/.test(e.parameter)
       ? e.parameter
@@ -69,7 +88,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     const gap = last ? Math.min(1000, Math.max(0, e.time - last.time)) : 0;
     last = e;
     if (url) {
-      if (e.kind === "scroll") {
+      if (e.kind === "scroll" && !e.selector) {
         operations.push({
           key: "scrollToPosition",
           value: "scroll",
@@ -79,12 +98,21 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       }
       const selector = input("str", e.selector);
       operations.push({ key: "waitElement", value: "wait", args: [selector] });
+      if (e.kind === "scroll") {
+        operations.push({
+          key: "scrollContainer",
+          value: "evaluate",
+          args: [selector, e.x, e.y],
+        });
+        continue;
+      }
       const args = [{ ...selector }];
-      if (e.kind === "value") args.push(parameter(e));
+      const fill = e.kind === "value" || e.kind === "manual";
+      if (fill) args.push(parameter(e));
       if (e.kind === "check") args.push(e.value);
       operations.push({
-        key: e.kind === "value" ? "setValue" : e.kind,
-        value: e.kind,
+        key: fill ? "setValue" : e.kind,
+        value: fill ? "value" : e.kind,
         args,
       });
       continue;
@@ -96,6 +124,18 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
         "quickcommand.asyncSleep(" + gap + ")",
         String(gap)
       );
+    if (e.kind === "text" || e.kind === "manual") {
+      const value = parameter(e);
+      add(
+        "utools.hideMainWindowTypeString",
+        [value],
+        "utools.hideMainWindowTypeString(" +
+          (value.isString ? JSON.stringify(value.value) : value.value) +
+          ")",
+        "输入文字"
+      );
+      if (e.kind === "manual") commands.at(-1).label = "输入密码";
+    }
     if (e.kind === "focus") {
       const id = String(e.windowId || "");
       add(
@@ -161,6 +201,8 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
   if (operations.length) {
     const argvs = { goto: { url: input("str", url) }, operations, run: {} };
     add("ubrowser", argvs, generateBrowser(argvs), url);
+    if (events.some((e) => !e.skip && e.kind === "manual"))
+      commands.at(-1).label = "网页操作 · 填写密码";
   }
   return { commands, variables };
 }
@@ -179,7 +221,7 @@ export async function suggest(events, ask) {
     };
   });
   const prompt =
-    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。将建议去除前置停顿的桌面动作索引写入 skipWait。为 value 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"skipWait":[],"names":{"1":"inputText"}}。' +
+    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。将建议去除前置停顿的桌面动作索引写入 skipWait。为 value 和 text 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"skipWait":[],"names":{"1":"inputText"}}。' +
     JSON.stringify(data);
   const result = await ask({ prompt }, undefined, { showProcessBar: false });
   if (!result.success) throw Error(result.error || "检查 AI 配置");
@@ -192,6 +234,7 @@ export async function suggest(events, ask) {
   );
   if (!Array.isArray(plan.remove)) throw Error("AI 返回格式无效");
   return events.map((e, i) => {
+    if (e.kind === "manual") return { ...e };
     const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
     if (
       !["value", "click", "check", "scroll"].includes(e.kind) &&
@@ -200,7 +243,7 @@ export async function suggest(events, ask) {
       next.skipWait = plan.skipWait.includes(i);
     const name = plan.names?.[i];
     if (
-      e.kind === "value" &&
+      ["value", "text"].includes(e.kind) &&
       typeof name === "string" &&
       /^input[A-Za-z0-9_]{0,30}$/.test(name)
     )

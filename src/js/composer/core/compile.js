@@ -50,14 +50,25 @@ export function compile(flows, debug) {
     const ports = new Map([...hostPorts, ...flow.params].map((p) => [p.id, p]));
     const symbols = new Set(flow.params.map((p) => p.symbol));
     const prologue = [];
-    for (const p of flow.locals) {
-      const initial = p.initial ? value(p.initial, ports) : null;
+    // Register protected values before sampling locals derived from them.
+    const locals = [
+      ...flow.locals.filter((p) => p.password),
+      ...flow.locals.filter((p) => !p.password),
+    ];
+    for (const p of locals) {
+      const initial = p.password
+        ? t.callExpression(identifier("__qcPassword"), [
+            t.stringLiteral(flow.name + "." + p.symbol),
+          ])
+        : p.initial
+        ? value(p.initial, ports)
+        : null;
       prologue.push(declare(p.symbol, initial));
       ports.set(p.id, p);
       symbols.add(p.symbol);
     }
     if (debug)
-      for (const p of [...flow.params, ...flow.locals])
+      for (const p of [...locals, ...flow.params])
         prologue.push(
           t.expressionStatement(
             probe(flow.id, "port", p.id, identifier(p.symbol))
@@ -221,6 +232,7 @@ export function compile(flows, debug) {
           if (n.writeTo && n.wait !== "callback" && n.output) {
             const target = flow.locals.find((p) => p.id === n.writeTo);
             if (!target) throw Error("写入的流程变量已被移除");
+            if (target.password) throw Error("密码变量仅可在流程管理中修改");
             statements.push(assign(target.symbol, identifier(n.output.symbol)));
           }
           if (debug) {

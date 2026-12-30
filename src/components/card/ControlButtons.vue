@@ -143,6 +143,7 @@
 </template>
 
 <script>
+import { shareCommand as forSharing } from "js/composer/core/passwords";
 import TrashIcon from "components/common/TrashIcon.vue";
 import { supportsPlatform } from "js/commandDock";
 import { isWidgetCommand } from "js/commandRules";
@@ -234,7 +235,7 @@ export default {
       command.features.explain = window.removeHtmlTags(
         command.features.explain
       );
-      return command;
+      return forSharing(command);
     },
     // 导出到剪贴板
     exportCommandRaw() {

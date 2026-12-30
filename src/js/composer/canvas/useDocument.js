@@ -24,6 +24,7 @@ export function useDocument(props, emit) {
   let migrationError = "";
   try {
     flows.value = upgrade(copy(props.modelValue.flows || []), lookup);
+    window.qcFlowPasswords?.prune?.(props.modelValue);
   } catch (e) {
     migrationError = "无法转换此命令，已保留原始数据。" + e.message;
     flows.value = [flow()];
@@ -88,7 +89,7 @@ export function useDocument(props, emit) {
       ...current.value.params,
       ...current.value.locals,
       ...[...walk(current.value.nodes)].flatMap(results),
-    ].map((p) => ({ name: p.symbol })),
+    ].map((p) => ({ name: p.symbol, label: p.label })),
     commands: [],
   }));
   const snapshot = () =>

@@ -1,7 +1,7 @@
 <template>
   <section
     class="field"
-    :class="{ vertical }"
+    :class="{ vertical, dense }"
     tabindex="0"
     ref="area"
     @keydown="keypress"
@@ -9,7 +9,7 @@
     @drop.prevent="drop"
   >
     <VueFlow
-      :key="String(vertical)"
+      :key="String(vertical) + ':' + capacity"
       :nodes="nodes"
       :edges="edges"
       :delete-key-code="null"
@@ -22,7 +22,7 @@
       @node-drag-stop="move"
       @connect="wire"
     >
-      <template #node-block="{ id }">
+      <template #node-block="{ id, data }">
         <article
           v-if="entries.has(id)"
           :class="{
@@ -34,7 +34,7 @@
         >
           <Handle
             type="target"
-            :position="vertical ? Position.Top : Position.Left"
+            :position="data.inlet || (vertical ? Position.Top : Position.Left)"
           />
           <div class="line">
             <i :style="{ background: color(item(id)) }"
@@ -88,7 +88,9 @@
           <Actions class="tools" :n="item(id)" @action="action(id, $event)" />
           <Handle
             type="source"
-            :position="vertical ? Position.Bottom : Position.Right"
+            :position="
+              data.outlet || (vertical ? Position.Bottom : Position.Right)
+            "
           />
           <button
             class="nodrag insert"
@@ -161,7 +163,7 @@
           class="loop-frame"
           :style="{ width: data.width + 'px', height: data.height + 'px' }"
       /></template>
-      <template #node-start>
+      <template #node-start="{ data }">
         <article class="start">
           <div class="line">
             <i style="background: #139c80"
@@ -173,7 +175,9 @@
           }}</small>
           <Handle
             type="source"
-            :position="vertical ? Position.Bottom : Position.Right"
+            :position="
+              data.outlet || (vertical ? Position.Bottom : Position.Right)
+            "
           />
           <button
             class="nodrag insert"
@@ -215,6 +219,14 @@
       >
         <q-icon name="add" /></button
       ><button @click="center(true)"><q-icon name="fit_screen" /> 全览</button
+      ><button
+        :aria-pressed="dense"
+        :class="{ on: dense }"
+        @click="dense = !dense"
+      >
+        <q-icon name="density_small" /> 紧凑<q-tooltip :delay="450"
+          >切换紧凑视图，保留原布局</q-tooltip
+        ></button
       ><button @click="actualSize" aria-label="缩放到 100%">
         <q-icon name="center_focus_strong" />100%
         <q-tooltip :delay="350">恢复原始比例</q-tooltip>
@@ -228,6 +240,7 @@
         }}</q-tooltip>
       </button>
       <button
+        v-if="!dense"
         @click="
           $emit('arrange');
           center(true);
@@ -243,7 +256,7 @@ import Actions from "./Actions.vue";
 import { examples } from "js/composer/examples";
 import NodeName from "./NodeName.vue";
 import { walk } from "js/composer/core/document";
-import { layout } from "js/composer/core/layout";
+import { layout, denseSize } from "js/composer/core/layout";
 
 import {
   useNodePreview,
@@ -278,7 +291,22 @@ const emit = defineEmits([
 const area = ref(),
   { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } =
     useVueFlow();
-const graph = computed(() => layout(props.list, props.vertical)),
+const dense = ref(false);
+const capacity = computed(() => {
+  if (!dense.value) return 0;
+  const { width, height } = dimensions.value;
+  return Math.max(
+    2,
+    Math.floor(
+      props.vertical
+        ? (height - 80) / denseSize.dy
+        : (width - 12) / denseSize.dx
+    )
+  );
+});
+const graph = computed(() =>
+    layout(props.list, props.vertical, capacity.value)
+  ),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
   edges = computed(() => graph.value.edges);
@@ -362,7 +390,7 @@ function drop(e) {
   if (key) {
     const r = area.value.getBoundingClientRect(),
       p = project({ x: e.clientX - r.left, y: e.clientY - r.top });
-    emit("drop", key, { x: p.x - 120, y: p.y - 50 });
+    emit("drop", key, dense.value ? undefined : { x: p.x - 120, y: p.y - 50 });
   }
 }
 function actualSize() {
@@ -370,7 +398,11 @@ function actualSize() {
     (n) => n.id === props.selected && n.type === "block"
   );
   if (focus)
-    setCenter(focus.position.x + 121, focus.position.y + 65, { zoom: 1 });
+    setCenter(
+      focus.position.x + (dense.value ? denseSize.width / 2 : 121),
+      focus.position.y + (dense.value ? denseSize.height / 2 : 65),
+      { zoom: 1 }
+    );
   else zoomTo(1);
 }
 let frame;
@@ -378,6 +410,41 @@ function center(overview = false) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
+    if (dense.value) {
+      const { width, height } = denseSize;
+      const positions = nodes.value.map((n) => ({
+        ...n.position,
+        w: n.data.width || width,
+        h: n.data.height || height,
+      }));
+      const x = Math.min(...positions.map((n) => n.x)),
+        y = Math.min(...positions.map((n) => n.y));
+      const w = Math.max(...positions.map((n) => n.x + n.w)) - x,
+        h = Math.max(...positions.map((n) => n.y + n.h)) - y;
+      const zoom = Math.max(
+        overview ? 0.08 : 0.9,
+        Math.min(
+          1,
+          (area.value.clientWidth - 32) / w,
+          (area.value.clientHeight - 100) / h
+        )
+      );
+      const focus = nodes.value.find((n) => n.id === props.selected);
+      const left =
+        w * zoom > area.value.clientWidth && !overview
+          ? focus
+            ? focus.position.x + width / 2
+            : x + area.value.clientWidth / zoom / 2 - 16
+          : x + w / 2;
+      const top =
+        h * zoom > area.value.clientHeight - 80 && !overview
+          ? focus
+            ? focus.position.y + height / 2
+            : y + area.value.clientHeight / zoom / 2 - 28
+          : y + h / 2 + 28 / zoom;
+      setCenter(left, top, { zoom });
+      return;
+    }
     const positions = nodes.value.flatMap((n) =>
       n.type === "frame"
         ? [
@@ -417,15 +484,14 @@ function center(overview = false) {
   });
 }
 // Closing the inspector changes the available width, not the viewport.
-watch(
-  () => props.vertical,
-  () => center(true)
-);
+watch([() => props.vertical, capacity], () => center(!dense.value));
 watch(
   [() => props.list, () => nodes.value.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
     if (list !== previous || !props.list.length || (!id && count !== oldCount))
-      return center(!id && (list !== previous || count > oldCount));
+      return center(
+        !dense.value && !id && (list !== previous || count > oldCount)
+      );
     if (!id || id === "start") return;
     const target = nodes.value.find((n) => n.id === id);
     if (!target) return;
@@ -439,17 +505,23 @@ watch(
         count !== oldCount ||
         left < 0 ||
         top < 30 ||
-        left + 242 * zoom > area.value.clientWidth ||
-        top + 160 * zoom > area.value.clientHeight - 55
+        left + (dense.value ? denseSize.width : 242) * zoom >
+          area.value.clientWidth ||
+        top + (dense.value ? denseSize.height : 160) * zoom >
+          area.value.clientHeight - 55
       )
-        setCenter(target.position.x + 121, target.position.y + 65, { zoom });
+        setCenter(
+          target.position.x + (dense.value ? denseSize.width / 2 : 121),
+          target.position.y + (dense.value ? denseSize.height / 2 : 65),
+          { zoom }
+        );
     });
   }
 );
 watch(
   () => [dimensions.value.width, dimensions.value.height],
   () => {
-    if (!props.list.length) center();
+    if (!props.list.length || dense.value) center();
   }
 );
 onMounted(() => center());
@@ -716,5 +788,67 @@ article :deep(.vue-flow__handle-right) {
   padding: 4px;
   box-shadow: 0 3px 14px #16365710;
   font-size: 12px;
+}
+
+.dense article {
+  width: 164px;
+  height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.dense article .line {
+  gap: 5px;
+}
+.dense article i:not(.q-icon) {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.dense article :deep(.name button),
+.dense article p,
+.dense article .out,
+.dense article small,
+.dense article .lane,
+.dense article .insert {
+  display: none;
+}
+.dense article:hover :deep(.name button),
+.dense article:hover .insert {
+  display: flex;
+}
+.dense .start strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dense article .insert {
+  right: -31px;
+  top: 10px;
+  padding: 1px;
+}
+.dense.vertical article .insert {
+  top: 47px;
+  right: calc(50% - 10px);
+}
+.dense .lane-pill {
+  min-width: 0;
+  width: 110px;
+  padding: 2px 6px;
+  height: 30px;
+  overflow: hidden;
+  gap: 2px;
+}
+.dense .running-label {
+  font-size: 0;
+  gap: 0;
+  padding: 3px;
+}
+.dense .loop-frame {
+  border-radius: 14px;
+}
+.dense article :deep(.vue-flow__handle) {
+  width: 9px;
+  height: 9px;
 }
 </style>

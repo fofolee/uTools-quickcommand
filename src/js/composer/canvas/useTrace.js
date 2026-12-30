@@ -73,7 +73,8 @@ export function createTrace() {
         // Single-step inputs come only from the current document, never from previews.
         const constants = new Map();
         for (const p of active.locals)
-          if (p.initial?.type === "literal") constants.set(p.id, p.initial);
+          if (p.password || p.initial?.type === "literal")
+            constants.set(p.id, p.initial);
         for (const n of walk(active.nodes)) {
           if (n.writeTo) constants.delete(n.writeTo);
           if (n.kind === "set" && n.input?.type === "literal" && n.output)
@@ -118,6 +119,12 @@ export function createTrace() {
             values.set(p.id, sample(entry[p.id.split(".")[1]]));
         let budget = 2000000;
         const callers = [];
+        const passwords = new Set(
+          all.flatMap((f) =>
+            f.locals.filter((p) => p.password).map((p) => p.id)
+          )
+        );
+        const sensitive = new Set();
         function enter(key, section) {
           const flow = owners.get(key),
             previous = running.value;
@@ -150,10 +157,25 @@ export function createTrace() {
           const record = records.get(key);
           const row = record?.visits.at(-1);
           const n = nodes.get(key);
-          const snap = sample(
+          if (
+            event === "port" &&
+            passwords.has(field) &&
+            typeof value === "string" &&
+            value
+          )
+            sensitive.add(JSON.stringify(value).slice(1, -1));
+          let snap = sample(
             event === "input" && n?.kind === "branch" ? Boolean(value) : value,
             labels.get(field) || field
           );
+          if (sensitive.size) {
+            const text = JSON.stringify(snap);
+            for (const secret of sensitive)
+              if (text?.includes(secret)) {
+                snap = "〈已隐藏〉";
+                break;
+              }
+          }
           budget -= JSON.stringify(snap)?.length + 32 || 32;
           if (["port", "output"].includes(event)) values.set(field, snap);
           if (!row) return value;

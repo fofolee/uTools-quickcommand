@@ -146,7 +146,7 @@ watchPostEffect(() => {
 });
 defineEmits(["select"]);
 const only = ref(false);
-const { subtitle } = useNodePreview(() => props.info.flow.nodes);
+const { subtitle } = useNodePreview(() => props.info.flow.nodes, () => props.info.flow.locals);
 </script>
 <style scoped>
 .outline {

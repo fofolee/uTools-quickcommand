@@ -968,3 +968,61 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     insert({ op: "@log", input: { ...wrap("arbitrary()"), isString: false } }),
   ], catalog), /显式/);
 }
+
+// 文字使用最后一次编辑结果，普通输入和参数化输入都能编译。
+{
+  const typed = [];
+  for (const value of ["苏", "苏州Test42"])
+    appendAction(typed, {
+      kind: "text",
+      selector: "field1",
+      value,
+      parameter: "inputText",
+    });
+  assert.equal(typed.length, 1);
+  const plan = buildSteps(typed, "", recordingContext, find);
+  assert.equal(plan.variables[0].value, '"苏州Test42"');
+  assert.equal(
+    plan.commands[0].code,
+    "utools.hideMainWindowTypeString(inputText2)"
+  );
+  appendAction(typed, { kind: "text", selector: "field1", value: "" });
+  assert.equal(typed.length, 0);
+  const { generateUBrowserCode } = await import(
+    "../src/js/composer/generateUBrowserCode.js"
+  );
+  const scrolls = [];
+  appendAction(scrolls, { kind: "scroll", selector: "#box", x: 0, y: 165 });
+  appendAction(scrolls, { kind: "scroll", x: 0, y: 440 });
+  const web = buildSteps(
+    scrolls,
+    "https://example.org",
+    recordingContext,
+    find,
+    generateUBrowserCode
+  );
+  const [step] = parse("await " + web.commands[0].code)[0].nodes;
+  assert.deepEqual(
+    step.settings.argvs.operations.map((o) => o.key),
+    ["waitElement", "scrollContainer", "scrollToPosition"]
+  );
+}
+{
+  const { layout } = await import("../src/js/composer/core/layout.js");
+  const items = Array.from({ length: 18 }, (_, i) => ({
+    id: "node" + i,
+    offset: { x: 650, y: -30 },
+  }));
+  const normal = layout(items).nodes;
+  for (const vertical of [true, false]) {
+    const compact = layout(items, vertical, 5);
+    assert.equal(compact.edges.length, 18);
+    assert.equal(
+      new Set(compact.nodes.map((n) => JSON.stringify(n.position))).size,
+      19
+    );
+    assert.equal(compact.nodes[4].data.outlet, vertical ? "right" : "bottom");
+    assert.equal(compact.nodes[5].data.inlet, vertical ? "left" : "top");
+  }
+  assert.deepEqual(layout(items).nodes, normal);
+}

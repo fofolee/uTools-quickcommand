@@ -100,14 +100,16 @@
       </div>
       <div v-if="tab === '输出'" class="stack">
         <template v-if="n.output">
-          <label v-if="locals.length && n.wait !== 'callback'"
+          <label v-if="locals.some((p) => !p.password) && n.wait !== 'callback'"
             >同步写入流程变量
             <Picker
               label="同步写入流程变量"
               v-model="n.writeTo"
               :options="[
                 { value: undefined, label: '仅作为节点输出' },
-                ...locals.map((p) => ({ label: p.label, value: p.id })),
+                ...locals
+                  .filter((p) => !p.password)
+                  .map((p) => ({ label: p.label, value: p.id })),
               ]"
               icon="data_object"
             />

@@ -8,7 +8,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-// Started by the visible recorder only. Never read typed text or clipboard contents.
+// Started by the visible recorder only. Text capture requires opt-in and a focused, initially empty edit control.
 class Recorder
 {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -87,7 +87,23 @@ class Recorder
 
     static bool Down(Keys key) { return GetAsyncKeyState(key) < 0; }
 
-    static void Record(Process parent)
+    static AutomationElement TextField(int pid, out string text)
+    {
+        text = null;
+        var el = AutomationElement.FocusedElement;
+        if (el == null || el.Current.ProcessId != pid ||
+            el.Current.ControlType != ControlType.Edit || !el.Current.HasKeyboardFocus) return null;
+        if (el.Current.IsPassword || System.Text.RegularExpressions.Regex.IsMatch(el.Current.Name + " " + el.Current.AutomationId,
+            "password|passcode|otp|token|secret|credit.card|验证码|密码", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return el; // null text marks a protected field.
+        object pattern;
+        if (!el.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) return null;
+        var value = ((ValuePattern)pattern).Current;
+        if (value.IsReadOnly) return null;
+        text = value.Value;
+        return text != null && text.Length <= 4096 ? el : null;
+    }
+
+    static void Record(Process parent, bool textEnabled)
     {
         var navigation = new[] { Keys.Tab, Keys.Enter, Keys.Escape, Keys.Left, Keys.Up, Keys.Right, Keys.Down };
         var shortcuts = new[] { Keys.A, Keys.C, Keys.V, Keys.X, Keys.Z, Keys.S, Keys.F };
@@ -96,12 +112,16 @@ class Recorder
         IntPtr last = IntPtr.Zero;
         string app = "";
         int pid = 0;
-        while (!parent.HasExited && time.Elapsed.TotalMinutes < 5)
+        AutomationElement field = null;
+        string previousText = "";
+        int fieldId = 0;
+        long armUntil = 0, nextRead = 0;
+        while (!parent.HasExited)
         {
             var handle = GetForegroundWindow();
             bool changed = handle != last;
             last = handle;
-            if (changed) app = Owner(handle, out pid);
+            if (changed) { app = Owner(handle, out pid); field = null; armUntil = 0; }
             bool skip = app.Length == 0 || app.IndexOf("utools", StringComparison.OrdinalIgnoreCase) >= 0;
             if (changed && !skip) Emit(new { kind = "focus", app, windowId = handle.ToInt64() });
             var current = new HashSet<Keys>();
@@ -110,15 +130,59 @@ class Recorder
             if (Down(Keys.ShiftKey)) mods.Add("shift");
             if (Down(Keys.Menu)) mods.Add("alt");
             foreach (var key in new[] { Keys.LButton, Keys.RButton })
-                if (Down(key) && current.Add(key) && !skip && !previous.Contains(key))
+                if (GetAsyncKeyState(key) != 0 && current.Add(key) && !skip && !previous.Contains(key))
+                {
+                    field = null;
+                    armUntil = textEnabled && key == Keys.LButton ? time.ElapsedMilliseconds + 600 : 0;
+                    nextRead = time.ElapsedMilliseconds + 45;
                     Click(key == Keys.RButton, app, pid);
+                }
             if (!skip)
             {
+                long now = time.ElapsedMilliseconds;
+                if ((field != null || now < armUntil) && now >= nextRead)
+                {
+                    nextRead = now + 70;
+                    try
+                    {
+                        string text;
+                        var focused = TextField(pid, out text);
+                        if (field != null)
+                        {
+                            if (focused == null || text == null || !Automation.Compare(field, focused)) field = null;
+                            else if (previousText != text)
+                            {
+                                previousText = text;
+                                Emit(new { kind = "text", selector = "field" + fieldId, value = text });
+                            }
+                        }
+                        else if (focused != null)
+                        {
+                            armUntil = 0;
+                            if (text == null) Emit(new { kind = "manual" });
+                            else if (text == "") { field = focused; fieldId++; previousText = ""; }
+                        }
+                    }
+                    catch (Exception) { field = null; armUntil = 0; }
+                }
                 var allowed = new List<Keys>(navigation);
                 if (mods.Contains("control")) allowed.AddRange(shortcuts);
                 foreach (var key in allowed)
-                    if (Down(key) && current.Add(key) && !previous.Contains(key))
+                    if (GetAsyncKeyState(key) != 0 && current.Add(key) && !previous.Contains(key))
+                    {
+                        if (key == Keys.Tab || key == Keys.Enter || key == Keys.Escape)
+                        {
+                            field = null;
+                            armUntil = textEnabled && key == Keys.Tab ? now + 600 : 0;
+                            nextRead = now + 60;
+                        }
+                        else if (field != null)
+                        {
+                            if (!mods.Contains("control") || (key != Keys.C && key != Keys.F && key != Keys.S)) continue;
+                            field = null;
+                        }
                         Emit(new { kind = "key", key = key == Keys.Enter ? "enter" : key.ToString().ToLowerInvariant(), mods });
+                    }
             }
             previous = current;
             Thread.Sleep(16);
@@ -131,8 +195,8 @@ class Recorder
         try
         {
             if (args.Length == 4 && args[0] == "replay") Replay(args[1], args[2], args[3]);
-            else if (args.Length == 2 && args[0] == "record" && Console.IsOutputRedirected)
-                using (var parent = Process.GetProcessById(Int32.Parse(args[1]))) Record(parent);
+            else if ((args.Length == 2 || args.Length == 3) && args[0] == "record" && Console.IsOutputRedirected)
+                using (var parent = Process.GetProcessById(Int32.Parse(args[1]))) Record(parent, args.Length == 3 && args[2] == "text");
             else return 1;
             return 0;
         }

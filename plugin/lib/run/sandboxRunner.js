@@ -230,11 +230,12 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
   return cloned;
 }
 
-function buildConsole(runContext, externalConsole, legacyCallback) {
+function buildConsole(runContext, externalConsole, legacyCallback, mask) {
   const out = {};
   for (const level of CONSOLE_LEVELS) {
     out[level] = (...args) => {
       if (runContext.isAborted || runContext.isFinished) return;
+      if (mask) args = args.map(mask);
       runContext.appendLog({ level, stream: "console", args });
       if (typeof externalConsole?.[level] === "function") {
         externalConsole[level](...args);
@@ -273,11 +274,13 @@ function buildCompartmentContext({
   const userConsole = externalConsole || extraVars.console;
   delete extraVars.console;
 
+  const mask = typeof extraVars.__qcMask === "function" ? extraVars.__qcMask : null;
+  delete extraVars.__qcMask;
   const timers = wrapTimers(baseQuickcommand, runContext);
   const sandbox = {
     ...sandboxBase,
     ...extraVars,
-    console: buildConsole(runContext, userConsole, legacyCallback),
+    console: buildConsole(runContext, userConsole, legacyCallback, mask),
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
     setInterval: timers.setInterval,
@@ -325,6 +328,7 @@ function runSandboxCode({
   installGlobalErrorRouter();
   const isExternalCtx = !!runContext;
   const ctx = runContext;
+  const safeError = (err) => typeof addVars.__qcMask === "function" ? addVars.__qcMask(err) : err;
   const emitCallbackError = (err) => {
     if (typeof callback === "function") {
       callback(null, formatError(err).display);
@@ -357,6 +361,7 @@ function runSandboxCode({
     try {
       result = evaluateInCompartment(code, context);
     } catch (err) {
+      err = safeError(err);
       ctx.recordError(err);
       emitCallbackError(err);
       ctx.finish({ status: "error", error: err });
@@ -373,6 +378,7 @@ function runSandboxCode({
           },
           (err) => {
             if (ctx.isAborted) return;
+            err = safeError(err);
             ctx.recordError(err);
             emitCallbackError(err);
             ctx.finish({ status: "error", error: err });
@@ -398,6 +404,7 @@ function runSandboxCode({
       result = evaluateInCompartment(code, context);
     } catch (err) {
       popActiveContext(ctx);
+      err = safeError(err);
       ctx.recordError(err);
       ctx.finish({ status: "error", error: err });
       onFinished?.(ctx.getDetail());
@@ -418,6 +425,7 @@ function runSandboxCode({
           resolve(value);
         },
         (err) => {
+          err = safeError(err);
           ctx.recordError(err);
           ctx.finish({ status: "error", error: err });
           onFinished?.(ctx.getDetail());

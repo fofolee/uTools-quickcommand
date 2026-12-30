@@ -316,7 +316,14 @@ export function upgrade(flows, find) {
       out.async = true;
     for (const v of f.customVariables || []) {
       const p = port(v.name, v.name);
-      if (v.type === "param") out.params.push(p);
+      if (v.type === "password") {
+        out.locals.push({
+          ...p,
+          id: v.id || p.id,
+          label: v.label || p.label,
+          password: true,
+        });
+      } else if (v.type === "param") out.params.push(p);
       else {
         if (v.value != null && v.value !== "")
           p.initial = expression(String(v.value));

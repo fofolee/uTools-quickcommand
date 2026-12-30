@@ -1,4 +1,5 @@
 import { scriptEnvironment } from "../../plugin/lib/run/environment";
+import { passwordContext } from "./composer/core/passwords";
 import { editorRun } from "js/composer/core/trace";
 import { generateFlowsCode } from "js/composer/runtime";
 import { dbManager } from "js/utools.js";
@@ -52,7 +53,7 @@ export function executeCommand(command, enterData, profile, callback, options = 
       window.runCodeInSandbox(
         code,
         callback,
-        { enterData, ...command[editorRun]?.start(enterData, runContext) },
+        { enterData, ...passwordContext(command), ...command[editorRun]?.start(enterData, runContext) },
         { runContext }
       );
       return makeHandle(null);

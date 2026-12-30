@@ -5,7 +5,7 @@ const readline = require("readline");
 const { promisify } = require("util");
 
 // Only the foreground UI owns the recorder. No service, startup hooks or files of recorded actions.
-async function adapter(target) {
+async function adapter(target, text = false) {
   const dir = __dirname;
   const arg = target ? JSON.stringify(target) : "";
   switch (process.platform) {
@@ -18,6 +18,7 @@ async function adapter(target) {
           "-e",
           fs.readFileSync(path.join(dir, "mac.jxa"), "utf8"),
           arg,
+          text ? "text" : "",
         ],
       ];
     case "win32": {
@@ -31,7 +32,7 @@ async function adapter(target) {
               String(target.windowId || 0),
               target.selector || "",
             ]
-          : ["record", String(process.pid)],
+          : ["record", String(process.pid), ...(text ? ["text"] : [])],
       ];
     }
     case "linux":
@@ -50,22 +51,20 @@ async function adapter(target) {
   }
 }
 let active;
-function start(onAction, onEnd) {
+function start(onAction, onEnd, options = {}) {
   if (active) throw Error("已有录制任务");
   let child;
   let error = "",
     finished = false;
-  const timeout = setTimeout(() => finish("已达到 5 分钟录制上限"), 300000);
   function finish(reason) {
     if (finished) return;
     finished = true;
-    clearTimeout(timeout);
     active = null;
     child?.kill();
     onEnd(reason);
   }
   active = () => finish("");
-  adapter()
+  adapter(null, options.text === true)
     .then(([file, args]) => {
       if (finished) return;
       child = spawn(file, args, {

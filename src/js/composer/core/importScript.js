@@ -320,6 +320,20 @@ export function importScript(source, lookup = () => {}, previous = []) {
         t.isIdentifier(s.declarations[0].id)
       ) {
         const { id, init } = s.declarations[0];
+        if (
+          t.isCallExpression(init) &&
+          t.isIdentifier(init.callee, { name: "__qcPassword" }) &&
+          init.arguments.length === 1 &&
+          t.isStringLiteral(init.arguments[0], {
+            value: root.name + "." + id.name,
+          })
+        ) {
+          const p = port(id.name, id.name);
+          p.password = true;
+          root.locals.push(p);
+          scope.set(id.name, p.id);
+          continue;
+        }
         // Keep initializers after executable steps in place and expose their outputs.
         const op =
           action(init) ||

@@ -11,7 +11,7 @@
     "build": "quasar build",
     "lint": "eslint --ext .js,.vue ./",
     "format": "prettier --write \"**/*.{js,vue,css,html,md,json}\" --ignore-path .gitignore",
-    "test": "node tests/pluginPreload.test.cjs && node tests/aiAgent.test.js && node tests/agentFiles.test.cjs && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js && node tests/composer.test.mjs && node tests/workflow.test.mjs",
+    "test": "node tests/pluginPreload.test.cjs && node tests/aiAgent.test.js && node tests/agentFiles.test.cjs && node tests/versionStore.test.js && node tests/commandRules.test.js && node tests/commandWidgets.test.js && node tests/commandStore.test.js && node tests/mcp.test.js && node tests/commandDock.test.js && node tests/dockEntry.test.mjs && node tests/dockForeground.test.js && node tests/schedules.test.mjs && node tests/windowAppearance.test.mjs && node tests/runLogCenter.test.js && node tests/composer.test.mjs && node tests/workflow.test.mjs && node tests/flowPasswords.test.mjs",
     "dev:web": "node scripts/web/serve.cjs",
     "test:web": "node tests/webProxy.cjs && node tests/webApp.cjs && node tests/webCanvas.cjs",
     "web:open": "node scripts/web/open.cjs",

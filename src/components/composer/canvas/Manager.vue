@@ -71,16 +71,14 @@
           :called-by-name="activeInfo.calledByName"
           @remove="remove"
           @create="create"
+          :passwords="passwords"
+          @password="setPassword"
         />
       </div>
       <footer class="line">
-        <span class="danger">{{ error }}</span
+        <span class="danger">{{ error || saveError }}</span
         ><q-space /><button @click="$emit('close')">取消</button
-        ><button
-          class="primary"
-          :disabled="!!error"
-          @click="$emit('apply', draft, selected)"
-        >
+        ><button class="primary" :disabled="!!error" @click="apply">
           <q-icon name="check" /> 应用更改
         </button>
       </footer>
@@ -97,6 +95,7 @@ import {
   walk,
   results,
 } from "js/composer/core/document";
+import { savePasswords } from "js/composer/core/passwords";
 import { identifier } from "js/composer/core/ast";
 import FlowSettings from "./FlowSettings.vue";
 import FlowOutline from "./FlowOutline.vue";
@@ -107,7 +106,29 @@ const props = defineProps({
   globals: Array,
   creating: Boolean,
 });
-defineEmits(["close", "apply"]);
+const emit = defineEmits(["close", "apply"]);
+const passwords = ref(Object.create(null));
+const saveError = ref("");
+function setPassword(key, text) {
+  passwords.value[key] = text;
+  saveError.value = "";
+}
+function apply() {
+  if (error.value) return;
+  try {
+    const slots = (flows) =>
+      flows.flatMap((f) => f.locals.filter((p) => p.password).map((p) => p.id));
+    const active = new Set(slots(draft.value));
+    const changes = Object.entries(passwords.value).filter(
+      ([key, text]) => active.has(key) && text !== ""
+    );
+    savePasswords(changes);
+    passwords.value = Object.create(null);
+    emit("apply", draft.value, selected.value);
+  } catch (e) {
+    saveError.value = e.message;
+  }
+}
 const draft = ref(copy(props.flows)),
   selected = ref(props.active);
 const current = computed(() =>
@@ -131,11 +152,13 @@ function remove() {
   selected.value = "main";
 }
 function create(key) {
+  const password = key === "password";
+  if (password) key = "locals";
   const f = current.value,
     local = key === "locals";
   let i = 1;
-  const prefix = local ? "value" : "arg";
-  const label = local ? "变量 " : "参数 ";
+  const prefix = password ? "password" : local ? "value" : "arg";
+  const label = password ? "密码 " : local ? "变量 " : "参数 ";
   const ports = [
     ...f.params,
     ...f.locals,
@@ -145,7 +168,8 @@ function create(key) {
   while (ports.some((p) => p.symbol === prefix + i || p.label === label + i))
     i++;
   const p = port(label + i, prefix + i);
-  if (local) p.initial = literal("");
+  if (password) p.password = true;
+  else if (local) p.initial = literal("");
   f[key].push(p);
 }
 const error = computed(() => {

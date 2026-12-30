@@ -24,6 +24,13 @@
         <q-icon :name="group.icon" /><b>{{ group.title }}</b>
         <span class="count">{{ current[group.key].length }}</span
         ><q-space />
+        <button
+          v-if="group.key === 'locals'"
+          class="jump"
+          @click="create('password')"
+        >
+          <q-icon name="lock_outline" />添加密码变量
+        </button>
         <button class="jump" @click="create(group.key)">
           <q-icon name="add" />添加{{ group.name }}
         </button>
@@ -57,8 +64,46 @@
           </button>
         </div>
         <small v-if="used.has(p.id)">使用中 · 解除引用或写入后可移除</small>
+        <template v-if="p.password">
+          <div class="line">
+            <q-icon name="lock_outline" />
+            <b>本机密码</b>
+            <small>{{
+              passwords[p.id] === null
+                ? "待清除"
+                : passwords[p.id]
+                ? "待保存"
+                : configured(p)
+                ? "已设置"
+                : "待配置"
+            }}</small>
+            <q-space />
+            <button
+              v-if="configured(p)"
+              class="danger"
+              @click="
+                emit('password', p.id, passwords[p.id] === null ? '' : null)
+              "
+            >
+              {{ passwords[p.id] === null ? "撤销清除" : "清除本机密码" }}
+            </button>
+          </div>
+          <input
+            type="password"
+            autocomplete="new-password"
+            aria-label="本机密码"
+            :placeholder="
+              configured(p) ? '输入新密码以替换，留空不变' : '请输入本机密码'
+            "
+            :value="passwords[p.id] || ''"
+            @input="emit('password', p.id, $event.target.value)"
+          />
+          <small
+            >仅在本机加密保存，其他设备和分享接收者需单独配置。只在可信流程中引用。</small
+          >
+        </template>
         <Binding
-          v-if="group.key === 'locals'"
+          v-else-if="group.key === 'locals'"
           label="初始值"
           v-model="p.initial"
           :available="[
@@ -88,11 +133,18 @@ import Binding from "./Binding.vue";
 import { computed, nextTick, ref } from "vue";
 const props = defineProps({
   draft: Object,
+  passwords: Object,
   globals: Array,
   linked: Boolean,
   calledByName: Boolean,
 });
-const emit = defineEmits(["create", "remove"]);
+const emit = defineEmits(["create", "remove", "password"]);
+const saved = new Set(
+  props.draft.locals
+    .filter((p) => p.password && window.qcFlowPasswords?.has(p.id))
+    .map((p) => p.id)
+);
+const configured = (p) => saved.has(p.id);
 const panel = ref();
 const current = computed(() => props.draft);
 const groups = [
@@ -125,6 +177,7 @@ const used = computed(() => {
 });
 async function create(key) {
   emit("create", key);
+  if (key === "password") key = "locals";
   await nextTick();
   const inputs = panel.value.querySelectorAll('[data-group="' + key + '"]');
   const input = inputs[inputs.length - 1];

@@ -51,6 +51,7 @@ window.convertFilePathToUtoolsPayload = convertFilePathToUtoolsPayload;
 window.getuToolsLite = require("./lib/host/utoolsLite");
 window.quickcommand = require("./lib/quickcommand");
 window.quickcomposer = require("./lib/quickcomposer");
+window.qcFlowPasswords = require("./lib/recorder/passwords").createVault(window.utools);
 window.workflowRecorder = require("./lib/recorder");
 window.quickcomposer.focusRecordedWindow = window.workflowRecorder.focus;
 window.quickcomposer.pressRecordedControl = window.workflowRecorder.press;

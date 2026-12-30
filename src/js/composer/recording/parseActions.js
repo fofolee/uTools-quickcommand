@@ -32,6 +32,21 @@ function parseBrowser(call, input, text) {
       link = link.callee.object;
       continue;
     }
+    if (
+      method === "evaluate" &&
+      args.length === 4 &&
+      text(args[0]) ===
+        "(selector, x, y) => document.querySelector(selector).scrollTo(x, y)" &&
+      args.slice(2).every((a) => a.type === "NumericLiteral")
+    ) {
+      operations.unshift({
+        key: "scrollContainer",
+        value: method,
+        args: [input(args[1]), args[2].value, args[3].value],
+      });
+      link = link.callee.object;
+      continue;
+    }
     if (!Object.hasOwn({ wait: 1, click: 1, value: 2, check: 2 }, method))
       return;
     if (args.length !== (["value", "check"].includes(method) ? 2 : 1)) return;

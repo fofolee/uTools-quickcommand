@@ -177,7 +177,9 @@ const options = computed(() => {
     .reverse()
     .map((p) => ({
       value: p.id,
-      label: [p.owner, p.label].filter(Boolean).join(" · "),
+      label: [p.owner, p.password ? "🔒 " + p.label : p.label]
+        .filter(Boolean)
+        .join(" · "),
       detail: p.symbol,
     }));
   const seen = new Set(),

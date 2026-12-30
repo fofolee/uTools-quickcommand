@@ -1,4 +1,5 @@
 import { ref, onBeforeUnmount, toRaw, computed } from "vue";
+import { shareFlows } from "../core/passwords";
 import { compile } from "../core/compile";
 
 export function useScriptPreview(flows) {
@@ -60,7 +61,7 @@ export function useScriptPreview(flows) {
     json.value = true;
     if (jsonReady) return;
     try {
-      texts.value[1] = JSON.stringify(toRaw(flows), null, 2);
+      texts.value[1] = JSON.stringify(shareFlows(toRaw(flows)), null, 2);
       jsonReady = true;
     } catch (e) {
       error.value = e.message;

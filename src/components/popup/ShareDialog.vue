@@ -55,6 +55,7 @@
 </template>
 
 <script>
+import { shareCommand as forSharing } from "js/composer/core/passwords";
 const joinLink = [
   "https://www.yuque.com/g/fofolee/qcshares1/collaborator/join?token=6LZn2vc34dqfIQdC#",
   "https://www.yuque.com/g/fofolee/qcshares2/collaborator/join?token=nmzw84L5Uj2Ltp0w#",
@@ -93,7 +94,7 @@ export default {
   methods: {
     async shareCommand() {
       this.shareLock = true;
-      let commandStr = JSON.stringify(this.command, null, 4);
+      let commandStr = JSON.stringify(forSharing(this.command), null, 4);
       if (commandStr.length > this.maxCommandSize)
         return quickcommand.showMessageBox(
           "命令大小超过5M无法分享，请检查图标或脚本内容是否过大",

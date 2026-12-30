@@ -69,13 +69,21 @@ export function generateUBrowserCode(argvs) {
 
   // 添加其他操作
   if (argvs.operations?.length) {
-    argvs.operations.forEach(({ value, args }) => {
+    argvs.operations.forEach(({ key, value, args }) => {
       // 空缺的可选参数不输出，保留反向判断 false 和坐标 0。
       const params = [...args];
       while (params.length && params[params.length - 1] == null) params.pop();
       const stringifiedArgs = params.map(
         (arg) => stringifyArgv(arg) ?? "undefined"
       );
+      if (key === "scrollContainer") {
+        lines.push(
+          `  .evaluate((selector, x, y) => document.querySelector(selector).scrollTo(x, y), ${stringifiedArgs.join(
+            ", "
+          )})`
+        );
+        return;
+      }
       lines.push(`  .${value}(${stringifiedArgs.join(", ")})`);
     });
   }

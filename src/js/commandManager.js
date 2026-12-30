@@ -1,3 +1,4 @@
+import { shareCommand } from "./composer/core/passwords";
 import { normalizeAICommand } from "./composer/core/askAI";
 import {
   editableTriggers,
@@ -181,7 +182,7 @@ export function useCommandManager() {
 
   // 删除命令
   const removeCommand = (code) => {
-    utoolsFull.copyText(JSON.stringify(state.allQuickCommands[code], null, 4));
+    utoolsFull.copyText(JSON.stringify(shareCommand(state.allQuickCommands[code]), null, 4));
     delete state.allQuickCommands[code];
     dbManager.delDB("qc_" + code);
     setRecentEditors(state.recentEditors.filter((id) => id !== code));
@@ -282,6 +283,7 @@ export function useCommandManager() {
     const ids = localModelIds();
     for (const code of Object.keys(dataToPushed)) {
       if (isDefaultCommand(code)) continue;
+      dataToPushed[code] = shareCommand(dataToPushed[code]);
       normalizeAICommand(dataToPushed[code], ids);
       dbManager.putDB(dataToPushed[code], "qc_" + code);
     }
@@ -321,7 +323,7 @@ export function useCommandManager() {
 
   // 创建命令副本
   const createCommandCopy = (code) => {
-    const command = window.lodashM.cloneDeep(state.allQuickCommands[code]);
+    const command = shareCommand(window.lodashM.cloneDeep(state.allQuickCommands[code]));
     command.features.code = getFeatureCode(
       command.features.cmds,
       isWidgetCommand(command)
@@ -348,6 +350,7 @@ export function useCommandManager() {
     let commandsToExport = window.lodashM.cloneDeep(state.allQuickCommands);
     Object.keys(commandsToExport).forEach((code) => {
       if (isDefaultCommand(code)) delete commandsToExport[code];
+      else commandsToExport[code] = shareCommand(commandsToExport[code]);
     });
 
     let stringifyCommands = JSON.stringify(commandsToExport);

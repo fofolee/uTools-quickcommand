@@ -1,8 +1,24 @@
 // Measure each sequence before placing siblings, so nested forks never overlap.
-export function layout(list, vertical = false) {
+export const denseSize = { width: 164, height: 42, dx: 198, dy: 76 };
+export function layout(list, vertical = false, capacity = 0) {
   // Measure along the flow axis, then map to screen coordinates.
-  const row = vertical ? 322 : 188,
-    step = vertical ? 256 : 316;
+  const dense = capacity > 0;
+  const width = dense ? denseSize.width : 242;
+  const row = dense
+      ? vertical
+        ? denseSize.dx
+        : denseSize.dy
+      : vertical
+      ? 322
+      : 188,
+    step = dense
+      ? vertical
+        ? denseSize.dy
+        : denseSize.dx
+      : vertical
+      ? 256
+      : 316;
+  const pad = dense ? 9 : 20;
   const position = (along, across, halfWidth, halfHeight) =>
     vertical
       ? { x: across - halfWidth, y: along }
@@ -59,7 +75,10 @@ export function layout(list, vertical = false) {
         n,
         arms,
         final,
-        height: n.kind === "repeat" && arms.length ? height + 60 : height,
+        height:
+          n.kind === "repeat" && arms.length
+            ? height + (dense ? 28 : 60)
+            : height,
       };
     });
   }
@@ -67,20 +86,27 @@ export function layout(list, vertical = false) {
   const loopHeight = (n) => (n.output ? 178 : 140);
   function place(items, path, x, y, source) {
     for (const [i, { n, arms, final, height }] of items.entries()) {
-      const offset = (vertical ? n.verticalOffset : n.offset) || { x: 0, y: 0 };
+      const offset = (!dense && (vertical ? n.verticalOffset : n.offset)) || {
+        x: 0,
+        y: 0,
+      };
       const first = nodes.length;
       const origin = position(
         x,
         y,
-        121,
-        n.kind === "repeat" ? loopHeight(n) / 2 : 50
+        width / 2,
+        dense
+          ? denseSize.height / 2
+          : n.kind === "repeat"
+          ? loopHeight(n) / 2
+          : 50
       );
       const pos =
-        !vertical && !path.length && n.position
+        !dense && !vertical && !path.length && n.position
           ? { ...n.position }
           : { x: origin.x + offset.x, y: origin.y + offset.y };
       entries.set(n.id, { n, path, i });
-      put(n.id, "block", pos, {}, { draggable: true, selectable: true });
+      put(n.id, "block", pos, {}, { draggable: !dense, selectable: true });
       link(source, n.id);
       source = n.id;
       const left = x;
@@ -88,14 +114,20 @@ export function layout(list, vertical = false) {
       function lane(g, cy, from) {
         const { s, children } = g;
         const route = [...path, { node: n.id, section: s.id }];
-        put(s.id, "lane", position(x, cy, 62, 19), {
+        put(s.id, "lane", position(x, cy, dense ? 55 : 62, dense ? 15 : 19), {
           label: s.label,
           path: route,
           owner: n.id,
           role: s.role,
         });
         link(from, s.id, s.role === "catch");
-        return place(children, route, x + (vertical ? 106 : 182), cy, s.id);
+        return place(
+          children,
+          route,
+          x + (dense ? (vertical ? 54 : 134) : vertical ? 106 : 182),
+          cy,
+          s.id
+        );
       }
       if (arms.length) {
         const total = arms.reduce((h, g) => h + g.height, 0);
@@ -105,11 +137,11 @@ export function layout(list, vertical = false) {
           top += g.height;
           return out;
         });
-        x = Math.max(...tails.map((t) => t.x)) - 18;
+        x = Math.max(...tails.map((t) => t.x)) - (dense ? 0 : 18);
         source = "join:" + n.id;
         put(source, "join", position(x, y, 15, 15), { owner: n.id, path });
         tails.forEach((t) => link(t.source, source));
-        x += 110;
+        x += dense ? 54 : 110;
         if (final) {
           const out = lane(final, y, source);
           x = out.x;
@@ -119,11 +151,16 @@ export function layout(list, vertical = false) {
           // 循环卡片是整组的锚点。保留子节点自己的偏移，再按实际范围扩展外框。
           const dx = pos.x - origin.x,
             dy = pos.y - origin.y;
-          const corner = position(left - 24, y - height / 2, 0, 0);
+          const corner = position(
+            left - (dense ? 10 : 24),
+            y - height / 2,
+            0,
+            0
+          );
           let minX = corner.x + dx,
             minY = corner.y + dy;
-          let maxX = minX + (vertical ? height : x - left - 24);
-          let maxY = minY + (vertical ? x - left - 24 : height);
+          let maxX = minX + (vertical ? height : x - left - (dense ? 12 : 24));
+          let maxY = minY + (vertical ? x - left - (dense ? 12 : 24) : height);
           for (let j = first; j < nodes.length; j++) {
             const child = nodes[j];
             const p = child.position;
@@ -133,11 +170,15 @@ export function layout(list, vertical = false) {
             }
             if (child.type !== "block" && child.type !== "frame") continue;
             const item = entries.get(child.id)?.n;
-            const h = item?.kind === "repeat" ? loopHeight(item) : 140;
-            minX = Math.min(minX, p.x - 20);
-            minY = Math.min(minY, p.y - 20);
-            maxX = Math.max(maxX, p.x + (child.data.width || 242) + 20);
-            maxY = Math.max(maxY, p.y + (child.data.height || h) + 20);
+            const h = dense
+              ? denseSize.height
+              : item?.kind === "repeat"
+              ? loopHeight(item)
+              : 140;
+            minX = Math.min(minX, p.x - pad);
+            minY = Math.min(minY, p.y - pad);
+            maxX = Math.max(maxX, p.x + (child.data.width || width) + pad);
+            maxY = Math.max(maxY, p.y + (child.data.height || h) + pad);
           }
           put(
             "frame:" + n.id,
@@ -151,7 +192,49 @@ export function layout(list, vertical = false) {
     }
     return { source, x };
   }
-  put("start", "start", position(0, 0, 84, 44));
-  place(measure(list), [], vertical ? 182 : 248, 0, "start");
+  put(
+    "start",
+    "start",
+    dense
+      ? position(0, 0, width / 2, denseSize.height / 2)
+      : position(0, 0, 84, 44)
+  );
+  place(measure(list), [], dense ? step : vertical ? 182 : 248, 0, "start");
+  // 单一路径折行，转弯处改用相邻侧的连接点，避免回线穿过节点。
+  if (
+    dense &&
+    nodes.length > capacity &&
+    nodes.every((n) => n.type === "block" || n.type === "start")
+  ) {
+    const forward = vertical ? "bottom" : "right";
+    const backward = vertical ? "top" : "left";
+    nodes.forEach((n, i) => {
+      const line = Math.floor(i / capacity);
+      const column = i % capacity;
+      const reverse = line % 2;
+      n.position = position(
+        (reverse ? capacity - 1 - column : column) * step,
+        line * row,
+        width / 2,
+        denseSize.height / 2
+      );
+      n.data.inlet =
+        !column && line
+          ? vertical
+            ? "left"
+            : "top"
+          : reverse
+          ? forward
+          : backward;
+      n.data.outlet =
+        column === capacity - 1 && i < nodes.length - 1
+          ? vertical
+            ? "right"
+            : "bottom"
+          : reverse
+          ? backward
+          : forward;
+    });
+  }
   return { nodes, edges, entries };
 }

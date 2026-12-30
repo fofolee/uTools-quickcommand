@@ -1,7 +1,7 @@
 import { useCommandManager } from "js/commandManager";
 import { outputNames, describeNode } from "../core/summary";
 import { lookup } from "../catalog";
-import { computed } from "vue";
+import { computed, inject } from "vue";
 const icons = {
   repeat: "repeat",
   branch: "call_split",
@@ -39,9 +39,15 @@ export function outputIcon(n, port = n.output) {
   if (n.sections) return "merge";
   return "output";
 }
-export function useNodePreview(list) {
+export function useNodePreview(list, locals) {
   const { state } = useCommandManager();
-  const owners = computed(() => outputNames(list()));
+  const upstream = inject("upstream", null);
+  const owners = computed(() => {
+    const names = outputNames(list());
+    for (const p of locals?.() || upstream?.value || [])
+      if (p.password) names.set(p.id, "🔒 " + p.label);
+    return names;
+  });
   function subtitle(n) {
     const op = lookup(n.definition || n.op)?.subCommands?.find(
       (s) => s.value === n.op

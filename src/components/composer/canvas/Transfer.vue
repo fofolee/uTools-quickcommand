@@ -49,6 +49,7 @@ import { copyToClipboard } from "quasar";
 import { importScript } from "js/composer/core/importScript";
 import { compile } from "js/composer/core/compile";
 import { upgrade } from "js/composer/core/legacy";
+import { shareFlows } from "js/composer/core/passwords";
 import { lookup } from "js/composer/catalog";
 const props = defineProps({ flows: Array });
 const emit = defineEmits(["apply", "close"]);
@@ -69,7 +70,7 @@ function apply() {
         )
       )
         throw Error("未找到编排流程");
-      result = upgrade(flows, lookup);
+      result = shareFlows(upgrade(flows, lookup));
     } else result = importScript(texts.value[0], lookup, props.flows);
     compile(result);
     emit("apply", result);

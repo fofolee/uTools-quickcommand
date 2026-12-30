@@ -98,7 +98,9 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
   if (n.sections) return n.sections.map((s) => s.label).join(" / ");
 
   if (n.kind === "call") {
-    const args = Object.values(n.bindings || {}).map(show).filter(Boolean);
+    const args = Object.values(n.bindings || {})
+      .map(show)
+      .filter(Boolean);
     return args.length ? "传入 " + args.join("、") : "调用子流程";
   }
   if (n.kind === "task") {
@@ -153,14 +155,28 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
   }
   if (n.kind === "extension") {
     const args = n.settings?.argvs;
-    if (args?.goto)
+    if (args?.goto) {
+      const steps = (args.operations || []).filter((a) => a.value !== "wait");
+      const labels = {
+        click: "点击",
+        scroll: "滚动",
+        scrollContainer: "滚动",
+        setValue: "填表",
+        check: "勾选",
+      };
+      const kinds = [
+        ...new Set(
+          steps.map((a) => labels[a.key] || labels[a.value]).filter(Boolean)
+        ),
+      ];
       return [
-        "访问",
-        show(args.goto.url),
-        args.operations?.length ? args.operations.length + " 个操作" : "",
+        steps.length && steps.length + " 个动作",
+        kinds.join("、"),
+        "访问 " + show(args.goto.url),
       ]
         .filter(Boolean)
         .join(" · ");
+    }
     if (args?.url)
       return [args.method, show(args.url)].filter(Boolean).join(" · ");
     if (args?.filePath)

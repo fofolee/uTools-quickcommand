@@ -55,8 +55,9 @@ def down(code):
     return state[code//8] & (1 << (code%8))
 
 last, previous, skip = 0, set(), True
-end = time.monotonic()+300
-while time.monotonic()<end:
+import os
+parent = os.getppid()
+while parent > 1 and os.getppid() == parent:
     revert = c.c_int()
     x.XGetInputFocus(display, ref(win), ref(revert))
     if last != win.value:

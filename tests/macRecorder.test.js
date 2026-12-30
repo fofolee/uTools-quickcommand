@@ -31,8 +31,10 @@ const $ = {
     },
   },
   NSDate: { dateWithTimeIntervalSinceNow: (s) => s },
-  CGEventSourceButtonState: (_, button) =>
-    button === 0 && [0, 2].includes(index),
+  CGEventSourceButtonState: (_, button) => button === 0 && index === 0,
+  // The second click starts and ends between polls.
+  CGEventSourceCounterForEventType: (_, type) =>
+    type === 1 && index >= 2 ? 1 : 0,
   CGEventSourceKeyState: (_, key) => index === 3 && key === 48,
   NSEvent: { mouseLocation: { x: 25, y: 40 } },
   NSScreen: { screens: { firstObject: { frame: { size: { height: 800 } } } } },

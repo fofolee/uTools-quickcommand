@@ -1,3 +1,4 @@
+import { passwordContext } from "./composer/core/passwords";
 import { checkHtml } from "./ai/htmlDiagnostics";
 import { runDiagnostics } from "./composer/runDiagnostics";
 import { scriptEnvironment } from "../../plugin/lib/run/environment";
@@ -44,6 +45,7 @@ export async function executeScript(app, command, logger, input, options = {}) {
         code,
         {
           console: logger,
+          ...passwordContext(command),
           ...(options.trace
             ? { [options.trace.name]: options.trace.probe }
             : {}),

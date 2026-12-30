@@ -1,89 +1,132 @@
 <template>
-  <button type="button" class="canvas-action" :class="{ recording: busy }"
-    :aria-pressed="busy" @click="visible = true">
+  <button
+    type="button"
+    class="canvas-action"
+    :class="{ recording: busy }"
+    :aria-pressed="busy"
+    @click="visible = true"
+  >
     <q-icon name="radio_button_checked" />{{ busy ? "录制中" : "录制" }}
   </button>
-  <q-dialog v-model="visible" :persistent="busy">
-    <q-card style="width: 680px; max-width: 94vw">
-      <q-card-section class="row items-center">
-        <q-icon
-          name="fiber_manual_record"
-          :color="busy ? 'negative' : 'grey'"
-          size="18px"
-          class="q-mr-sm"
-        />
-        <b>{{ busy ? "正在录制 · " + seconds + " 秒" : "流程录制" }}</b>
-        <q-space />
-        <q-btn v-if="!busy" flat dense icon="close" v-close-popup />
+  <q-dialog v-model="visible" :persistent="busy" @hide="passwords = {}">
+    <q-card class="recorder" :class="{ live: busy }">
+      <header class="row items-center no-wrap">
+        <span class="symbol"
+          ><q-icon
+            :name="
+              busy
+                ? 'fiber_manual_record'
+                : events.length
+                ? 'checklist'
+                : 'radio_button_checked'
+            "
+        /></span>
+        <div class="col">
+          <strong>{{
+            busy ? "正在录制" : events.length ? "审阅录制动作" : "流程录制"
+          }}</strong>
+          <div class="caption">
+            {{
+              busy || events.length
+                ? (mode === "web" ? "uBrowser 网页" : "桌面操作") +
+                  " · " +
+                  events.length +
+                  " 个动作"
+                : "选择录制方式，完成后可逐步编辑"
+            }}
+          </div>
+        </div>
+        <span v-if="busy" class="timer">{{ clock }}</span>
         <q-btn
           v-else
-          color="negative"
-          dense
-          label="停止录制"
-          icon="stop"
-          :loading="stopping"
-          @click="stop"
-        />
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-btn-toggle
-          v-if="!busy && !events.length"
-          v-model="mode"
-          @update:model-value="error = ''"
-          no-caps
           flat
-          toggle-color="primary"
-          :options="[
-            { label: '桌面操作', value: 'desktop' },
-            { label: 'uBrowser 网页', value: 'web' },
-          ]"
+          round
+          dense
+          icon="close"
+          aria-label="关闭录制"
+          v-close-popup
         />
-        <div v-if="mode === 'desktop'" class="text-caption q-my-sm">
-          请先分离插件窗口。可记录应用切换、点击、方向键、回车、Tab、Esc
-          和常用快捷键。不记录普通字符或剪贴板内容。请勿操作敏感信息。
-          <div class="platform-note">
-            <template v-if="platform === 'linux'">
-              <b>Linux · X11 桌面</b>
-              <p>
-                需要 Python 3 和 libX11。Wayland 下请改用 uBrowser
-                网页录制，或注销后选择 X11 会话。
-              </p>
-              <span>Debian / Ubuntu 安装命令</span>
-              <code>sudo apt install python3 libx11-6</code>
-            </template>
-            <template v-else-if="platform === 'darwin'"
-              >macOS 使用系统脚本。请为 uTools
-              开启「输入监控」，定位控件还需「辅助功能」权限。</template
+      </header>
+      <main>
+        <div v-if="!busy && !events.length" class="modes">
+          <button
+            v-for="m in modes"
+            :key="m.id"
+            :aria-pressed="mode === m.id"
+            @click="
+              mode = m.id;
+              error = '';
+            "
+          >
+            <q-icon :name="m.icon" size="23px" />
+            <span
+              ><b>{{ m.name }}</b
+              ><small>{{ m.hint }}</small></span
             >
-            <template v-else-if="platform === 'win32'"
-              >Windows 首次使用会通过本机 .NET Framework
-              编译并缓存录制器，之后可直接启动。</template
-            >
-          </div>
+            <q-icon
+              :name="mode === m.id ? 'check_circle' : 'radio_button_unchecked'"
+              size="17px"
+            />
+          </button>
         </div>
-        <template v-else>
-          <q-input
-            dense
-            outlined
-            v-model="url"
-            label="网页地址"
-            placeholder="https://"
-            :readonly="busy || !!events.length"
-          />
-          <div class="text-caption q-my-sm">
-            在新窗口中点击、填表或滚动页面，仅录制同源操作。表单值会写入流程，请勿输入敏感信息。密码框不录制。
+        <template v-if="!busy && !events.length">
+          <template v-if="mode === 'desktop'">
+            <div class="guide">
+              <q-icon name="open_in_new" size="18px" />
+              <div>
+                <b>先分离插件窗口，再切换到目标应用</b>
+                <p v-if="platform === 'darwin'">
+                  请为 uTools 开启「输入监控」和「辅助功能」权限。
+                </p>
+                <p v-else-if="platform === 'win32'">
+                  首次使用会在本机通过 .NET Framework 编译录制器。
+                </p>
+                <p v-else>
+                  需要 X11、Python 3 和 libX11。Wayland 请使用网页录制。<code
+                    >sudo apt install python3 libx11-6</code
+                  >
+                </p>
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <q-input
+              dense
+              outlined
+              v-model="url"
+              label="网页地址"
+              placeholder="https://"
+            >
+              <template #prepend><q-icon name="link" size="20px" /></template>
+            </q-input>
+            <div class="guide">
+              <q-icon name="touch_app" size="18px" />
+              <div>
+                <b>在新窗口中操作网页</b>
+                <p>
+                  等右下角出现「停止录制」再操作。跟随当前窗口跳转。新窗口不录制。
+                </p>
+              </div>
+            </div>
+          </template>
+          <div class="privacy">
+            <q-icon
+              name="privacy_tip"
+              size="16px"
+            />录制内容会写入流程，请勿输入敏感信息。
           </div>
         </template>
-        <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
-        <div v-if="busy" class="text-primary">
-          已捕获 {{ events.length }} 个动作。{{
+        <div v-if="busy" class="guide">
+          <q-icon name="info_outline" size="18px" />
+          {{
             mode === "web"
-              ? "可点击网页右下角的停止录制。"
-              : "请回到此窗口停止。"
-          }}最长 5 分钟。
+              ? "在网页右下角或这里停止录制。"
+              : "操作完成后，回到此窗口停止录制。"
+          }}
         </div>
+        <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
         <template v-if="events.length">
-          <div class="row items-center q-my-sm">
+          <div v-if="!busy" class="row items-center q-my-sm">
             <b>{{ count }} 个已选动作</b><q-space />
             <q-btn
               v-if="!busy"
@@ -100,13 +143,16 @@
               >
             </q-btn>
           </div>
-          <div class="review">
+          <div class="review" ref="review">
             <div
               v-for="(e, i) in events"
               :key="i"
               class="row items-center no-wrap q-py-xs"
             >
+              <span class="number">{{ i + 1 }}</span>
+              <q-icon class="action-icon" :name="icons[e.kind]" size="17px" />
               <q-checkbox
+                v-if="!busy"
                 v-model="e.skip"
                 :true-value="false"
                 :false-value="true"
@@ -115,8 +161,7 @@
                 class="q-mr-sm"
               />
               <div class="col ellipsis" :class="{ 'text-strike': e.skip }">
-                {{ i + 1 }} · {{ describe(e)
-                }}<q-tooltip>{{ describe(e) }}</q-tooltip>
+                {{ describe(e) }}<q-tooltip>{{ describe(e) }}</q-tooltip>
               </div>
               <q-checkbox
                 v-if="
@@ -129,13 +174,25 @@
                 label="跳过等待"
                 :disable="thinking"
               />
-              <template v-if="e.kind === 'value' && !busy">
+              <q-input
+                v-if="e.kind === 'manual' && !busy"
+                v-model="passwords[e.slot]"
+                type="password"
+                autocomplete="new-password"
+                dense
+                outlined
+                label="本机密码"
+                placeholder="可稍后配置"
+                style="width: 190px"
+                :disable="thinking || e.skip"
+              />
+              <template v-if="['value', 'text'].includes(e.kind) && !busy">
                 <q-input
                   v-model="e.value"
                   dense
                   outlined
                   label="填入值"
-                  style="width: 144px"
+                  style="width: 145px"
                   :disable="thinking"
                 />
                 <q-checkbox
@@ -145,50 +202,133 @@
                   :disable="thinking"
                 />
               </template>
+              <q-btn
+                v-if="!busy && mode === 'desktop'"
+                dense
+                flat
+                round
+                size="sm"
+                icon="post_add"
+                aria-label="在此后插入文字"
+                :disable="thinking"
+                @click="insertText(i)"
+              >
+                <q-tooltip>在此后插入文字</q-tooltip>
+              </q-btn>
             </div>
           </div>
           <div class="text-caption q-mt-sm" v-if="!busy">
-            取消勾选可去掉误操作。变量初值可在流程管理中修改，生成后点击「代码」获取脚本。
+            <div
+              v-if="events.some((e) => !e.skip && e.kind === 'manual')"
+              class="text-primary"
+            >
+              追加时自动创建密码变量。密码仅在本机加密保存，不同步、不分享。留空可稍后在流程管理中设置。
+            </div>
+            取消勾选可去掉误操作。变量初值可在流程管理中修改。
           </div>
         </template>
-      </q-card-section>
-      <q-card-actions align="right" v-if="!busy">
+      </main>
+      <footer class="row items-center">
+        <q-space />
         <q-btn
-          v-if="events.length"
-          flat
-          label="清空重录"
-          :disable="thinking"
-          @click="
-            events = [];
-            error = '';
-          "
+          v-if="busy"
+          unelevated
+          color="negative"
+          label="停止录制"
+          icon="stop"
+          :loading="stopping"
+          @click="stop"
         />
-        <q-btn
-          v-if="events.length"
-          color="primary"
-          label="追加到当前流程"
-          :disable="!count || thinking"
-          @click="apply"
-        />
-        <q-btn
-          v-else
-          color="primary"
-          icon="fiber_manual_record"
-          label="开始录制"
-          @click="start"
-        />
-      </q-card-actions>
+        <template v-else>
+          <q-btn
+            v-if="events.length"
+            flat
+            label="清空重录"
+            :disable="thinking"
+            @click="
+              passwords = {};
+              events = [];
+              error = '';
+            "
+          />
+          <q-btn
+            v-if="events.length"
+            unelevated
+            color="primary"
+            label="追加到当前流程"
+            :disable="!count || thinking"
+            @click="apply"
+          />
+          <q-btn
+            v-else
+            unelevated
+            color="primary"
+            icon="radio_button_checked"
+            label="开始录制"
+            @click="start"
+          />
+        </template>
+      </footer>
     </q-card>
   </q-dialog>
 </template>
 <script setup>
-import { computed, ref, onBeforeUnmount } from "vue";
+import { computed, ref, onBeforeUnmount, nextTick } from "vue";
+import { id } from "js/composer/core/document";
+import { savePasswords } from "js/composer/core/passwords";
 import { appendAction, buildSteps, suggest } from "js/composer/recording/steps";
 import { utoolsFull } from "js/utools";
 import { startBrowser } from "js/composer/recording/browser";
 import { lookup } from "js/composer/catalog";
 import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 const platform = window.processPlatform;
+const canReadText = ["darwin", "win32"].includes(platform);
+const review = ref();
+const passwords = ref({});
+const modes = [
+  {
+    id: "desktop",
+    name: "桌面操作",
+    icon: "desktop_mac",
+    hint: "切换窗口、点击、快捷键",
+  },
+  {
+    id: "web",
+    name: "uBrowser 网页",
+    icon: "language",
+    hint: "点击、填表、滚动",
+  },
+];
+const icons = {
+  focus: "web_asset",
+  mouse: "mouse",
+  control: "touch_app",
+  click: "touch_app",
+  scroll: "swap_vert",
+  manual: "lock_outline",
+  text: "text_fields",
+  value: "edit",
+  check: "check_box",
+  key: "keyboard",
+};
+const clock = computed(() =>
+  [Math.floor(seconds.value / 60), seconds.value % 60]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":")
+);
+function insertText(i) {
+  events.value.splice(i + 1, 0, {
+    kind: "text",
+    value: "",
+    parameter: "inputText",
+    time: events.value[i].time,
+    skip: false,
+    skipWait: true,
+  });
+  nextTick(() =>
+    review.value?.children[i + 1]?.querySelector("input")?.focus()
+  );
+}
 const props = defineProps({ flow: Object });
 const emit = defineEmits(["append"]);
 const visible = ref(false),
@@ -205,7 +345,11 @@ let cancel,
   timer,
   epoch = 0;
 function describe(e) {
-  if (e.kind === "scroll") return `页面滚动到 (${e.x}, ${e.y})`;
+  if (e.kind === "manual")
+    return "密码变量" + (e.selector ? " " + e.selector : "");
+  if (e.kind === "text") return "输入文字";
+  if (e.kind === "scroll")
+    return `${e.selector || "页面"}滚动到 (${e.x}, ${e.y})`;
   if (e.kind === "control") return "点击控件 " + e.selector;
   if (e.kind === "focus") return "切换到 " + e.app;
   if (e.kind === "mouse")
@@ -230,14 +374,17 @@ function start() {
   seconds.value = 0;
   error.value = "";
   function append(event) {
-    if (epoch !== token || !busy.value || events.value.length >= 500) return;
+    if (epoch !== token || !busy.value) return;
     appendAction(events.value, {
       ...event,
+      ...(event.kind === "manual" ? { slot: id() } : {}),
       skip: false,
       skipWait: false,
-      parameter: event.kind === "value" ? "inputText" : "",
+      parameter: ["value", "text"].includes(event.kind) ? "inputText" : "",
     });
-    if (events.value.length >= 500) stop();
+    nextTick(() => {
+      if (review.value) review.value.scrollTop = review.value.scrollHeight;
+    });
   }
   function end(reason) {
     if (epoch !== token) return;
@@ -246,6 +393,7 @@ function start() {
     busy.value = false;
     stopping.value = false;
     cancel = null;
+    if (review.value) review.value.scrollTop = 0;
     error.value =
       reason ||
       (!events.value.length ? "未捕获动作，请检查宿主权限或窗口状态。" : "");
@@ -256,12 +404,15 @@ function start() {
     else {
       if (!window.workflowRecorder)
         throw Error("桌面录制需要重新加载快捷命令插件的 preload");
-      cancel = window.workflowRecorder.start(append, end);
+      cancel = window.workflowRecorder.start(append, end, {
+        text: canReadText,
+      });
     }
+    if (epoch !== token) return;
     const startTime = Date.now();
     timer = setInterval(() => {
       seconds.value = Math.floor((Date.now() - startTime) / 1000);
-      if (seconds.value >= 300 && !stopping.value) stop();
+
       if (stopping.value && Date.now() - stopTime > 5000)
         end("停止超时，已保留捕获的操作");
     }, 500);
@@ -298,6 +449,8 @@ async function clean() {
 }
 function apply() {
   try {
+    if (events.value.some((e) => !e.skip && e.kind === "text" && !e.value))
+      throw Error("请填写输入文字，或取消勾选空白的输入步骤");
     const result = buildSteps(
       events.value,
       mode.value === "web" ? url.value.trim() : "",
@@ -305,6 +458,13 @@ function apply() {
       lookup,
       generateUBrowserCode
     );
+    const fields = events.value.filter((e) => e.kind === "manual" && !e.skip);
+    const changes = result.variables
+      .filter((p) => p.type === "password")
+      .map((p, i) => [p.id, passwords.value[fields[i].slot]])
+      .filter(([, value]) => value);
+    savePasswords(changes);
+    passwords.value = {};
     emit("append", result);
     events.value = [];
     visible.value = false;
@@ -314,34 +474,151 @@ function apply() {
 }
 </script>
 <style scoped>
-.platform-note {
-  margin-top: 12px;
-  padding: 12px 16px;
-  background: color-mix(in srgb, var(--q-primary) 7%, transparent);
-  border-radius: 12px;
-  line-height: 1.75;
+.recorder {
+  --line: color-mix(in srgb, currentColor 12%, transparent);
+  --soft: color-mix(in srgb, var(--q-primary) 8%, transparent);
+  width: 640px;
+  max-width: 94vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  font-size: 13px;
 }
-.platform-note b {
+header,
+footer {
+  padding: 17px 23px;
+  gap: 12px;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+footer {
+  border-top: 1px solid var(--line);
+}
+footer .q-btn {
+  border-radius: 10px;
+  padding: 6px 16px;
+}
+main {
+  overflow: auto;
+  padding: 20px 23px;
+}
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: var(--soft);
+  color: var(--q-primary);
+  font-size: 24px;
+  border-radius: 13px;
+}
+strong {
+  font-size: 17px;
+}
+.live .symbol,
+.timer {
+  color: var(--q-negative);
+  background: color-mix(in srgb, var(--q-negative) 9%, transparent);
+}
+.timer {
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.caption,
+p,
+small,
+.privacy {
+  font-size: 12px;
+  opacity: 0.72;
+  line-height: 1.65;
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.modes button,
+.guide,
+.privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.modes button {
+  text-align: left;
+  padding: 15px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.modes button span {
+  flex: 1;
+}
+.modes small,
+code {
+  display: block;
+  margin-top: 3px;
+}
+.modes b {
   font-size: 14px;
+}
+.modes button[aria-pressed="true"],
+.modes button:hover {
+  background: var(--soft);
+  border-color: var(--q-primary);
+}
+.modes button[aria-pressed="true"] i,
+.guide > i,
+.action-icon {
   color: var(--q-primary);
 }
-.platform-note p {
-  margin: 4px 0 10px;
+.guide {
+  align-items: flex-start;
+  padding: 13px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border-radius: 11px;
+  margin: 14px 0;
 }
-.platform-note code {
-  display: block;
-  padding: 7px 10px;
-  margin-top: 4px;
-  border-radius: 7px;
-  background: var(--utools-bg-color, #ffffff80);
+
+p {
+  margin: 3px 0 0;
+}
+code {
   user-select: all;
 }
+.privacy {
+  gap: 6px;
+  margin: 12px 0 0;
+}
 .review {
-  max-height: 36vh;
+  max-height: 38vh;
   overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 .review > div {
-  border-bottom: 1px solid #8898b133;
-  min-height: 38px;
+  gap: 6px;
+  padding: 7px 9px;
+  min-height: 42px;
+}
+.review > div + div {
+  border-top: 1px solid var(--line);
+}
+.number {
+  opacity: 0.55;
+  min-width: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.action-icon {
+  margin-right: 4px;
 }
 </style>
