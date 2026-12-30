@@ -60,6 +60,7 @@
         flat
         class="settings-btn"
         label="文档"
+        aria-label="文档"
         icon="qc_docs"
         @click="showHelp"
       />

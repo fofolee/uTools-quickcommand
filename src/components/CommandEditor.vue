@@ -12,6 +12,7 @@
       v-model:cursor-position="
         commandManager.state.currentCommand.cursorPosition
       "
+      :variable-context="variables"
       :language="getLanguage()"
       :command-context="agentCommandContext"
       :command-adapter="agentCommandAdapter"
@@ -32,6 +33,7 @@
           <!-- 操作按钮 -->
           <CommandActions
             ref="editorActions"
+            :variable-context="variables"
             :command-code="agentSessionKey"
             :current-content="currentCommand.cmd || ''"
             :current-program="currentCommand.program"
@@ -69,6 +71,7 @@ import {
   applyCommandConfigPatch,
   createCommandContext,
 } from "js/ai/editorCommandUtils.js";
+import { variableContext } from "js/editorVariables";
 import { isWidgetCommand } from "js/commandRules";
 import { previewDesktopWidget, closePreviewWidget } from "js/commandWidgets";
 
@@ -142,6 +145,9 @@ export default {
       return (
         this.currentCommand.features?.code || this.draftAgentSessionKey
       );
+    },
+    variables() {
+      return variableContext(this.currentCommand, this.isRunCodePage);
     },
     agentCommandContext() {
       return createCommandContext(this.currentCommand);
@@ -276,8 +282,8 @@ export default {
           closePreviewWidget();
           this.$emit("editorEvent", "back");
           break;
-        case "insert-text":
-          this.$refs.editor.replaceEditorSelection(data);
+        case "insert-variable":
+          this.$refs.editor.insertVariable(data);
           break;
         case "restore":
           this.restoreHistory(data);
@@ -367,7 +373,7 @@ export default {
 
 /* 侧栏占用工具栏右侧，保留语言设置和独立运行页的运行按钮。 */
 .compact :deep(.quickcommand-tools),
-.compact :deep(.command-actions > :is(.version-btn, .special-var-btn, .q-separator)) {
+.compact :deep(.command-actions > :is(.version-btn, .q-separator)) {
   display: none;
 }
 
@@ -409,11 +415,24 @@ export default {
 .codeEditor :deep(.editor-column) {
   container-type: inline-size;
 }
-@container (max-width: 365px) {
-  .compact :deep(.q-btn__content > .block) {
+@container editor-header (max-width: 600px) {
+  .command-editor-header :deep(.q-btn:not(.special-var-btn) .q-btn__content > .block) {
     display: none !important;
   }
-  .compact :deep(.q-btn__content > .q-icon) {
+  .command-editor-header :deep(.q-btn:not(.special-var-btn) .q-btn__content > .q-icon) {
+    margin: 0;
+  }
+  .command-editor-header :deep(.q-select .q-field__native > span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@container editor-header (max-width: 380px) {
+  .command-editor-header :deep(.special-var-btn .block) {
+    display: none !important;
+  }
+  .command-editor-header :deep(.special-var-btn .q-icon) {
     margin: 0;
   }
 }

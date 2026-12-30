@@ -55,7 +55,7 @@ const specialVars = {
     name: "subinput",
     label: "{{subinput:请输入}}",
     desc: "子输入框的文本，冒号后为占位符",
-    match: /{{subinput(:.+?){0,1}}}/gm,
+    match: /{{subinput(:.*?)?}}/gm,
   },
   input: {
     name: "input",
@@ -126,7 +126,7 @@ const specialVars = {
   js: {
     name: "js",
     label: "{{js:}}",
-    desc: "获取js表达式的值，如{{js:utools.isMacOs()}}",
+    desc: "获取 JavaScript 表达式的值，如 {{js:utools.isMacOS()}}",
     tooltip: "注意，必须为表达式而非语句，类似Vue的文本插值",
     type: "command",
     match: /{{js:(.*?)}}/gm,

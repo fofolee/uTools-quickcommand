@@ -68,6 +68,7 @@
 </template>
 
 <script>
+import { enableVariableEditing } from "./variableEditing";
 import * as monaco from "monaco-editor";
 import importAll from "js/common/importAll.js";
 import { defineComponent } from "vue";
@@ -141,6 +142,7 @@ export default defineComponent({
       type: Object,
       default: () => ({}),
     },
+    variableContext: Object,
     assistantOpen: { type: Boolean, default: undefined },
     hasAIAssistant: {
       type: Boolean,
@@ -181,6 +183,9 @@ export default defineComponent({
     };
   },
   watch: {
+    variableContext() {
+      this.variables?.refresh();
+    },
     activeWrap(wordWrap) {
       this.codeEditor?.updateOptions({ wordWrap });
     },
@@ -253,6 +258,9 @@ export default defineComponent({
         this.$refs.editorContainer,
         options
       );
+      if (this.variableContext) {
+        this.variables = enableVariableEditing(this.codeEditor, () => this.variableContext);
+      }
       this.listenEditorValue();
       this.loadTypes();
       this.registerLanguage();
@@ -289,6 +297,7 @@ export default defineComponent({
       clearTimeout(this.resizeTimeout);
       window.removeEventListener("resize", this.resizeEditor);
       if (!this.codeEditor) return;
+      this.variables?.dispose();
       this.codeEditor.dispose();
       this.codeEditor = null;
     },
@@ -442,6 +451,9 @@ export default defineComponent({
         }
       );
     },
+    insertVariable(label) {
+      this.variables?.insert(label);
+    },
     // 替换选中的文本，供外部调用
     replaceEditorSelection(text) {
       var selection = this.codeEditor.getSelection();
@@ -494,6 +506,9 @@ export default defineComponent({
     },
     applyAgentEdit(range, text, description) {
       const model = this.codeEditor.getModel();
+      if (this.variables && !this.variables.accepts(range, text)) {
+        throw new Error("特殊变量只能整体替换或修改参数");
+      }
       const before = this.readEditorContext();
       this.agentEditSnapshots.push({
         code: before.code,
@@ -762,5 +777,29 @@ export default defineComponent({
   font-family: sans-serif;
   user-select: none;
   opacity: 0.4;
+}
+</style>
+
+<style>
+.monaco-editor .qc-variable {
+  background: color-mix(in srgb, var(--q-primary) 28%, transparent);
+  color: color-mix(in srgb, var(--q-primary) 48%, var(--utools-font-color)) !important;
+}
+.monaco-editor .qc-suffix {
+  border-radius: 0 4px 4px 0;
+}
+.monaco-editor .qc-prefix {
+  border-radius: 4px 0 0 4px;
+}
+.monaco-editor .qc-brace {
+  /* 保留标签两端的圆角留白，Monaco 通过实际字宽计算光标位置。 */
+  letter-spacing: -0.46em !important;
+  -webkit-text-fill-color: transparent;
+  color: transparent !important;
+}
+.monaco-editor .qc-field {
+  background: color-mix(in srgb, var(--q-primary) 15%, transparent);
+  box-shadow: inset 0 -1px var(--q-primary);
+  color: var(--utools-font-color) !important;
 }
 </style>

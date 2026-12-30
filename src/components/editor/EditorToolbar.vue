@@ -102,22 +102,10 @@
 
     <q-space />
 
-    <q-btn-dropdown flat dense icon="data_object" label="变量">
-      <q-list class="variable-menu">
-        <q-item
-          v-for="item in Object.values(specialVars)"
-          :key="item.label"
-          clickable
-          v-close-popup
-          @click="handleSpecialVarClick(item)"
-        >
-          <q-item-section>
-            <q-item-label>{{ item.label }}</q-item-label>
-            <q-item-label caption>{{ item.desc }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-btn-dropdown>
+    <SpecialVariableMenu
+      :context="variables"
+      @insert="$emit('action', 'insert-variable', $event)"
+    />
 
     <q-btn
       class="run-action"
@@ -140,26 +128,17 @@
       @click="$emit('action', 'save')"
     />
 
-    <q-dialog v-model="showUserData">
-      <UserData
-        :show-insert-btn="true"
-        @insert-text="
-          insertSpecialVar($event);
-          showUserData = false;
-        "
-      />
-    </q-dialog>
   </header>
 </template>
 
 <script>
-import UserData from "components/popup/UserData.vue";
+import { variableContext } from "js/editorVariables";
+import SpecialVariableMenu from "./SpecialVariableMenu.vue";
 import programs from "js/options/programs.js";
-import specialVars from "js/options/specialVars.js";
 
 export default {
   name: "EditorToolbar",
-  components: { UserData },
+  components: { SpecialVariableMenu },
   props: {
     modelValue: { type: Object, required: true },
     canCommandSave: { type: Boolean, default: true },
@@ -168,8 +147,6 @@ export default {
   data() {
     return {
       programs,
-      specialVars,
-      showUserData: false,
       shortcutKey: window.utools.isMacOS() ? "⌘" : "⌃",
       charsetOptions: ["GBK", "utf8", "Big5"].map((value) => ({
         label: value,
@@ -183,6 +160,9 @@ export default {
     },
     isRunCodePage() {
       return this.$route.name === "code";
+    },
+    variables() {
+      return variableContext(this.currentCommand, this.isRunCodePage);
     },
     programOptions() {
       return Object.values(this.programs).map((program) => ({
@@ -210,13 +190,6 @@ export default {
       const target = keys.reduce((object, key) => object[key], command);
       target[lastKey] = value;
       this.$emit("update:modelValue", command);
-    },
-    handleSpecialVarClick(item) {
-      if (item.label === "{{usr:}}") this.showUserData = true;
-      else this.insertSpecialVar(item.label);
-    },
-    insertSpecialVar(text) {
-      if (text) this.$emit("action", "insert-text", `"${text}"`);
     },
     showHelp() {
       window.showUb.docs();
@@ -278,11 +251,6 @@ export default {
 .runtime-settings .q-item {
   min-height: 0;
   padding: 4px;
-}
-
-.variable-menu {
-  width: min(360px, 90vw);
-  max-height: 420px;
 }
 
 @media (max-width: 860px) {
