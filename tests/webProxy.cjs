@@ -326,6 +326,31 @@ async function checkStartPage(browser) {
   );
   const draft = dialog.locator("textarea").first();
   assert.equal(await draft.inputValue(), "做一个美观的网络测速工具");
+  // 工作台和首页应在同一块宿主亚克力上绘制主题，不能透出首页内容。
+  const main = page.locator(".config-page-container > .main-content");
+  const background = (el) => getComputedStyle(el).backgroundColor;
+  const fallback = await dialog.evaluate(background);
+  await page.evaluate(() => {
+    const root = document.querySelector("#q-app").__vue_app__._instance.proxy;
+    root.acrylic = true;
+    root.previewTheme = {
+      accent: "#385ac5", left: "#7488eb", right: "#4163a2", glassEffect: 6
+    };
+  });
+  await page.waitForSelector("body.host-acrylic.panel-glass");
+  assert.equal(await dialog.evaluate(background), "rgba(0, 0, 0, 0)");
+  assert.equal(await main.evaluate(el => getComputedStyle(el).visibility), "hidden");
+  const themeLayer = (el) => {
+    const style = getComputedStyle(el.querySelector(".background-layer"));
+    return [style.backgroundImage, style.maskImage, style.opacity];
+  };
+  assert.deepEqual(await dialog.evaluate(themeLayer), await main.evaluate(themeLayer));
+  await page.evaluate(() => {
+    const root = document.querySelector("#q-app").__vue_app__._instance.proxy;
+    root.acrylic = false;
+    root.previewTheme = null;
+  });
+  assert.equal(await dialog.evaluate(background), fallback);
   await draft.fill("保留这条草稿");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });

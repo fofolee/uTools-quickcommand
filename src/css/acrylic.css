@@ -9,7 +9,9 @@
     --editor-surface: rgba(20, 20, 20, 0.24);
   }
 
-  /* 子元素的 transition: all 会延迟隐藏，直接隐藏整层并保留滚动位置。 */
+  /* 工作台和编辑器透出宿主时隐藏底下的首页，保留滚动位置。
+     编辑器退出动画期间 inert 已移除，仍需等编辑器卸载。 */
+  .host-acrylic .config-page-container > .main-content[inert],
   .host-acrylic
     .config-page-container:has(> .editor-container)
     > .main-content {
@@ -20,7 +22,7 @@
 
   .host-acrylic
     #q-app
-    :is(.footer-bar, .config-page-container
+    :is(.footer-bar, .workbench-dialog, .config-page-container
       > .editor-container, .command-editor) {
     background: transparent;
   }

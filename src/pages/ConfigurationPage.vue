@@ -407,7 +407,10 @@ export default {
   z-index: 1;
   top: 12px;
   right: 12px;
-  background: color-mix(in srgb, var(--utools-bg-color) 82%, transparent);
+  background: var(
+    --bar-glass,
+    color-mix(in srgb, var(--utools-bg-color) 82%, transparent)
+  );
   box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
 }
 .switch-enter-active,

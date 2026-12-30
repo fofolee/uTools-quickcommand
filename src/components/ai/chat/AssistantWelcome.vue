@@ -135,7 +135,8 @@ const suggestions = props.canvas
 }
 .welcome.wide button {
   padding: 0.75em 0.9em;
-  background: var(--transparent-bg-color);
+  background: var(--card-glass, var(--transparent-bg-color));
+  backdrop-filter: var(--workbench-blur, none);
   border-radius: 10px;
   opacity: 0.9;
 }

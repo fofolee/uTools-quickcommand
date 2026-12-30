@@ -256,7 +256,11 @@ defineExpose({
   margin-inline: auto;
   padding: 0.83em 1.17em 1em;
   border-radius: 17px;
-  background: color-mix(in srgb, var(--utools-bg-color) 72%, transparent);
+  background: var(
+    --card-glass,
+    color-mix(in srgb, var(--utools-bg-color) 72%, transparent)
+  );
+  backdrop-filter: var(--workbench-blur, none);
   box-shadow: 0 8px 26px #0000000a;
 }
 .composer.wide :deep(textarea) {

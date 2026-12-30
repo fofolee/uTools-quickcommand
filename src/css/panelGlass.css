@@ -40,6 +40,10 @@
     opacity: calc(.7 - var(--glass-effect-strength) * .035);
   }
 
+  .panel-glass .workbench-dialog {
+    --workbench-blur: blur(calc(var(--glass-effect-strength) * 1px));
+  }
+
   .panel-glass
     #q-app
     .main-content
