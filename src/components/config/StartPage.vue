@@ -1,9 +1,5 @@
 <template>
-  <main
-    class="start-page"
-    :class="{ wallpaper: $root.wallpaper && !$root.activeTheme }"
-    :style="themeVars($root.activeTheme)"
-  >
+  <main class="start-page" :style="themeVars($root.activeTheme)">
     <div class="guide">
       <header>
         <h1>今天想做什么？</h1>
@@ -26,6 +22,23 @@
           @update:model-value="emit('locate', $event.command)"
         >
           <template #prepend><q-icon name="search" size="19px" /></template>
+          <template #option="{ itemProps, opt }">
+            <q-item v-bind="itemProps">
+              <q-item-section
+                avatar
+                style="min-width: 36px; padding-right: 10px"
+              >
+                <img
+                  :src="opt.command.features.icon || 'logo/quickcommand.png'"
+                  alt=""
+                  width="24"
+                  height="24"
+                  style="object-fit: contain; border-radius: 5px"
+                />
+              </q-item-section>
+              <q-item-section>{{ opt.label }}</q-item-section>
+            </q-item>
+          </template>
           <template #no-option
             ><q-item dense
               ><q-item-section>没有找到匹配的命令</q-item-section></q-item
@@ -120,8 +133,8 @@ const emit = defineEmits(["assistant", "create", "edit", "locate", "settings"]);
 function themeVars(theme) {
   if (!theme) return {};
   return {
-    "--left": theme.left,
-    "--right": theme.right,
+    "--left": `color-mix(in srgb, ${theme.left} ${theme.opacity}%, #6591ff)`,
+    "--right": `color-mix(in srgb, ${theme.right} ${theme.opacity}%, #af87ff)`,
     "--theme": theme.accent,
   };
 }
@@ -277,9 +290,6 @@ paths.value.forEach(({ id }, index) => {
 }
 .body--dark .start-page {
   --base: #30343a;
-}
-.wallpaper {
-  background: color-mix(in srgb, var(--utools-bg-color) 65%, transparent);
 }
 .guide {
   width: min(1040px, 94%);

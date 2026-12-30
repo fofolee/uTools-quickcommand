@@ -45,7 +45,7 @@
             {{ f.label }}
           </button>
           <button aria-label="新建子流程" @click="manager = 'add'">
-            <q-icon name="add" />
+            <q-icon name="add" />子流程
           </button>
         </div>
         <button
@@ -62,6 +62,13 @@
         >
           <q-icon name="redo" />
         </button>
+        <button
+          class="canvas-action"
+          @click="newCanvas = true"
+          aria-label="新建画布"
+        >
+          <q-icon name="note_add" /> 新建画布
+        </button>
         <RecorderDialog :flow="recorderFlow" @append="append" />
         <AIFlowDialog
           :flows="flows"
@@ -73,10 +80,14 @@
           @run="runDraft"
           @apply="replace"
         />
-        <button @click="transfer = true">
+        <button class="canvas-action" @click="transfer = true">
           <q-icon name="code" /> 代码与导入
         </button>
-        <button v-if="visible('manager')" @click="manager = 'edit'">
+        <button
+          class="canvas-action"
+          v-if="visible('manager')"
+          @click="manager = 'edit'"
+        >
           <q-icon name="tune" /> 流程管理
         </button>
         <button @click="help = true" aria-label="画布帮助">
@@ -119,6 +130,7 @@
             :active-group="group.id"
             :list="current.nodes"
             :vertical="current.vertical"
+            :auto-wrap="current.autoWrap"
             @direction="toggleLayout"
             :selected="chosen"
             @choose="choose"
@@ -207,6 +219,27 @@
           ><button class="primary" v-close-popup>知道了</button>
         </q-card></q-dialog
       >
+      <q-dialog v-model="newCanvas">
+        <q-card class="q-pa-lg">
+          <b>新建空白画布？</b>
+          <p class="q-mt-sm">
+            {{
+              standalone
+                ? "当前未保存的编辑将丢失，已保存的命令不受影响。"
+                : "将替换当前画布中的流程，可使用撤销恢复。"
+            }}
+          </p>
+          <q-card-actions align="right">
+            <q-btn flat label="取消" v-close-popup />
+            <q-btn
+              unelevated
+              color="primary"
+              label="新建"
+              @click="startCanvas"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
       <q-dialog v-model="clear"
         ><q-card class="q-pa-lg"
           >清空所有流程？<q-card-actions
@@ -239,6 +272,7 @@ import { useDocument } from "js/composer/canvas/useDocument";
 import { flow } from "js/composer/core/document";
 const props = defineProps({
   modelValue: Object,
+  standalone: Boolean,
   disabledControlButtons: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["update:modelValue", "action"]);
@@ -282,6 +316,12 @@ const {
   send,
   undo,
 } = useDocument(props, emit);
+const newCanvas = ref(false);
+function startCanvas() {
+  newCanvas.value = false;
+  if (props.standalone) emit("action", "new");
+  else replace([flow()]);
+}
 const visible = (k) => !props.disabledControlButtons.includes(k),
   help = ref(false),
   clear = ref(false);
@@ -334,7 +374,8 @@ defineExpose({ send });
   overflow: hidden;
 }
 .top {
-  border-block: 1px solid var(--edge);
+  border-top: 1px solid var(--edge);
+  background: var(--ground);
   padding: 9px 14px;
   min-height: 54px;
 }

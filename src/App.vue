@@ -70,14 +70,27 @@ export default defineComponent({
     isVIP() {
       return this.membership.active;
     },
+    selectedTheme() {
+      return (
+        this.previewTheme || themes.find((t) => t.id === this.profile.themeId)
+      );
+    },
+    themeOpacity() {
+      return this.previewTheme?.opacity ?? this.profile.themeOpacity ?? 100;
+    },
     activeTheme() {
-      const theme = this.previewTheme || themes.find((t) => t.id === this.profile.themeId);
-      return theme && { ...theme, accent: this.accentColor };
+      const theme = this.selectedTheme;
+      if (!theme || !this.themeOpacity) return null;
+      const opacity = this.themeOpacity;
+      return { ...theme, opacity, accent: this.accentColor };
     },
     accentColor() {
-      const base = this.previewTheme?.accent || this.profile.primaryColor;
-      const shade = this.previewTheme ? this.previewTheme.shade : this.profile.primaryShade;
-      return shade ? colors.lighten(base, shade) : base;
+      const p = this.profile;
+      if (!this.selectedTheme) return p.primaryColor;
+      return this.mixTheme(
+        this.previewTheme?.accent || p.primaryColor,
+        p.themeId ? p.previousAccent || p.defaultPrimaryColor : p.primaryColor
+      );
     },
     wallpaper() {
       return this.$q.dark.isActive
@@ -88,7 +101,11 @@ export default defineComponent({
       return glassAppearance(
         this.isVIP || !!this.previewTheme,
         this.acrylic,
-        this.previewTheme?.glassEffect ?? this.profile.glassEffect,
+        this.selectedTheme && !this.themeOpacity && this.profile.themeId
+          ? this.profile.previousGlassEffect
+          : this.activeTheme && this.previewTheme
+          ? this.previewTheme.glassEffect
+          : this.profile.glassEffect,
         this.wallpaper,
         this.activeTheme
       );
@@ -451,6 +468,15 @@ export default defineComponent({
       // 删掉数据库内的默认命令
       dbManager.delAll("qc_default");
       dbManager.setStorage("st_v300Inited", true);
+    },
+    mixTheme(color, base) {
+      if (this.themeOpacity === 100) return color;
+      if (!this.themeOpacity) return base;
+      const { r, g, b } = colors.blend(
+        { ...colors.hexToRgb(color), a: this.themeOpacity },
+        base
+      );
+      return colors.rgbToHex({ r, g, b });
     },
     getOpacityColor(color, percent) {
       return (

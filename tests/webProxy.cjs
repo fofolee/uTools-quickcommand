@@ -244,7 +244,9 @@ async function checkWelcomeLayout(page, container, first, last) {
   }
   await page.setViewportSize({ width: 800, height: 260 });
   assert.ok((await container.locator(first).first().boundingBox()).y >= 0);
-  await container.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await container.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
   const bottom = await container.locator(last).last().boundingBox();
   assert.ok(bottom.y + bottom.height <= 261, last);
   await page.setViewportSize(original);
@@ -253,7 +255,9 @@ async function checkWelcomeLayout(page, container, first, last) {
   const smallBottom = original.height - smallEnd.y - smallEnd.height;
   // 加上宿主搜索栏后，内容应在完整窗口中居中。
   assert.ok(Math.abs(smallTop + 55 - smallBottom) < 12, first);
-  assert.ok(await container.evaluate((el) => el.scrollHeight <= el.clientHeight));
+  assert.ok(
+    await container.evaluate((el) => el.scrollHeight <= el.clientHeight)
+  );
 }
 
 async function checkStartPage(browser) {
@@ -288,7 +292,12 @@ async function checkStartPage(browser) {
     width: 800,
     height: 550,
   });
-  await checkWelcomeLayout(page, dialog.locator(".ai-assistant"), ".hero", ".welcome");
+  await checkWelcomeLayout(
+    page,
+    dialog.locator(".ai-assistant"),
+    ".hero",
+    ".welcome"
+  );
   const draft = dialog.locator("textarea").first();
   assert.equal(await draft.inputValue(), "做一个网络测速工具");
   await draft.fill("保留这条草稿");
@@ -315,8 +324,36 @@ async function checkStartPage(browser) {
     }
     await page.waitForSelector(selector);
     if (entry === "新建流程") {
+      const compact = page
+        .locator(".field .dock button")
+        .filter({ hasText: "紧凑" });
+      await compact.click();
+      const dense = page.locator(".field.dense");
+      await page.waitForFunction(() => {
+        const field = document.querySelector(".field.dense");
+        const start = field?.querySelector("article.start");
+        return (
+          start &&
+          start.getBoundingClientRect().top >
+            field.getBoundingClientRect().top + field.clientHeight * 0.2
+        );
+      });
+      const first = await dense.locator("article.start").boundingBox();
+      const examples = await dense.locator(".welcome").boundingBox();
+      assert.ok(first.y + first.height < examples.y);
+      await dense.getByLabel("从这里添加").click();
+      await page.locator(".palette.popup").getByLabel("关闭选择器").click();
+      await compact.click();
       await page.evaluate(() => {
-        window.workflowRecorder = { start: (_, end) => () => end() };
+        window.workflowRecorder = {
+          start(fn, end) {
+            fn({ kind: "focus", app: "fixture", windowId: 42 });
+            return () => end();
+          },
+        };
+        window.quickcomposer.focusRecordedWindow = async (app, id) => {
+          window.replayed = [app, id];
+        };
       });
       const record = page.locator(".canvas-action[aria-pressed]");
       const color = () => record.evaluate((el) => getComputedStyle(el).color);
@@ -326,13 +363,23 @@ async function checkStartPage(browser) {
       assert.notEqual(await color(), idle);
       await page.getByText("停止录制", { exact: true }).click();
       assert.equal(await color(), idle);
+      await page.getByText("回放", { exact: true }).click();
+      await page.getByText("回放完成").waitFor();
+      assert.deepEqual(await page.evaluate(() => window.replayed), [
+        "fixture",
+        "42",
+      ]);
+      assert.equal(await page.locator(".vue-flow__node-block").count(), 0);
       await page.keyboard.press("Escape");
       await page.locator(".q-dialog").waitFor({ state: "hidden" });
     }
     if (canvas) {
       await page.setViewportSize({ width: 800, height: 550 });
       await page.waitForSelector(".compact-canvas");
-      assert.equal(await page.getByLabel("命令名称").inputValue(), "小窗口测试");
+      assert.equal(
+        await page.getByLabel("命令名称").inputValue(),
+        "小窗口测试"
+      );
     }
     await page.getByLabel("返回", { exact: true }).first().click();
     await page
@@ -340,6 +387,7 @@ async function checkStartPage(browser) {
       .waitFor({ state: "hidden" });
   }
   await start.locator(".find input").fill("文本");
+  await page.getByRole("option").first().locator("img").waitFor();
   await page.getByRole("option").first().click();
   await page.locator(".command-panels").waitFor();
   await start.waitFor({ state: "hidden" });
@@ -349,8 +397,9 @@ async function checkStartPage(browser) {
         localStorage.setItem("qc:doc:" + doc._id, JSON.stringify(doc));
       },
     };
-    const manager = document.querySelector("#q-app").__vue_app__._instance.proxy
-      .commandManager;
+    const manager =
+      document.querySelector("#q-app").__vue_app__._instance.proxy
+        .commandManager;
     for (const [order, code] of ["first", "second"].entries()) {
       const data = manager.getDefaultCommand("quickcomposer");
       Object.assign(data.features, { code, explain: code, cmds: [code] });
@@ -385,7 +434,8 @@ async function checkStartPage(browser) {
   await flow.getByText("second", { exact: true }).click();
   await page.waitForSelector(".composer-canvas.editor");
   await page.getByLabel("返回", { exact: true }).first().click();
-  await page.locator(".config-page-container > .editor-container")
+  await page
+    .locator(".config-page-container > .editor-container")
     .waitFor({ state: "hidden" });
   await flow.getByText("最近使用").waitFor();
   await page.reload();
@@ -401,11 +451,16 @@ async function checkStartPage(browser) {
   await drawer.locator("nav button").filter({ hasText: "外观" }).click();
   await drawer.getByText("日落", { exact: true }).click();
   const shade = drawer.locator(".shade .q-slider");
-  const accent = () => start.evaluate((el) => el.style.getPropertyValue("--theme"));
+  const accent = () =>
+    start.evaluate((el) => el.style.getPropertyValue("--theme"));
   const original = await accent();
-  await shade.click({ position: { x: 24, y: 12 } });
+  await shade.click({
+    position: { x: (await shade.boundingBox()).width - 1, y: 12 },
+  });
+  assert.equal(await accent(), "");
+  await shade.click({ position: { x: 95, y: 12 } });
   assert.notEqual(await accent(), original);
-  await drawer.getByLabel("重置主题色深浅").click();
+  await drawer.getByLabel("重置主题深浅").click();
   assert.equal(await accent(), original);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await drawer.waitFor({ state: "hidden" });

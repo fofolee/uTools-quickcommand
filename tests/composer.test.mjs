@@ -1015,6 +1015,11 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   }));
   const normal = layout(items).nodes;
   for (const vertical of [true, false]) {
+    const clean = items.map(({id}) => ({id}));
+    const wrapped = layout(clean, vertical, 5, false);
+    assert.equal(wrapped.nodes[4].data.outlet, vertical ? "right" : "bottom");
+    assert.equal(wrapped.nodes[6].data.outlet, vertical ? "top" : "left");
+    assert.equal(wrapped.nodes[6].data.reversed, true);
     const compact = layout(items, vertical, 5);
     assert.equal(compact.edges.length, 18);
     assert.equal(

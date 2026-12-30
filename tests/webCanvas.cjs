@@ -145,11 +145,11 @@ async function test() {
     await run();
     await shot("canvas");
     await btn("折叠");
-    await btn("竖版布局");
+    await btn("竖版");
     await save();
     await check(["通过", "补考", "通过", [85, 48, 98]]);
     await btn("展开");
-    await btn("横版布局");
+    await btn("横版");
     const legacy = {
       program: "quickcomposer",
       flows: [
@@ -259,7 +259,10 @@ async function test() {
     assert.equal(doc[0].nodes[0].settings.argvs.operations.length, 16);
     await check(["苏州-12"]);
     await click("article:not(.start) strong");
-    await page.getByText("操作配置", { exact: true }).click();
+    const steps = page.locator(".ubrowser-operations .step-title");
+    await steps.last().waitFor();
+    assert.equal(await steps.count(), 16);
+    await steps.last().click();
     await shot("browser");
     await save();
     await check(["苏州-12"]);

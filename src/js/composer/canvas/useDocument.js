@@ -210,6 +210,7 @@ export function useDocument(props, emit) {
   }
   function arrange() {
     move([...walk(current.value.nodes)].map((n) => [n.id, null]));
+    current.value.autoWrap = true;
   }
   function erase(id, force = false) {
     const i = list.value.findIndex((n) => n.id === id);

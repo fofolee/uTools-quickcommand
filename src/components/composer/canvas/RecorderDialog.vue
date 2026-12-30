@@ -8,7 +8,11 @@
   >
     <q-icon name="radio_button_checked" />{{ busy ? "录制中" : "录制" }}
   </button>
-  <q-dialog v-model="visible" :persistent="busy" @hide="passwords = {}">
+  <q-dialog
+    v-model="visible"
+    :persistent="busy || !!playback"
+    @hide="passwords = {}"
+  >
     <q-card class="recorder" :class="{ live: busy }">
       <header class="row items-center no-wrap">
         <span class="symbol"
@@ -43,11 +47,12 @@
           round
           dense
           icon="close"
+          :disable="!!playback"
           aria-label="关闭录制"
           v-close-popup
         />
       </header>
-      <main>
+      <main :inert="!!playback">
         <div v-if="!busy && !events.length" class="modes">
           <button
             v-for="m in modes"
@@ -229,7 +234,18 @@
         </template>
       </main>
       <footer class="row items-center">
+        <span v-if="status" role="status" class="text-primary">{{
+          status
+        }}</span>
         <q-space />
+        <q-btn
+          v-if="playback"
+          flat
+          :label="mode === 'web' ? '停止等待' : '停止回放'"
+          icon="stop"
+          color="negative"
+          @click="stopReplay"
+        />
         <q-btn
           v-if="busy"
           unelevated
@@ -239,7 +255,7 @@
           :loading="stopping"
           @click="stop"
         />
-        <template v-else>
+        <template v-else-if="!playback">
           <q-btn
             v-if="events.length"
             flat
@@ -247,10 +263,22 @@
             :disable="thinking"
             @click="
               passwords = {};
+              status = '';
               events = [];
               error = '';
             "
           />
+          <q-btn
+            v-if="events.length"
+            outline
+            color="primary"
+            icon="play_arrow"
+            label="回放"
+            :disable="!count || thinking"
+            @click="replay"
+          >
+            <q-tooltip>立即执行勾选的动作，不修改画布</q-tooltip>
+          </q-btn>
           <q-btn
             v-if="events.length"
             unelevated
@@ -273,7 +301,10 @@
   </q-dialog>
 </template>
 <script setup>
-import { computed, ref, onBeforeUnmount, nextTick } from "vue";
+import { computed, ref, shallowRef, onBeforeUnmount, nextTick } from "vue";
+import { compile } from "js/composer/core/compile";
+import { upgrade } from "js/composer/core/legacy";
+import { runDiagnostics } from "js/composer/runDiagnostics";
 import { id } from "js/composer/core/document";
 import { savePasswords } from "js/composer/core/passwords";
 import { appendAction, buildSteps, suggest } from "js/composer/recording/steps";
@@ -284,6 +315,8 @@ import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 const platform = window.processPlatform;
 const canReadText = ["darwin", "win32"].includes(platform);
 const review = ref();
+const playback = shallowRef(null),
+  status = ref("");
 const passwords = ref({});
 const modes = [
   {
@@ -427,6 +460,7 @@ function stop() {
   cancel?.();
 }
 function dispose() {
+  stopReplay();
   epoch++;
   clearInterval(timer);
   cancel?.();
@@ -447,23 +481,79 @@ async function clean() {
     thinking.value = false;
   }
 }
+function plan() {
+  if (events.value.some((e) => !e.skip && e.kind === "text" && !e.value))
+    throw Error("请填写输入文字，或取消勾选空白的输入步骤");
+  const result = buildSteps(
+    events.value,
+    mode.value === "web" ? url.value.trim() : "",
+    props.flow,
+    lookup,
+    generateUBrowserCode
+  );
+  const fields = events.value.filter((e) => e.kind === "manual" && !e.skip);
+  const changes = result.variables
+    .filter((p) => p.type === "password")
+    .map((p, i) => [p.id, passwords.value[fields[i].slot]])
+    .filter(([, value]) => value);
+  return { result, changes, missing: fields.length !== changes.length };
+}
+function stopReplay() {
+  playback.value?.abort("已停止回放");
+}
+async function replay() {
+  if (playback.value || !count.value || thinking.value) return;
+  error.value = status.value = "";
+  let context;
+  try {
+    const { result, changes, missing } = plan();
+    if (missing) throw Error("请先补充本机密码，或取消勾选该步骤");
+    const flows = upgrade(
+      [{ commands: result.commands, customVariables: result.variables }],
+      lookup
+    );
+    const trace = runDiagnostics(flows);
+    const code = compile(flows, trace);
+    const bindings = changes.length
+      ? window.qcFlowPasswords?.context(flows, new Map(changes))
+      : {};
+    if (!bindings) throw Error("请在 uTools 插件内回放密码输入");
+    context = window.qcRunManager.startRun({
+      name: "录制回放",
+      program: "quickcomposer",
+      trigger: "manual",
+      autoFinishOnIdle: false,
+    });
+    playback.value = context;
+    status.value = "正在回放…";
+    trace.bind(context);
+    context.trackDisposer(() => {
+      playback.value = null;
+      status.value = context.isAborted
+        ? mode.value === "web"
+          ? "已停止等待，已发出的网页操作可能继续执行"
+          : "已停止回放"
+        : context.status === "error"
+        ? ""
+        : "回放完成";
+    });
+    await window.evalCodeInSandbox(
+      code,
+      { ...bindings, [trace.name]: trace.probe },
+      { runContext: context }
+    );
+    context.finish();
+  } catch (e) {
+    if (context?.isAborted) return;
+    context?.finish({ status: "error", error: e });
+    error.value = e.message || String(e);
+  }
+}
 function apply() {
   try {
-    if (events.value.some((e) => !e.skip && e.kind === "text" && !e.value))
-      throw Error("请填写输入文字，或取消勾选空白的输入步骤");
-    const result = buildSteps(
-      events.value,
-      mode.value === "web" ? url.value.trim() : "",
-      props.flow,
-      lookup,
-      generateUBrowserCode
-    );
-    const fields = events.value.filter((e) => e.kind === "manual" && !e.skip);
-    const changes = result.variables
-      .filter((p) => p.type === "password")
-      .map((p, i) => [p.id, passwords.value[fields[i].slot]])
-      .filter(([, value]) => value);
+    const { result, changes } = plan();
     savePasswords(changes);
+    status.value = "";
     passwords.value = {};
     emit("append", result);
     events.value = [];

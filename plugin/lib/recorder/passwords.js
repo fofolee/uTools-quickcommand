@@ -91,7 +91,7 @@ function createVault(host) {
     }
   }
   // Expose only the declared symbols of this run to the compartment.
-  function context(flows) {
+  function context(flows, temporary) {
     const slots = new Map();
     for (const flow of flows || [])
       for (const p of flow.locals || [])
@@ -103,6 +103,13 @@ function createVault(host) {
     function read(key) {
       const slot = slots.get(key);
       if (!slot) throw Error("密码变量未声明");
+      // A recording preview has no saved slots and must not create any.
+      if (temporary) {
+        const value = temporary.get(slot.id);
+        if (!value) throw Error("请先补充本机密码");
+        secrets.add(value);
+        return value;
+      }
       rows ??= load(filename());
       const data = rows.get(slot.id);
       if (data) {

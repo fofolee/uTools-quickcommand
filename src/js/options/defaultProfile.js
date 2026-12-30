@@ -4,7 +4,7 @@ export default {
     cardAppearance: null,
     themeId: "",
     previousAccent: "",
-    primaryShade: 0,
+    themeOpacity: 100,
     primaryColor: "#009688",
     defaultPrimaryColor: "#009688",
     backgroundImgLight: "",

@@ -1,6 +1,8 @@
 <template>
   <CommandComposer
     ref="composer"
+    standalone
+    :key="canvasKey"
     @action="handleComposerAction"
     v-model="commandManager.state.currentCommand"
     :disabled-control-buttons="disabledControlButtons"
@@ -45,6 +47,7 @@ export default {
       commandManager,
     };
   },
+  data: () => ({ canvasKey: 0 }),
   emits: ["editorEvent"],
   computed: {
     isRunComposerPage() {
@@ -59,6 +62,11 @@ export default {
   methods: {
     handleComposerAction(actionType, command) {
       switch (actionType) {
+        case "new":
+          this.commandManager.state.currentCommand =
+            this.commandManager.getDefaultCommand("quickcomposer");
+          this.canvasKey++;
+          return;
         case "run":
           return this.runCurrentCommand(command);
         case "back":
@@ -69,7 +77,8 @@ export default {
           this.$emit("editorEvent", "save", data);
           // 保存成功后沿用正式命令 ID，使本次绘制对话随命令迁移。
           if (data.features.code)
-            this.commandManager.state.currentCommand.features.code = data.features.code;
+            this.commandManager.state.currentCommand.features.code =
+              data.features.code;
           return;
         }
       }

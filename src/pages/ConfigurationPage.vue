@@ -406,12 +406,16 @@ export default {
   border-radius: 0;
   padding: 0;
 }
+.start-entry:not(.active) {
+  opacity: 0.7;
+  font-weight: 400;
+}
 .start-entry i {
   margin-right: 4px;
 }
 .start-entry.active {
   color: var(--q-primary);
-  background: color-mix(in srgb, var(--q-primary) 9%, transparent);
+
   box-shadow: inset 2px 0 var(--q-primary);
 }
 .workbench-dialog {

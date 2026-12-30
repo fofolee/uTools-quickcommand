@@ -15,7 +15,6 @@
         flat
         v-model="$root.profile.primaryColor"
         format-model="hex"
-        @update:model-value="$root.profile.primaryShade = 0"
         default-view="palette"
         class="full-width"
         @change="setPrimaryColor"
@@ -148,7 +147,6 @@ export default {
       this.$root.saveProfile();
     },
     resetPrimary() {
-      this.$root.profile.primaryShade = 0;
       this.$root.profile.primaryColor = this.$root.profile.defaultPrimaryColor;
       this.setPrimaryColor();
     },
@@ -162,7 +160,6 @@ export default {
 
       this.$root.profile.themeId = "";
       this.$root.profile.previousAccent = "";
-      delete this.$root.profile.previousShade;
       delete this.$root.profile.previousGlassEffect;
       if (mode === "light") {
         this.$root.profile.backgroundImgLight = processedImage;

@@ -1,8 +1,13 @@
 // Measure each sequence before placing siblings, so nested forks never overlap.
 export const denseSize = { width: 164, height: 42, dx: 198, dy: 76 };
-export function layout(list, vertical = false, capacity = 0) {
+export function layout(
+  list,
+  vertical = false,
+  capacity = 0,
+  dense = capacity > 0
+) {
   // Measure along the flow axis, then map to screen coordinates.
-  const dense = capacity > 0;
+  const runs = [];
   const width = dense ? denseSize.width : 242;
   const row = dense
       ? vertical
@@ -91,6 +96,7 @@ export function layout(list, vertical = false, capacity = 0) {
         y: 0,
       };
       const first = nodes.length;
+      const start = x;
       const origin = position(
         x,
         y,
@@ -189,6 +195,8 @@ export function layout(list, vertical = false, capacity = 0) {
           );
         }
       }
+      if (!path.length && capacity)
+        runs.push({ first, start, span: x - start, height, source });
     }
     return { source, x };
   }
@@ -199,42 +207,71 @@ export function layout(list, vertical = false, capacity = 0) {
       ? position(0, 0, width / 2, denseSize.height / 2)
       : position(0, 0, 84, 44)
   );
-  place(measure(list), [], dense ? step : vertical ? 182 : 248, 0, "start");
-  // 单一路径折行，转弯处改用相邻侧的连接点，避免回线穿过节点。
-  if (
-    dense &&
-    nodes.length > capacity &&
-    nodes.every((n) => n.type === "block" || n.type === "start")
-  ) {
-    const forward = vertical ? "bottom" : "right";
-    const backward = vertical ? "top" : "left";
-    nodes.forEach((n, i) => {
-      const line = Math.floor(i / capacity);
-      const column = i % capacity;
-      const reverse = line % 2;
-      n.position = position(
-        (reverse ? capacity - 1 - column : column) * step,
-        line * row,
-        width / 2,
-        denseSize.height / 2
-      );
-      n.data.inlet =
-        !column && line
-          ? vertical
-            ? "left"
-            : "top"
-          : reverse
-          ? forward
-          : backward;
-      n.data.outlet =
-        column === capacity - 1 && i < nodes.length - 1
-          ? vertical
-            ? "right"
-            : "bottom"
-          : reverse
-          ? backward
-          : forward;
-    });
+  const lead = dense || capacity ? step : vertical ? 182 : 248;
+  if (!dense && capacity)
+    nodes[0].position[vertical ? "y" : "x"] += step - (vertical ? 182 : 248);
+  runs.push({ first: 0, start: 0, span: lead, height: row, source: "start" });
+  place(measure(list), [], lead, 0, "start");
+  // 每个顶层节点连同分支、循环和汇合点一起换行，保留组内间距。
+  if (capacity) {
+    const lines = [];
+    let line;
+    for (const run of runs) {
+      if (!line || line.span + run.span > capacity * step) {
+        line = { start: run.start, span: 0, height: row, first: run.first };
+        lines.push(line);
+      }
+      line.span += run.span;
+      line.height = Math.max(line.height, run.height);
+      line.source = run.source;
+    }
+    if (lines.length > 1) {
+      const axis = vertical ? "y" : "x",
+        cross = vertical ? "x" : "y";
+      const extent = Math.max(...lines.map((l) => l.span));
+      let center = 0;
+      for (const [i, l] of lines.entries()) {
+        const reverse = i % 2 === 1;
+        if (i) center += (lines[i - 1].height + l.height) / 2;
+        for (const n of nodes.slice(l.first, lines[i + 1]?.first)) {
+          const pos = n.position;
+          pos[cross] += center;
+          pos[axis] -= l.start;
+          if (reverse) {
+            n.data.reversed = true;
+            const size =
+              n.type === "frame"
+                ? n.data[vertical ? "height" : "width"]
+                : n.type === "lane"
+                ? vertical
+                  ? dense
+                    ? 30
+                    : 38
+                  : dense
+                  ? 110
+                  : 124
+                : n.type === "join"
+                ? 30
+                : vertical
+                ? dense
+                  ? denseSize.height
+                  : 140
+                : width;
+            pos[axis] =
+              extent -
+              (step - (vertical ? (dense ? denseSize.height : 140) : width)) -
+              pos[axis] -
+              size;
+            n.data.inlet = vertical ? "bottom" : "right";
+            n.data.outlet = vertical ? "top" : "left";
+          }
+          if (i && n === nodes[l.first])
+            n.data.inlet = vertical ? "left" : "top";
+          if (lines[i + 1] && n.id === l.source)
+            n.data.outlet = vertical ? "right" : "bottom";
+        }
+      }
+    }
   }
   return { nodes, edges, entries };
 }

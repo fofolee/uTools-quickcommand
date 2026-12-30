@@ -9,14 +9,14 @@
     @drop.prevent="drop"
   >
     <VueFlow
-      :key="String(vertical) + ':' + capacity"
+      :key="String(vertical) + ':' + dense + ':' + capacity"
       :nodes="nodes"
       :edges="edges"
       :delete-key-code="null"
       :min-zoom="0.08"
       :max-zoom="1.8"
       :edges-updatable="false"
-      @pane-ready="center()"
+      @pane-ready="center(!dense && autoWrap)"
       @node-click="choose($event.node.id)"
       @pane-click="choose(null)"
       @node-drag-stop="move"
@@ -94,6 +94,7 @@
           />
           <button
             class="nodrag insert"
+            :data-side="data.outlet || (vertical ? 'bottom' : 'right')"
             aria-label="在此插入"
             @click.stop="add(id, $event)"
           >
@@ -106,7 +107,7 @@
         <Handle
           type="target"
           :connectable="false"
-          :position="vertical ? Position.Top : Position.Left"
+          :position="data.inlet || (vertical ? Position.Top : Position.Left)"
         />
         <button
           :class="[
@@ -135,14 +136,16 @@
         <Handle
           type="source"
           :connectable="false"
-          :position="vertical ? Position.Bottom : Position.Right"
+          :position="
+            data.outlet || (vertical ? Position.Bottom : Position.Right)
+          "
         />
       </template>
       <template #node-join="{ data }">
         <Handle
           type="target"
           :connectable="false"
-          :position="vertical ? Position.Top : Position.Left"
+          :position="data.inlet || (vertical ? Position.Top : Position.Left)"
         />
         <button
           class="join nodrag"
@@ -155,7 +158,9 @@
         <Handle
           type="source"
           :connectable="false"
-          :position="vertical ? Position.Bottom : Position.Right"
+          :position="
+            data.outlet || (vertical ? Position.Bottom : Position.Right)
+          "
         />
       </template>
       <template #node-frame="{ data }"
@@ -181,6 +186,7 @@
           />
           <button
             class="nodrag insert"
+            :data-side="data.outlet || (vertical ? 'bottom' : 'right')"
             aria-label="从这里添加"
             @click.stop="add('start', $event)"
           >
@@ -190,7 +196,7 @@
         </article>
       </template>
     </VueFlow>
-    <div v-if="!list.length" class="welcome">
+    <div v-if="!list.length" ref="welcome" class="welcome">
       <b>从左侧添加节点，或试用案例</b>
       <div class="examples">
         <section v-for="group in examples" :key="group.label">
@@ -211,42 +217,47 @@
       </div>
     </div>
     <div class="dock line">
-      <button aria-label="缩小" @click="zoomOut()">
-        <q-icon name="remove" /></button
-      >{{ Math.round(viewport.zoom * 100) }}%<button
-        aria-label="放大"
-        @click="zoomIn()"
-      >
-        <q-icon name="add" /></button
-      ><button @click="center(true)"><q-icon name="fit_screen" /> 全览</button
-      ><button
-        :aria-pressed="dense"
-        :class="{ on: dense }"
-        @click="dense = !dense"
-      >
-        <q-icon name="density_small" /> 紧凑<q-tooltip :delay="450"
-          >切换紧凑视图，保留原布局</q-tooltip
-        ></button
-      ><button @click="actualSize" aria-label="缩放到 100%">
-        <q-icon name="center_focus_strong" />100%
-        <q-tooltip :delay="350">恢复原始比例</q-tooltip>
-      </button>
-      <button @click="$emit('direction')" :aria-pressed="vertical">
-        <q-icon :name="vertical ? 'east' : 'south'" />{{
-          vertical ? "横版布局" : "竖版布局"
-        }}
-        <q-tooltip :delay="350">{{
-          vertical ? "切换为横版布局" : "切换为竖版布局"
-        }}</q-tooltip>
-      </button>
+      <div class="line group" role="group" aria-label="缩放">
+        <button aria-label="缩小" @click="zoomOut()">
+          <q-icon name="remove" />
+        </button>
+        <span>{{ Math.round(viewport.zoom * 100) }}%</span>
+        <button aria-label="放大" @click="zoomIn()">
+          <q-icon name="add" />
+        </button>
+        <button @click="actualSize" aria-label="缩放到 100%">
+          <q-icon name="center_focus_strong" />100%
+          <q-tooltip :delay="350">恢复原始比例</q-tooltip>
+        </button>
+        <button @click="center(true, 0.08)">
+          <q-icon name="fit_screen" /> 全览
+        </button>
+      </div>
+      <div class="line group" role="group" aria-label="布局">
+        <button
+          :aria-pressed="dense"
+          :class="{ on: dense }"
+          @click="dense = !dense"
+        >
+          <q-icon name="density_small" /> 紧凑
+          <q-tooltip :delay="450">切换紧凑视图，保留原布局</q-tooltip>
+        </button>
+        <button @click="$emit('direction')" :aria-pressed="vertical">
+          <q-icon :name="vertical ? 'east' : 'south'" />{{
+            vertical ? "横版" : "竖版"
+          }}
+          <q-tooltip :delay="350">{{
+            vertical ? "切换为横版布局" : "切换为竖版布局"
+          }}</q-tooltip>
+        </button>
+      </div>
       <button
-        v-if="!dense"
         @click="
-          $emit('arrange');
-          center(true);
+          if (!dense) $emit('arrange');
+          center(true, arrangeMinZoom);
         "
       >
-        <q-icon name="account_tree" /> 整理画布
+        <q-icon name="account_tree" /> 整理
       </button>
     </div>
   </section>
@@ -272,6 +283,7 @@ const props = defineProps({
   title: String,
   flowId: String,
   vertical: Boolean,
+  autoWrap: Boolean,
   list: Array,
   selected: String,
   activeGroup: String,
@@ -288,24 +300,52 @@ const emit = defineEmits([
   "arrange",
   "drop",
 ]);
+const welcome = ref();
 const area = ref(),
   { viewport, dimensions, setCenter, zoomIn, zoomOut, zoomTo, project } =
     useVueFlow();
-const dense = ref(false);
+const dense = ref(localStorage.getItem("qc:compactLayout") === "true");
+watch(dense, (value) =>
+  localStorage.setItem("qc:compactLayout", String(value))
+);
+const arrangeMinZoom = 0.7;
 const capacity = computed(() => {
-  if (!dense.value) return 0;
+  if (!dense.value && !props.autoWrap) return 0;
   const { width, height } = dimensions.value;
-  return Math.max(
+  const w = Math.max(1, width - (dense.value ? 32 : 112));
+  const h = Math.max(1, height - (dense.value ? 100 : 120));
+  const dx = dense.value ? denseSize.dx : props.vertical ? 322 : 316;
+  const dy = dense.value ? denseSize.dy : props.vertical ? 256 : 188;
+  const boxW = dense.value ? denseSize.width : 242;
+  const boxH = dense.value ? denseSize.height : 130;
+  const count = props.list.length + 1;
+  // 在可读范围内试排，优先保留较大字号。整屏放不下时沿主轴排满再折返。
+  const max = Math.max(
     2,
-    Math.floor(
-      props.vertical
-        ? (height - 80) / denseSize.dy
-        : (width - 12) / denseSize.dx
-    )
+    props.vertical
+      ? Math.floor((h / arrangeMinZoom - boxH) / dy) + 1
+      : Math.floor((w / arrangeMinZoom - boxW) / dx) + 1
   );
+  let best = max,
+    zoom = arrangeMinZoom;
+  for (let n = max; n >= 2; n--) {
+    const lines = Math.ceil(count / n);
+    const columns = props.vertical ? lines : n;
+    const rows = props.vertical ? n : lines;
+    const scale = Math.min(
+      1,
+      w / ((columns - 1) * dx + boxW),
+      h / ((rows - 1) * dy + boxH)
+    );
+    if (scale > zoom) {
+      zoom = scale;
+      best = n;
+    }
+  }
+  return best;
 });
 const graph = computed(() =>
-    layout(props.list, props.vertical, capacity.value)
+    layout(props.list, props.vertical, capacity.value, dense.value)
   ),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
@@ -366,8 +406,12 @@ function move({ nodes: changed }) {
     const prev = (props.vertical
       ? item(n.id).verticalOffset
       : item(n.id).offset) || { x: 0, y: 0 };
-    const dx = n.position.x - base.position.x,
+    let dx = n.position.x - base.position.x,
       dy = n.position.y - base.position.y;
+    if (base.data.reversed) {
+      if (props.vertical) dy = -dy;
+      else dx = -dx;
+    }
     if (dx || dy) pairs.push([n.id, { x: prev.x + dx, y: prev.y + dy }]);
   }
   if (pairs.length) emit("position", pairs);
@@ -390,7 +434,11 @@ function drop(e) {
   if (key) {
     const r = area.value.getBoundingClientRect(),
       p = project({ x: e.clientX - r.left, y: e.clientY - r.top });
-    emit("drop", key, dense.value ? undefined : { x: p.x - 120, y: p.y - 50 });
+    emit(
+      "drop",
+      key,
+      dense.value || props.autoWrap ? undefined : { x: p.x - 120, y: p.y - 50 }
+    );
   }
 }
 function actualSize() {
@@ -406,10 +454,24 @@ function actualSize() {
   else zoomTo(1);
 }
 let frame;
-function center(overview = false) {
+function center(
+  overview = false,
+  minZoom = props.autoWrap ? arrangeMinZoom : 0.08
+) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
+    if (dense.value && !props.list.length) {
+      const top = (welcome.value?.offsetTop ?? 110) - 60;
+      setCenter(
+        props.vertical ? 0 : denseSize.width / 2,
+        area.value.clientHeight / 2 -
+          top +
+          (props.vertical ? denseSize.height / 2 : 0),
+        { zoom: 1 }
+      );
+      return;
+    }
     if (dense.value) {
       const { width, height } = denseSize;
       const positions = nodes.value.map((n) => ({
@@ -422,7 +484,7 @@ function center(overview = false) {
       const w = Math.max(...positions.map((n) => n.x + n.w)) - x,
         h = Math.max(...positions.map((n) => n.y + n.h)) - y;
       const zoom = Math.max(
-        overview ? 0.08 : 0.9,
+        overview ? minZoom : 0.9,
         Math.min(
           1,
           (area.value.clientWidth - 32) / w,
@@ -431,13 +493,15 @@ function center(overview = false) {
       );
       const focus = nodes.value.find((n) => n.id === props.selected);
       const left =
-        w * zoom > area.value.clientWidth && !overview
+        w * zoom > area.value.clientWidth &&
+        (!overview || minZoom === arrangeMinZoom)
           ? focus
             ? focus.position.x + width / 2
             : x + area.value.clientWidth / zoom / 2 - 16
           : x + w / 2;
       const top =
-        h * zoom > area.value.clientHeight - 80 && !overview
+        h * zoom > area.value.clientHeight - 80 &&
+        (!overview || minZoom === arrangeMinZoom)
           ? focus
             ? focus.position.y + height / 2
             : y + area.value.clientHeight / zoom / 2 - 28
@@ -480,11 +544,16 @@ function center(overview = false) {
       setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
     else if (!props.vertical && !overview && zoom < 0.6)
       setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
-    else setCenter(x + w / 2, y + h / 2, { zoom: Math.max(0.08, zoom) });
+    else {
+      const scale = Math.max(minZoom, zoom);
+      const left = Math.min(w / 2, (area.value.clientWidth / 2 - 24) / scale);
+      const top = Math.min(h / 2, (area.value.clientHeight / 2 - 32) / scale);
+      setCenter(x + left, y + top, { zoom: scale });
+    }
   });
 }
 // Closing the inspector changes the available width, not the viewport.
-watch([() => props.vertical, capacity], () => center(!dense.value));
+watch([() => props.vertical, dense, capacity], () => center(!dense.value));
 watch(
   [() => props.list, () => nodes.value.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
@@ -521,7 +590,8 @@ watch(
 watch(
   () => [dimensions.value.width, dimensions.value.height],
   () => {
-    if (!props.list.length || dense.value) center();
+    if (!props.list.length || dense.value || props.autoWrap)
+      center(!dense.value && props.autoWrap);
   }
 );
 onMounted(() => center());
@@ -691,8 +761,6 @@ article :deep(.vue-flow__handle) {
   pointer-events: auto;
 }
 article .insert {
-  right: -53px;
-  top: calc(50% - 14px);
   color: var(--blue);
 }
 article :deep(.vue-flow__handle) {
@@ -701,10 +769,6 @@ article :deep(.vue-flow__handle) {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-}
-.vertical article .insert {
-  top: calc(100% + 22px);
-  right: calc(50% - 14px);
 }
 
 article :deep(.vue-flow__handle-bottom),
@@ -790,6 +854,30 @@ article :deep(.vue-flow__handle-right) {
   font-size: 12px;
 }
 
+.dock .group {
+  gap: 2px;
+  flex: none;
+  position: relative;
+  padding-right: 7px;
+}
+.dock .group::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  height: 18px;
+  border-right: 1px solid var(--edge);
+}
+.dock .group span {
+  width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dock button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+}
 .dense article {
   width: 164px;
   height: 42px;
@@ -809,12 +897,10 @@ article :deep(.vue-flow__handle-right) {
 .dense article p,
 .dense article .out,
 .dense article small,
-.dense article .lane,
-.dense article .insert {
+.dense article .lane {
   display: none;
 }
-.dense article:hover :deep(.name button),
-.dense article:hover .insert {
+.dense article:hover :deep(.name button) {
   display: flex;
 }
 .dense .start strong {
@@ -822,14 +908,56 @@ article :deep(.vue-flow__handle-right) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dense article .insert {
-  right: -31px;
-  top: 10px;
-  padding: 1px;
+.dense .welcome {
+  inset: max(110px, calc(50% - 65px)) 12px 62px;
 }
-.dense.vertical article .insert {
-  top: 47px;
-  right: calc(50% - 10px);
+.dense .examples {
+  max-width: 490px;
+  gap: 10px;
+  margin-top: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dense .examples section {
+  gap: 4px;
+}
+.dense .examples button {
+  padding: 6px 8px;
+  font-size: 12px;
+  gap: 6px;
+}
+.dense .examples button small {
+  display: none;
+}
+article .insert {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  --distance: 53px;
+  --half: 14px;
+}
+.dense article .insert {
+  --distance: 29px;
+  --half: 12px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.field .insert[data-side="right"] {
+  right: calc(-1 * var(--distance));
+  top: calc(50% - var(--half));
+}
+.field .insert[data-side="left"] {
+  left: calc(-1 * var(--distance));
+  right: auto;
+  top: calc(50% - var(--half));
+}
+.field .insert[data-side="top"] {
+  right: calc(50% - var(--half));
+  top: calc(-1 * var(--distance));
+}
+.field .insert[data-side="bottom"] {
+  right: calc(50% - var(--half));
+  top: calc(100% + var(--distance) - 2 * var(--half));
 }
 .dense .lane-pill {
   min-width: 0;

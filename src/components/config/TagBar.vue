@@ -1,5 +1,6 @@
 <template>
   <q-scroll-area
+    v-bind="$attrs"
     v-show="$root.profile.commandCardStyle !== 'mini'"
     class="absolute-left tag-bar"
     :thumb-style="{
@@ -12,7 +13,10 @@
   >
     <q-tabs
       :model-value="startOpen ? null : currentTag"
-      @update:model-value="currentTag=$event; $emit('browse')"
+      @update:model-value="
+        currentTag = $event;
+        $emit('browse');
+      "
       vertical
       switch-indicator
       :dense="$root.profile.denseTagBar"
@@ -23,7 +27,7 @@
         :animation="200"
         ghost-class="ghost"
         tag="div"
-        item-key="tag"
+        :item-key="(tag) => tag"
         class="draggable-container"
         handle=".q-tab"
         @change="handleTagsChange"
@@ -35,6 +39,24 @@
             class="draggable-tag"
           >
             {{ element }}
+            <q-menu context-menu touch-position>
+              <q-list dense class="q-py-xs" style="min-width: 140px">
+                <q-item
+                  v-for="op in operations"
+                  :key="op.name"
+                  clickable
+                  v-close-popup
+                  :class="{ 'text-negative': op.name === '删除' }"
+                  :disable="op.name === '合并' && sortableTags.length < 2"
+                  @click="editTag(element, op.name)"
+                >
+                  <q-item-section side
+                    ><q-icon :name="op.icon" size="17px"
+                  /></q-item-section>
+                  <q-item-section>{{ op.name }}标签</q-item-section>
+                </q-item>
+              </q-list>
+            </q-menu>
           </q-tab>
         </template>
       </draggable>
@@ -55,6 +77,47 @@
       </q-tab>
     </q-tabs>
   </q-scroll-area>
+  <q-dialog v-model="editing">
+    <q-card class="q-pa-lg" style="width: 380px; border-radius: 16px">
+      <strong class="text-subtitle1">{{ action }}标签「{{ source }}」</strong>
+      <p class="q-my-md">
+        涉及 {{ affected }} 个命令。{{
+          action === "删除"
+            ? "仅移除标签，保留全部命令。"
+            : action === "合并"
+            ? "命令将移入目标标签，重复标签会自动去重。"
+            : "将同步更新所有关联命令。"
+        }}
+      </p>
+      <q-input
+        v-if="action === '重命名'"
+        autofocus
+        dense
+        outlined
+        v-model.trim="target"
+        label="新标签名"
+        @keyup.enter="submit"
+      />
+      <q-select
+        v-if="action === '合并'"
+        dense
+        outlined
+        v-model="target"
+        label="合并到"
+        :options="sortableTags.filter((t) => t !== source)"
+      />
+      <div v-if="error" class="text-negative q-mt-sm">{{ error }}</div>
+      <q-card-actions align="right" class="q-mt-md q-pa-none">
+        <q-btn flat label="取消" v-close-popup />
+        <q-btn
+          unelevated
+          :label="'确认' + action"
+          :color="action === '删除' ? 'negative' : 'primary'"
+          @click="submit"
+        />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
 </template>
 
 <script>
@@ -67,12 +130,13 @@ const TAG_ORDER_KEY = "cfg_tagOrder";
 
 export default {
   name: "TagBar",
+  inheritAttrs: false,
   components: {
     draggable,
   },
-  emits:["browse"],
+  emits: ["browse"],
   props: {
-    startOpen:Boolean,
+    startOpen: Boolean,
     tabBarWidth: {
       type: String,
       required: true,
@@ -81,6 +145,16 @@ export default {
   data() {
     return {
       commandManager: useCommandManager(),
+      operations: [
+        { name: "重命名", icon: "edit" },
+        { name: "合并", icon: "merge" },
+        { name: "删除", icon: "delete_outline" },
+      ],
+      editing: false,
+      action: "",
+      source: "",
+      target: "",
+      error: "",
       savedTagOrder: [], // 缓存标签顺序
     };
   },
@@ -99,6 +173,11 @@ export default {
     });
   },
   computed: {
+    affected() {
+      return Object.values(this.commandManager.state.allQuickCommands).filter(
+        (c) => c.tags?.includes(this.source)
+      ).length;
+    },
     currentTag: {
       get() {
         return this.commandManager.state.currentTag;
@@ -147,6 +226,39 @@ export default {
     },
   },
   methods: {
+    editTag(tag, action) {
+      this.source = tag;
+      this.target = action === "重命名" ? tag : "";
+      this.action = action;
+      this.error = "";
+      this.editing = true;
+    },
+    submit() {
+      const { source, action } = this;
+      const target = this.target.trim();
+      if (
+        action !== "删除" &&
+        (!target ||
+          target === source ||
+          FIXED_TAGS.includes(target) ||
+          target === "开始")
+      )
+        return (this.error = "请指定其他自定义标签");
+      if (action === "重命名" && this.sortableTags.includes(target))
+        return (this.error = "该标签已存在，请使用合并");
+      if (action === "合并" && !this.sortableTags.includes(target))
+        return (this.error = "请选择目标标签");
+      const order = this.sortableTags.flatMap((t) =>
+        t !== source ? [t] : action === "重命名" ? [target] : []
+      );
+      try {
+        this.commandManager.changeTag(source, target);
+        this.sortableTags = order;
+        this.editing = false;
+      } catch (e) {
+        this.error = e.message;
+      }
+    },
     handleTagsChange(evt) {
       if (evt.moved) {
         const newOrder = [...this.sortableTags];

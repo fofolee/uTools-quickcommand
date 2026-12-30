@@ -43,7 +43,7 @@
   .panel-glass
     #q-app
     .main-content
-    :is(.q-card.command, .tag-bar .q-tabs, .footer-bar) {
+    :is(.q-card.command, .tag-bar .q-tabs, .start-entry, .footer-bar) {
     background: var(--bar-glass) !important;
     backdrop-filter: blur(calc(var(--glass-effect-strength) * 1px));
   }

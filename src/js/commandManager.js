@@ -117,6 +117,55 @@ export function useCommandManager() {
     getAllQuickCommandTags();
   };
 
+  // 只更新最新文档的标签，避免保存命令时重新启用已停用的命令。
+  function changeTag(source, target) {
+    const docs = dbManager
+      .getAll("qc_")
+      .filter((doc) => doc.data?.tags?.includes(source));
+    const changes = [];
+    const panelCode = (tag) => "panel_" + window.hexEncode(tag);
+    const panels = utoolsFull.getFeatures();
+    const old = panels.find((f) => f.code === panelCode(source));
+    const migrate =
+      old && target && !panels.some((f) => f.code === panelCode(target));
+    try {
+      for (const doc of docs) {
+        const tags = [
+          ...new Set(
+            doc.data.tags
+              .map((t) => (t === source ? target : t))
+              .filter(Boolean)
+          ),
+        ];
+        const result = utoolsFull.db.put({
+          ...doc,
+          data: { ...doc.data, tags },
+        });
+        if (result?.error || result?.ok === false)
+          throw Error("标签保存失败，请刷新后重试");
+        changes.push(doc);
+      }
+      if (old) {
+        utoolsFull.removeFeature(old.code);
+        if (migrate)
+          utoolsFull.setFeature({
+            ...old,
+            code: panelCode(target),
+            explain: `进入${target}的面板视图`,
+            cmds: old.cmds.map((c) => (c === source ? target : c)),
+          });
+      }
+    } catch (e) {
+      for (const doc of changes) dbManager.putDB(doc.data, doc._id);
+      if (old) utoolsFull.setFeature(old);
+      throw e;
+    } finally {
+      getAllQuickCommands();
+      getActivatedFeatures();
+    }
+    if (state.currentTag === source) changeCurrentTag(target || "未分类");
+  }
+
   // 获取所有标签
   const getAllQuickCommandTags = () => {
     state.allQuickCommandTags = window.lodashM
@@ -126,7 +175,8 @@ export function useCommandManager() {
   };
 
   const rememberEditor = (code) => {
-    if (!state.allQuickCommands[code] || state.recentEditors[0] === code) return;
+    if (!state.allQuickCommands[code] || state.recentEditors[0] === code)
+      return;
     const others = state.recentEditors.filter(
       (id) => id !== code && state.allQuickCommands[id]
     );
@@ -385,6 +435,7 @@ export function useCommandManager() {
     state,
     getAllQuickCommands,
     getAllQuickCommandTags,
+    changeTag,
     rememberEditor,
     saveCommand,
     removeCommand,

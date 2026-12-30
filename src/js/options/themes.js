@@ -17,11 +17,15 @@ export const themes = [
 
 export function themeBackground(theme, dark, acrylic = false) {
   if (!theme) return "none";
-  const shade = dark ? "40" : "99";
+  const strength = (theme.opacity ?? 100) / 100;
+  if (!strength) return "none";
+  const alpha = n => Math.round(n * strength).toString(16).padStart(2, "0");
+  const shade = alpha(dark ? 64 : 153);
+  const fill = alpha(255);
   const base = acrylic
     ? ""
     : `, linear-gradient(135deg, ${
-        dark ? "#151820, #20202a" : "#fff, #f7f8fc"
+        dark ? `#151820${fill}, #20202a${fill}` : `#ffffff${fill}, #f7f8fc${fill}`
       })`;
   return `radial-gradient(ellipse at 5% 78%, ${theme.left}${shade}, transparent 75%),
     radial-gradient(ellipse at 100% 95%, ${theme.right}${shade}, transparent 75%)${base}`;

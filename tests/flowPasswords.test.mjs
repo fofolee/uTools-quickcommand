@@ -82,6 +82,10 @@ try {
     }
     await assert.rejects(replay(command), /设置本机密码/);
     assert.equal(values.length, 0);
+    const preview = vault.context(flows, new Map([[slot.id, testValue]]));
+    assert.equal(preview.__qcPassword("main.password1"), testValue);
+    assert.equal(preview.__qcMask(testValue), "〈已隐藏〉");
+    assert(!vault.has(slot.id));
     vault.save([[slot.id, testValue]]);
     assert(vault.has(slot.id));
     window.qcFlowPasswords = storage.createVault(fixture);

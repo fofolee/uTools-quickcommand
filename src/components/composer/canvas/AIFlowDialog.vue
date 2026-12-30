@@ -1,5 +1,5 @@
 <template>
-  <button type="button" class="canvas-action draw" @click="start">
+  <button type="button" class="canvas-action" @click="start">
     <q-icon name="auto_awesome" />AI 绘制
   </button>
   <q-dialog v-model="open" :persistent="busy || execution || changed">

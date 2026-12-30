@@ -25,7 +25,6 @@
   --ground: transparent;
   --paper: color-mix(in srgb, var(--base) 82%, transparent);
 }
-.composer-canvas.editor .top,
 .composer-canvas.editor .crumb {
   background: var(--paper);
 }
@@ -185,29 +184,29 @@
   font-size: 17px;
 }
 .composer-canvas .top .canvas-action {
-  --tint: var(--ink);
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 30px;
   padding: 0 10px;
   font-weight: 500;
-  border: 1px solid color-mix(in srgb, var(--tint) 15%, transparent);
-  background: color-mix(in srgb, var(--tint) 5%, transparent);
-  transition: background 150ms, border-color 150ms;
+  transition: background-color 150ms;
 }
-.composer-canvas .top .canvas-action.draw {
-  --tint: var(--blue);
-  color: color-mix(in srgb, var(--tint) 60%, var(--ink));
-  background: linear-gradient(115deg, var(--wash), var(--soft));
+@media (max-width: 1199px) {
+  .composer-canvas .top .canvas-action {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .composer-canvas .top.line {
+    gap: 4px;
+  }
 }
 .composer-canvas .top .canvas-action.recording {
-  --tint: var(--q-negative);
-  color: var(--tint);
+  color: var(--q-negative);
 }
-.composer-canvas .top .canvas-action:is(:hover, :focus-visible) {
-  border-color: color-mix(in srgb, var(--tint) 40%, transparent);
-  background: color-mix(in srgb, var(--tint) 14%, transparent);
+.composer-canvas .top .canvas-action:focus-visible {
+  background: var(--soft);
 }
 .composer-canvas .danger {
   color: #df4159;

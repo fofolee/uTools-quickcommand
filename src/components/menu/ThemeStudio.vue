@@ -27,48 +27,53 @@
       <button
         v-for="t in themes"
         :key="t.id"
-        :aria-pressed="$root.activeTheme?.id === t.id"
+        :aria-pressed="$root.selectedTheme?.id === t.id"
         :style="{
           backgroundImage: themeBackground(t, $q.dark.isActive),
           '--tint': t.accent,
         }"
-        @click="$root.previewTheme = { ...t, shade: 0 }"
+        @click="$root.previewTheme = { ...t, opacity: $root.themeOpacity }"
       >
         <span class="swatch" />{{ t.name }}
         <q-icon
-          v-if="$root.activeTheme?.id === t.id"
+          v-if="$root.selectedTheme?.id === t.id"
           name="check"
           size="13px"
           class="q-ml-auto"
         />
       </button>
     </div>
-    <div v-if="!cards && (preview || $root.isVIP)" class="shade">
+    <div
+      v-if="!cards && (preview || ($root.isVIP && profile.themeId))"
+      class="shade"
+    >
       <div class="row items-center">
         <span class="swatch" :style="{ '--tint': $root.accentColor }" />
-        主题色深浅
+        主题深浅
         <q-space />
-        <small>{{ shade > 0 ? "+" : "" }}{{ shade }}%</small>
+        <small>{{ shade === 100 ? "标准" : shade + "%" }}</small>
         <q-btn
           flat
           dense
           icon="restart_alt"
           label="重置"
-          aria-label="重置主题色深浅"
-          :disable="!shade"
+          aria-label="重置主题深浅"
+          :disable="shade === 100"
           @click="
-            setShade(0);
+            setShade(100);
             saveShade();
           "
         />
       </div>
       <div class="row items-center no-wrap">
-        深
+        标准
         <q-slider
           class="col q-mx-md"
-          aria-label="主题色深浅"
-          :min="-45"
-          :max="45"
+          aria-label="主题深浅"
+          reverse
+          :min="0"
+          :max="100"
+          :step="5"
           :model-value="shade"
           @update:model-value="setShade"
           @change="saveShade"
@@ -114,9 +119,7 @@ export default {
       return this.cards ? this.$root.previewCard : this.$root.previewTheme;
     },
     shade() {
-      return (
-        (this.preview ? this.preview.shade : this.profile.primaryShade) || 0
-      );
+      return this.$root.themeOpacity;
     },
     profile() {
       return this.$root.profile;
@@ -131,8 +134,8 @@ export default {
   methods: {
     themeBackground,
     setShade(value) {
-      if (this.preview) this.preview.shade = value;
-      else if (this.$root.isVIP) this.profile.primaryShade = value;
+      if (this.preview) this.preview.opacity = value;
+      else if (this.$root.isVIP) this.profile.themeOpacity = value;
     },
     saveShade() {
       if (!this.preview && this.$root.isVIP) this.$root.saveProfile();
@@ -150,12 +153,11 @@ export default {
       } else {
         if (!p.themeId) {
           p.previousAccent = p.primaryColor;
-          p.previousShade = p.primaryShade;
           p.previousGlassEffect = p.glassEffect;
         }
         p.themeId = selected.id;
         p.primaryColor = selected.accent;
-        p.primaryShade = selected.shade || 0;
+        p.themeOpacity = selected.opacity ?? 100;
         p.glassEffect = selected.glassEffect;
       }
       this.clearPreview();
@@ -167,8 +169,7 @@ export default {
         p.cardAppearance = null;
       } else {
         p.primaryColor = p.previousAccent || p.defaultPrimaryColor;
-        p.primaryShade = p.previousShade || 0;
-        delete p.previousShade;
+        p.themeOpacity = 100;
         if ("previousGlassEffect" in p) {
           p.glassEffect = p.previousGlassEffect;
           delete p.previousGlassEffect;
