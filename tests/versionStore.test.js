@@ -1,4 +1,8 @@
 const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { createLocalDocStore } = require("../plugin/lib/files/localDocs.js");
 const {
   applyDelta,
   checksum,
@@ -117,6 +121,43 @@ test("会话清洗会移除 Vue 响应式代理等不可克隆对象", () => {
     platforms: ["darwin"],
   });
   assert.doesNotThrow(() => structuredClone(message));
+});
+
+test("localDocs 支持本机目录、中文特殊 ID、前缀过滤与删除", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qc-local-docs-"));
+  try {
+    const store = createLocalDocStore("versions", {
+      getPluginLocalDataPath: () => dir,
+    });
+    const id = "qcv_中文:key/" + "a".repeat(200);
+    assert.strictEqual(store.put({ content: "v1" }, id).ok, true);
+    assert.deepStrictEqual(store.get(id), { content: "v1" });
+    assert.strictEqual(store.put({ content: "other" }, "qca_1").ok, true);
+    assert.strictEqual(store.all("qcv_").length, 1);
+    assert.strictEqual(store.all("qca_").length, 1);
+    assert.strictEqual(store.del(id).ok, true);
+    assert.deepStrictEqual(store.get(id), {});
+    assert.strictEqual(store.all("qcv_").length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("localDocs 在无 getPluginLocalDataPath 时回退到 userData 目录", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qc-local-fallback-"));
+  try {
+    const store = createLocalDocStore("conversations", {
+      getPath: (name) => (name === "userData" ? dir : ""),
+    });
+    assert.strictEqual(store.put({ messages: [1] }, "qca_test").ok, true);
+    assert.deepStrictEqual(store.get("qca_test"), { messages: [1] });
+    assert.strictEqual(
+      fs.existsSync(path.join(dir, "quickcommand", "conversations")),
+      true
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 let failed = 0;

@@ -4,7 +4,7 @@
       <div class="history-heading">
         <q-icon name="history" size="18px" />
         <span>版本历史</span>
-        <span class="history-count">{{ versions.length }}/100</span>
+        <span class="history-count">{{ versions.length }}/50</span>
       </div>
       <q-space />
       <DeleteButton

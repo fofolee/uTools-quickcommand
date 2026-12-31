@@ -6,6 +6,12 @@ const { loadScript, saveScript } = require("js/ai/scriptDraft");
 const localAgent = require("js/ai/localAgent");
 const PREFIX = "qca_";
 const { storedHistory } = require("js/aiConversationUtils.js");
+const localStore = () =>
+  (typeof window !== "undefined" && window.qcConversationStore) || {
+    get: dbManager.getDB,
+    put: dbManager.putDB,
+    del: dbManager.delDB,
+  };
 const getDocumentId = (sessionKey) =>
   `${PREFIX}${encodeURIComponent(sessionKey)}`;
 
@@ -28,7 +34,7 @@ function saveConversation(sessionKey, messages) {
     })
   );
   try {
-    return dbManager.putDB(document, getDocumentId(sessionKey))?.ok !== false;
+    return localStore().put(document, getDocumentId(sessionKey))?.ok !== false;
   } catch (error) {
     console.error("Failed to save AI conversation:", error);
     return false;
@@ -37,7 +43,7 @@ function saveConversation(sessionKey, messages) {
 
 function loadConversation(sessionKey) {
   const id = getDocumentId(sessionKey);
-  const stored = dbManager.getDB(id);
+  const stored = localStore().get(id);
   if (Array.isArray(stored.messages))
     return localAgent.restore(sessionKey, stored.messages);
 
@@ -70,8 +76,8 @@ function loadCanvas(id) {
 function deleteMessages(sessionKey) {
   localAgent.drop(sessionKey);
   const id = getDocumentId(sessionKey);
-  const stored = dbManager.getDB(id);
-  if (Object.keys(stored).length && dbManager.delDB(id)?.ok === false)
+  const stored = localStore().get(id);
+  if (Object.keys(stored).length && localStore().del(id)?.ok === false)
     throw Error("删除对话失败");
   localStorage.removeItem(`ai_agent_history_${sessionKey}`);
 }
@@ -79,9 +85,9 @@ function deleteMessages(sessionKey) {
 // 目录只存标题和时间，打开对话时再加载对应消息。旧版单会话沿用原文档。
 const directoryId = (key) => "qca_index_" + encodeURIComponent(key);
 const writeDirectory = (key, data) =>
-  dbManager.putDB(JSON.parse(JSON.stringify(data)), directoryId(key));
+  localStore().put(JSON.parse(JSON.stringify(data)), directoryId(key));
 function directory(key) {
-  const stored = dbManager.getDB(directoryId(key));
+  const stored = localStore().get(directoryId(key));
   if (Array.isArray(stored.items)) return stored;
   const messages = loadConversation(key);
   const items = messages.length
@@ -89,7 +95,7 @@ function directory(key) {
         {
           id: key,
           title: titleOf(messages),
-          updatedAt: dbManager.getDB(getDocumentId(key)).updatedAt || 0,
+          updatedAt: localStore().get(getDocumentId(key)).updatedAt || 0,
         },
       ]
     : [];
@@ -139,8 +145,8 @@ function changeThread(key, id, action, title) {
 }
 function clearConversation(key) {
   for (const item of directory(key).items) deleteMessages(item.id);
-  if (dbManager.getDB(directoryId(key)).items)
-    dbManager.delDB(directoryId(key));
+  if (localStore().get(directoryId(key)).items)
+    localStore().del(directoryId(key));
 }
 // 未命名画布共享历史入口，首次保存只迁移当前选中的对话。
 function moveCanvasThread(id, code) {
@@ -182,8 +188,8 @@ function migrateConversation(oldKey, newKey) {
   });
   if (result?.ok === false) return;
   deleteMessages(oldKey);
-  if (dbManager.getDB(directoryId(oldKey)).items)
-    dbManager.delDB(directoryId(oldKey));
+  if (localStore().get(directoryId(oldKey)).items)
+    localStore().del(directoryId(oldKey));
 }
 // 旧目录未标记纯草稿，只在不确定时检查消息文档，不用标题猜测。
 function recentConversations(items, limit = 3) {
@@ -193,7 +199,7 @@ function recentConversations(items, limit = 3) {
     const hasMessages =
       item.hasMessages ??
       (!item.draft ||
-        !!dbManager.getDB(getDocumentId(item.id)).messages?.length);
+        !!localStore().get(getDocumentId(item.id)).messages?.length);
     if (hasMessages) recent.push(item);
     if (recent.length === limit) break;
   }

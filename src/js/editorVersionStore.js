@@ -12,7 +12,15 @@ const {
 
 const INDEX_PREFIX = "qcv_";
 const SCHEMA_VERSION = 1;
-const MAX_VERSIONS = 100;
+const MAX_VERSIONS = 50;
+
+const localStore = () =>
+  (typeof window !== "undefined" && window.qcVersionStore) || {
+    get: dbManager.getDB,
+    put: dbManager.putDB,
+    del: dbManager.delDB,
+    all: dbManager.getAll,
+  };
 
 const encodeKey = (commandKey) => encodeURIComponent(commandKey);
 const getIndexId = (commandKey) => `${INDEX_PREFIX}${encodeKey(commandKey)}`;
@@ -27,12 +35,12 @@ const emptyIndex = (commandKey) => ({
 });
 
 function loadIndex(commandKey) {
-  const index = dbManager.getDB(getIndexId(commandKey));
+  const index = localStore().get(getIndexId(commandKey));
   return Array.isArray(index.entries) ? index : emptyIndex(commandKey);
 }
 
 function saveIndex(commandKey, index) {
-  dbManager.putDB(index, getIndexId(commandKey));
+  localStore().put(index, getIndexId(commandKey));
 }
 
 function getEntry(index, versionId) {
@@ -56,13 +64,13 @@ function getVersionContent(commandKey, versionId, suppliedIndex) {
   if (snapshotIndex < 0) throw new Error("版本链缺少基础快照");
 
   const snapshotEntry = index.entries[snapshotIndex];
-  const snapshot = dbManager.getDB(snapshotEntry.docId);
+  const snapshot = localStore().get(snapshotEntry.docId);
   let content = snapshot.content;
   if (typeof content !== "string") throw new Error("版本快照已损坏");
 
   for (let cursor = snapshotIndex + 1; cursor <= targetIndex; cursor += 1) {
     const entry = index.entries[cursor];
-    const document = dbManager.getDB(entry.docId);
+    const document = localStore().get(entry.docId);
     content =
       entry.kind === "snapshot"
         ? document.content
@@ -80,10 +88,7 @@ function materializeEntry(commandKey, index, entryIndex) {
   const entry = index.entries[entryIndex];
   if (!entry || entry.kind === "snapshot") return;
   const content = getVersionContent(commandKey, entry.id, index);
-  dbManager.putDB(
-    { kind: "snapshot", content },
-    entry.docId
-  );
+  localStore().put({ kind: "snapshot", content }, entry.docId);
   entry.kind = "snapshot";
   entry.parentId = null;
   entry.bytes = byteLength(content);
@@ -94,7 +99,7 @@ function pruneVersions(commandKey, index) {
   const removeCount = index.entries.length - MAX_VERSIONS;
   materializeEntry(commandKey, index, removeCount);
   const removed = index.entries.splice(0, removeCount);
-  removed.forEach((entry) => dbManager.delDB(entry.docId));
+  removed.forEach((entry) => localStore().del(entry.docId));
   if (index.entries[0]) index.entries[0].parentId = null;
 }
 
@@ -111,11 +116,20 @@ function appendVersion(
 ) {
   const index = loadIndex(commandKey);
   const head = index.entries[index.entries.length - 1];
-  const previousContent = head
-    ? getVersionContent(commandKey, head.id, index)
-    : "";
+  let previousContent = "";
+  let forceSnapshot = !head;
+  if (head) {
+    try {
+      previousContent = getVersionContent(commandKey, head.id, index);
+    } catch {
+      // 本机版本链缺失或损坏时，重新打基线快照，不阻塞继续保存。
+      previousContent = "";
+      forceSnapshot = true;
+    }
+  }
   if (
     head &&
+    !forceSnapshot &&
     previousContent === content &&
     head.program === program
   ) {
@@ -123,13 +137,14 @@ function appendVersion(
   }
 
   const delta = createDelta(previousContent, content);
-  const snapshot = shouldCreateSnapshot(index.entries, delta, content);
+  const snapshot =
+    forceSnapshot || shouldCreateSnapshot(index.entries, delta, content);
   const id = `v${timestamp.toString(36)}_${getUniqueId({ short: true })}`;
   const docId = getVersionDocId(commandKey, id);
   const document = snapshot
     ? { kind: "snapshot", content }
     : { kind: "delta", patch: delta };
-  dbManager.putDB(document, docId);
+  localStore().put(document, docId);
 
   const entry = {
     id,
@@ -192,10 +207,12 @@ function restoreVersion(commandKey, versionId) {
 function clearVersions(commandKey) {
   const index = loadIndex(commandKey);
   const documentPrefix = `${getIndexId(commandKey)}_`;
-  dbManager.getAll(documentPrefix).forEach((document) => {
-    dbManager.delDB(document._id);
-  });
-  if (index.entries.length) dbManager.delDB(getIndexId(commandKey));
+  localStore()
+    .all(documentPrefix)
+    .forEach((document) => {
+      localStore().del(document._id);
+    });
+  if (index.entries.length) localStore().del(getIndexId(commandKey));
 }
 
 function migrateCommandKey(oldKey, newKey) {

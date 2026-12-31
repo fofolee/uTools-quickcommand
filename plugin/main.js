@@ -25,6 +25,7 @@ window.DOMPurify = DOMPurify;
 
 const { ensureShellPath, runCodeFile } = require("./lib/run/runCodeFile");
 const { getQuickcommandTempFile, getQuickcommandDataDir } = require("./lib/files/paths");
+const { createLocalDocStore } = require("./lib/files/localDocs");
 const { createRunManager, createRunContext } = require("./lib/run");
 const { runSandboxCode } = require("./lib/run/sandboxRunner");
 const { formatError } = require("./lib/run/format");
@@ -58,6 +59,8 @@ window.qcMcp = require("./lib/mcp").internal;
 window.qcAgentFiles = require("./lib/ai/agentFiles").createAgentFiles(
   path.join(getQuickcommandDataDir(), "agent")
 );
+window.qcVersionStore = createLocalDocStore("versions", window.utools);
+window.qcConversationStore = createLocalDocStore("conversations", window.utools);
 window.showUb = require("./lib/host/showDocs");
 window.getQuickcommandTempFile = getQuickcommandTempFile;
 window.getQuickcommandDataDir = getQuickcommandDataDir;

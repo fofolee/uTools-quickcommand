@@ -68,13 +68,13 @@
               <div>
                 <div class="text-subtitle2">版本管理</div>
                 <div class="text-caption text-grey-7">
-                  {{ versions.length }}/100 个版本
+                  {{ versions.length }}/50 个版本
                 </div>
               </div>
               <q-icon name="help_outline" class="q-ml-sm">
                 <q-tooltip max-width="320px">
-                  版本保存在 uTools 数据库中，支持持久化与多端同步。<br />
-                  系统使用周期快照和增量补丁节省空间，最多保留最近 100
+                  版本仅保存在本机数据目录（不跟随云端同步），避免占用云空间和多端冲突。<br />
+                  系统使用周期快照和增量补丁节省空间，最多保留最近 50
                   个版本。<br />
                   保存、运行、AI 修改和版本恢复会自动生成版本。<br />
                   恢复不会删除后续历史，而是在当前版本之后追加一个新版本。
