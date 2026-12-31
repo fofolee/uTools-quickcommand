@@ -2,7 +2,19 @@ import { newVarInputVal } from "../varInputValManager.js";
 
 function parseBrowser(call, input, text) {
   const operations = [];
-  if (call.arguments.length) return;
+  const run = {};
+  if (call.arguments.length > 1) return;
+  if (call.arguments.length === 1) {
+    const arg = call.arguments[0];
+    if (arg.type !== "ObjectExpression") return;
+    for (const p of arg.properties) {
+      if (p.type !== "ObjectProperty" || p.computed) return;
+      const key = p.key.name || p.key.value;
+      if (p.value.type === "NumericLiteral") run[key] = p.value.value;
+      else if (p.value.type === "BooleanLiteral") run[key] = p.value.value;
+      else return;
+    }
+  }
   let link = call.callee.object;
   while (
     link?.type === "CallExpression" &&
@@ -17,7 +29,7 @@ function parseBrowser(call, input, text) {
       args.length === 1 &&
       text(link.callee.object) === "utools.ubrowser"
     ) {
-      return { goto: { url: input(args[0]) }, operations, run: {} };
+      return { goto: { url: input(args[0]) }, operations, run };
     }
     if (
       method === "scroll" &&

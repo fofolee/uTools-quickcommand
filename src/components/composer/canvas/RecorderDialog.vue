@@ -87,10 +87,8 @@
             <div class="guide">
               <q-icon name="open_in_new" size="18px" />
               <div>
-                <b>先分离插件窗口，再切换到目标应用</b>
+                <b>由于系统限制，无法确保所有操作录制完整</b>
                 <p v-if="platform === 'darwin'">
-                  录制文字请先点击空输入框。无法读取文字时，按 ⌃⌥T 打开文字面板。
-                  <br />
                   <q-checkbox
                     dense
                     v-model="elements"
@@ -123,10 +121,7 @@
             <div class="guide">
               <q-icon name="touch_app" size="18px" />
               <div>
-                <b>在新窗口中操作网页</b>
-                <p>
-                  等右下角出现「停止录制」再操作。跟随当前窗口跳转。新窗口不录制。
-                </p>
+                  等右下角出现「停止录制」再操作。
               </div>
             </div>
           </template>
@@ -149,28 +144,14 @@
               : mode === "web"
               ? "在网页右下角或这里停止录制。"
               : platform === "darwin"
-              ? "等文字显示完整再继续。无法识别输入框时，按 ⌃⌥T 打开文字面板。"
+              ? "等文字显示完整再继续。"
               : "请放慢操作节奏，等文字显示完整再继续。完成后回到此窗口停止录制。"
           }}
         </div>
         <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
         <template v-if="events.length">
           <div v-if="!busy" class="row items-center q-my-sm">
-            <b>{{ count }} 个已选动作</b><q-space />
-            <q-btn
-              v-if="!busy"
-              flat
-              dense
-              icon="auto_awesome"
-              color="primary"
-              label="AI 清洗"
-              :loading="thinking"
-              @click="clean"
-            >
-              <q-tooltip
-                >只发送动作类型、间隔和匿名目标编号。建议可逐条取消。</q-tooltip
-              >
-            </q-btn>
+            <b>{{ count }} 个已选动作</b>
           </div>
           <q-checkbox
             v-if="!busy && lastLink"
@@ -190,7 +171,7 @@
                 v-model="e.skip"
                 :true-value="false"
                 :false-value="true"
-                :disable="busy || thinking"
+                :disable="busy"
                 dense
                 class="q-mr-sm"
               />
@@ -213,7 +194,6 @@
                 "
                 v-model="e.skipWait"
                 label="跳过等待"
-                :disable="thinking"
               />
               <q-input
                 v-if="e.kind === 'manual' && !busy"
@@ -225,7 +205,7 @@
                 label="本机密码"
                 placeholder="可稍后配置"
                 style="width: 190px"
-                :disable="thinking || e.skip"
+                :disable="e.skip"
               />
               <template v-if="['value', 'text'].includes(e.kind) && !busy">
                 <q-input
@@ -234,13 +214,12 @@
                   outlined
                   :label="e.missing && !e.value ? '待补填' : '填入值'"
                   style="width: 145px"
-                  :disable="thinking || (e.missing && !e.value && e.replayKeys)"
+                  :disable="e.missing && !e.value && e.replayKeys"
                 />
                 <q-checkbox
                   v-if="e.missing && !e.value && e.keys?.length"
                   v-model="e.replayKeys"
                   label="模拟按键"
-                  :disable="thinking"
                 >
                   <q-tooltip
                     >直接按已捕获的按键顺序模拟按下并松开（受当前输入法与中英文状态影响）</q-tooltip
@@ -250,7 +229,7 @@
                   :model-value="!!e.parameter"
                   label="提为变量"
                   @update:model-value="e.parameter = $event ? 'inputText' : ''"
-                  :disable="thinking || (e.missing && !e.value && e.replayKeys)"
+                  :disable="e.missing && !e.value && e.replayKeys"
                 />
               </template>
               <q-btn
@@ -261,7 +240,6 @@
                 size="sm"
                 icon="post_add"
                 aria-label="在此后插入文字"
-                :disable="thinking"
                 @click="insertText(i)"
               >
                 <q-tooltip>在此后插入文字</q-tooltip>
@@ -317,7 +295,6 @@
             v-if="events.length"
             flat
             label="清空重录"
-            :disable="thinking"
             @click="
               passwords = {};
               status = '';
@@ -331,7 +308,7 @@
             color="primary"
             icon="play_arrow"
             label="回放"
-            :disable="!count || thinking"
+            :disable="!count"
             @click="replay"
           >
             <q-tooltip>立即执行勾选的动作，不修改画布</q-tooltip>
@@ -341,7 +318,7 @@
             unelevated
             color="primary"
             label="追加到当前流程"
-            :disable="!count || thinking"
+            :disable="!count"
             @click="apply"
           />
           <q-btn
@@ -365,7 +342,7 @@ import { upgrade } from "js/composer/core/legacy";
 import { runDiagnostics } from "js/composer/runDiagnostics";
 import { id } from "js/composer/core/document";
 import { savePasswords } from "js/composer/core/passwords";
-import { appendAction, buildSteps, suggest } from "js/composer/recording/steps";
+import { appendAction, buildSteps } from "js/composer/recording/steps";
 import { utoolsFull } from "js/utools";
 import { startBrowser } from "js/composer/recording/browser";
 import { lookup } from "js/composer/catalog";
@@ -432,8 +409,7 @@ const props = defineProps({ flow: Object });
 const emit = defineEmits(["append"]);
 const visible = ref(false),
   busy = ref(false),
-  stopping = ref(false),
-  thinking = ref(false);
+  stopping = ref(false);
 const mode = ref("desktop"),
   url = ref(""),
   seconds = ref(0),
@@ -611,17 +587,6 @@ onBeforeUnmount(() => {
   window.removeEventListener("pagehide", dispose);
   dispose();
 });
-async function clean() {
-  thinking.value = true;
-  error.value = "";
-  try {
-    events.value = await suggest(events.value, window.quickcommand.askAI);
-  } catch (e) {
-    error.value = e.message;
-  } finally {
-    thinking.value = false;
-  }
-}
 function plan(allowMissing = false) {
   if (
     events.value.some(
@@ -652,7 +617,7 @@ function stopReplay() {
   playback.value?.abort("已停止回放");
 }
 async function replay() {
-  if (playback.value || !count.value || thinking.value) return;
+  if (playback.value || !count.value) return;
   const coordinates = events.value.filter(
     (e) => !e.skip && ["mouse", "drag", "wheel"].includes(e.kind)
   );

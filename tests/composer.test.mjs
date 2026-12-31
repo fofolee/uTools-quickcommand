@@ -34,7 +34,6 @@ console.log("编排转换与画布测试通过");
 import {
   appendAction,
   buildSteps,
-  suggest,
 } from "../src/js/composer/recording/steps.js";
 const browserFlow = parse(
   'let inputText="a"; await utools.ubrowser.goto("https://example.org").wait("#q").value("#q",inputText).click("#submit").run()'
@@ -59,15 +58,8 @@ for (const value of ["a", "sensitive test string"]) {
   });
 }
 assert.equal(events.length, 1);
-const plan = await suggest(events, async ({ prompt }) => {
-  assert(!prompt.includes("private") && !prompt.includes("sensitive"));
-  return {
-    success: true,
-    result: '{"remove":[],"names":{"0":"input;throw Error()"}}',
-  };
-});
 const result = buildSteps(
-  plan,
+  events,
   "https://example.org",
   recordingContext,
   find,
@@ -119,10 +111,7 @@ for (const [value, source] of Object.entries({
   );
 }
 assert.equal(parse("for(;;)break;")[0].nodes[0].kind, "code");
-const short = await suggest(actions, async () => ({
-  success: true,
-  result: '{"remove":[],"skipWait":[1]}',
-}));
+const short = actions.map((e, i) => (i === 1 ? { ...e, skipWait: true } : e));
 assert.equal(buildSteps(short, "", recordingContext, find).commands.length, 2);
 const guarded = parse(
   "try{console.log(1)}catch(e){console.log(e)}finally{console.log(2)}"

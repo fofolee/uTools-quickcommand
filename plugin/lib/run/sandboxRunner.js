@@ -440,12 +440,13 @@ function buildCompartmentContext({
 
   guardActions(sandbox, ["open", "locate", "visit", "system", "message", "keyTap", "copyTo", "send"], runContext);
   if (sandbox.utools) {
+    const baseUtools = sandboxBase.utools || sandbox.utools;
     sandbox.utools = { ...sandbox.utools };
-    if (runContext.program === "quickcomposer" && sandbox.utools.ubrowser && sandbox.utools.getIdleUBrowsers) {
+    if (runContext.program === "quickcomposer" && baseUtools.ubrowser && baseUtools.getIdleUBrowsers) {
       const { createBrowser } = require("./ubrowser");
       Object.defineProperty(sandbox.utools, "ubrowser", {
         enumerable: true,
-        get: () => createBrowser(sandboxBase.utools, runContext.signal),
+        get: () => createBrowser(baseUtools, runContext.signal),
       });
     }
     guardActions(sandbox.utools, Object.keys(sandbox.utools).filter((key) =>

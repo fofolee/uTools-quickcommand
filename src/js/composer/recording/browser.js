@@ -20,7 +20,9 @@ export function capturePage(session, origin, stop, follow) {
           carried.push(
             ...saved.events
               .slice(0, 500)
-              .filter((e) => ["click", "scroll", "manual"].includes(e?.kind))
+              .filter((e) =>
+                ["click", "scroll", "manual", "key"].includes(e?.kind)
+              )
           );
       }
     } catch {
@@ -47,7 +49,7 @@ export function capturePage(session, origin, stop, follow) {
       "pagehide",
       () => {
         const events = queue.filter((e) =>
-          ["click", "scroll", "manual"].includes(e.kind)
+          ["click", "scroll", "manual", "key"].includes(e.kind)
         );
         try {
           if (events.length)
@@ -72,12 +74,50 @@ export function capturePage(session, origin, stop, follow) {
       button.textContent = "正在结束…";
     });
     function selector(el) {
+      function unique(css) {
+        try {
+          return document.querySelectorAll(css).length === 1;
+        } catch {
+          return false;
+        }
+      }
+      function count(css) {
+        try {
+          return document.querySelectorAll(css).length;
+        } catch {
+          return Infinity;
+        }
+      }
+      function stableClasses(node) {
+        if (!node.classList?.length) return [];
+        return Array.from(node.classList)
+          .filter(
+            (c) =>
+              c.length >= 2 &&
+              c.length <= 40 &&
+              !/\d{5}|^[a-z0-9]{12,}$/i.test(c)
+          )
+          .slice(0, 3);
+      }
+      function nthOfType(node) {
+        const parent = node.parentElement;
+        if (!parent) return "";
+        const siblings = Array.from(parent.children).filter(
+          (s) => s.localName === node.localName
+        );
+        return siblings.length > 1
+          ? ":nth-of-type(" + (siblings.indexOf(node) + 1) + ")"
+          : "";
+      }
+      // 1. 优先使用元素自身稳定的语义属性或唯一 id
       for (const attr of [
         "data-testid",
         "data-test",
         "id",
         "name",
         "aria-label",
+        "placeholder",
+        "title",
       ]) {
         const value = el.getAttribute(attr);
         if (!value || value.length > 100 || /\d{6}/.test(value)) continue;
@@ -86,25 +126,81 @@ export function capturePage(session, origin, stop, follow) {
           attr === "id"
             ? "#" + escaped
             : el.localName + "[" + attr + '="' + escaped + '"]';
-        if (document.querySelectorAll(css).length === 1) return css;
+        if (unique(css)) return css;
       }
+      // 2. 尝试稳定类名组合（参考 getSelector.js 的最佳选择器策略）
+      const classes = stableClasses(el);
+      const classPart = classes.map((c) => "." + CSS.escape(c)).join("");
+      const current = el.localName + classPart;
+      if (classPart && unique(classPart)) return classPart;
+      if (classPart && unique(current)) return current;
+      const nth = current + nthOfType(el);
+      if (classPart && nth !== current && unique(nth)) return nth;
+      // 3. 向上寻找最近的强特征祖先（id、语义属性或低频类名）做短组合
+      const anchors = [];
+      for (
+        let anc = el.parentElement;
+        anc && anc !== document.body && anc !== document.documentElement;
+        anc = anc.parentElement
+      ) {
+        const id = anc.getAttribute("id");
+        if (id && id.length <= 100 && !/\d{6}/.test(id)) {
+          const css = "#" + CSS.escape(id);
+          if (unique(css)) anchors.push(css);
+        }
+        for (const attr of ["data-testid", "data-test", "name"]) {
+          const val = anc.getAttribute(attr);
+          if (!val || val.length > 100 || /\d{6}/.test(val)) continue;
+          const css = anc.localName + "[" + attr + '="' + CSS.escape(val) + '"]';
+          if (count(css) < 10) anchors.push(css);
+        }
+        const ancClasses = stableClasses(anc);
+        if (ancClasses.length) {
+          const css =
+            anc.localName +
+            ancClasses.map((c) => "." + CSS.escape(c)).join("");
+          if (count(css) < 10) anchors.push(css);
+        }
+        if (anchors.length >= 12) break;
+      }
+      for (const anchor of anchors) {
+        const simple = anchor + " " + current;
+        if (unique(simple)) return simple;
+        if (nth !== current) {
+          const withNth = anchor + " " + nth;
+          if (unique(withNth)) return withNth;
+        }
+      }
+      // 4. 兜底：短层级路径，遇到唯一 id 立即停止
       const path = [];
       for (let e = el; e && e.parentElement; e = e.parentElement) {
-        const siblings = Array.from(e.parentElement.children).filter(
-          (s) => s.localName === e.localName
-        );
-        path.unshift(
-          e.localName +
-            (siblings.length > 1
-              ? ":nth-of-type(" + (siblings.indexOf(e) + 1) + ")"
-              : "")
-        );
-        if (document.querySelectorAll(path.join(" > ")).length === 1)
-          return path.join(" > ");
+        const id = e.getAttribute("id");
+        if (e !== el && id && id.length <= 100 && !/\d{6}/.test(id)) {
+          const anchor = "#" + CSS.escape(id);
+          if (unique(anchor)) {
+            const candidate = anchor + " > " + path.join(" > ");
+            if (unique(candidate)) return candidate;
+          }
+        }
+        path.unshift(e.localName + nthOfType(e));
+        const candidate = path.join(" > ");
+        if (unique(candidate)) return candidate;
       }
       return "";
     }
     const protectedFields = new WeakSet();
+    function isProtected(el) {
+      if (!el || !el.closest) return false;
+      return (
+        protectedFields.has(el) ||
+        !!el.closest(
+          '[type=password],[autocomplete^="cc-"],[autocomplete*=password],[autocomplete=one-time-code]'
+        ) ||
+        /passw|token|secret|otp|cvv|credit.card|验证码|密码/i.test(
+          [el.name, el.id, el.placeholder].join(" ")
+        )
+      );
+    }
     function read(event) {
       if (event.target === badge || !event.isTrusted || queue.length >= 500)
         return;
@@ -113,15 +209,7 @@ export function capturePage(session, origin, stop, follow) {
           "input,textarea,select,button,a,label,[role=button]"
         ) || event.target;
       if (el.matches("input[type=file],input[type=hidden]")) return;
-      if (
-        protectedFields.has(el) ||
-        el.closest(
-          '[type=password],[autocomplete^="cc-"],[autocomplete*=password],[autocomplete=one-time-code]'
-        ) ||
-        /passw|token|secret|otp|cvv|credit.card|验证码|密码/i.test(
-          [el.name, el.id, el.placeholder].join(" ")
-        )
-      ) {
+      if (isProtected(el)) {
         if (!el.matches("input,textarea")) return;
         protectedFields.add(el);
         if (event.type === "click") return;
@@ -138,7 +226,7 @@ export function capturePage(session, origin, stop, follow) {
           event.ctrlKey ||
           event.shiftKey)
       )
-        button.textContent = "仅录制此窗口 · 新窗口未录制 · 停止录制";
+        button.textContent = "检测到跳转新窗口 · 停止录制";
       const isCheck = el.matches("input[type=checkbox],input[type=radio]");
       const kind =
         event.type === "click" ? "click" : isCheck ? "check" : "value";
@@ -189,11 +277,67 @@ export function capturePage(session, origin, stop, follow) {
       },
       { capture: true, passive: true, signal: controller.signal }
     );
+    const specialKeys = {
+      Enter: "enter",
+      Tab: "tab",
+      Escape: "escape",
+      Backspace: "backspace",
+      Delete: "delete",
+      " ": "space",
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      ArrowUp: "up",
+      ArrowDown: "down",
+      Home: "home",
+      End: "end",
+      PageUp: "pageup",
+      PageDown: "pagedown",
+      Insert: "insert",
+      Shift: "shift",
+      Control: "control",
+      Alt: "alt",
+      Meta: "meta",
+      CapsLock: "capslock",
+    };
+    const ignoredKeys = new Set(["Process", "Dead", "Unidentified"]);
+    function onKey(event) {
+      if (
+        event.target === badge ||
+        !event.isTrusted ||
+        event.repeat ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        queue.length >= 500
+      )
+        return;
+      if (ignoredKeys.has(event.key)) return;
+      const el =
+        event.target?.closest?.("input,textarea,select,[contenteditable]") ||
+        event.target;
+      if (isProtected(el)) return;
+      const isSpecial =
+        !!specialKeys[event.key] || /^F([1-9]|1\d|2[0-4])$/i.test(event.key);
+      const isCombo = event.ctrlKey || event.altKey || event.metaKey;
+      // 仅记录特殊按键、修饰键和组合键，避免普通字符键与 input 的 value 重复回放。
+      if (!isSpecial && !isCombo) return;
+      const key = specialKeys[event.key] || String(event.key || "").toLowerCase();
+      if (!key || key.length > 32) return;
+      const mods = [];
+      if (event.ctrlKey && key !== "control") mods.push("control");
+      if (event.shiftKey && key !== "shift") mods.push("shift");
+      if (event.altKey && key !== "alt") mods.push("alt");
+      if (event.metaKey && key !== "meta") mods.push("meta");
+      queue.push({ kind: "key", key, mods, time: Date.now() });
+    }
     for (const name of ["click", "input", "change"])
       window.addEventListener(name, read, {
         capture: true,
         signal: controller.signal,
       });
+    window.addEventListener("keydown", onKey, {
+      capture: true,
+      signal: controller.signal,
+    });
   }
   if (!state) return { events: carried };
   clearTimeout(state.timer);
@@ -245,7 +389,9 @@ export function startBrowser(api, url, append, end) {
   const nextPoll = () => new Promise((resolve) => setTimeout(resolve, 150));
   const before = new Set(api.getIdleUBrowsers().map((w) => w.id));
   async function record() {
-    const opened = await api.ubrowser.goto(page.href).run({ show: true });
+    const opened = await api.ubrowser
+      .goto(page.href)
+      .run({ show: true, width: 1280, height: 720 });
     if (stopping) return;
     // run 的最后一项是仍打开的实例。旧宿主没有返回实例时才查闲置窗口。
     const instance = Array.isArray(opened) ? opened.at(-1) : opened;
@@ -318,6 +464,28 @@ export function startBrowser(api, url, append, end) {
               selector: e.selector,
               x: e.x,
               y: e.y,
+              time: Number(e.time) || Date.now(),
+            });
+          continue;
+        }
+        if (e?.kind === "key") {
+          const allowedMods = new Set([
+            "control",
+            "shift",
+            "alt",
+            "meta",
+            "command",
+          ]);
+          if (
+            typeof e.key === "string" &&
+            e.key.length > 0 &&
+            e.key.length <= 32 &&
+            Array.isArray(e.mods)
+          )
+            append({
+              kind: "key",
+              key: e.key,
+              mods: e.mods.filter((m) => allowedMods.has(m)),
               time: Number(e.time) || Date.now(),
             });
           continue;

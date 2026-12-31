@@ -178,6 +178,14 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     const gap = last ? Math.min(1000, Math.max(0, e.time - last.time)) : 0;
     last = e;
     if (url) {
+      if (e.kind === "key") {
+        const args = [
+          input("str", e.key),
+          ...(e.mods || []).map((m) => input("str", m)),
+        ];
+        operations.push({ key: "press", value: "press", args });
+        continue;
+      }
       if (e.kind === "scroll" && !e.selector) {
         operations.push({
           key: "scrollToPosition",
@@ -428,55 +436,14 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     }
   }
   if (operations.length) {
-    const argvs = { goto: { url: input("str", url) }, operations, run: {} };
+    const argvs = {
+      goto: { url: input("str", url) },
+      operations,
+      run: { width: 1280, height: 720 },
+    };
     add("ubrowser", argvs, generateBrowser(argvs), url);
     if (events.some((e) => !e.skip && e.kind === "manual"))
       commands.at(-1).label = "网页操作 · 填写密码";
   }
   return { commands, variables };
-}
-
-// AI gets only relative timing and anonymous target indices. Its output never becomes code.
-export async function suggest(events, ask) {
-  const targets = new Map();
-  const data = events.map((e, i) => {
-    const target = e.selector || e.app || [e.x, e.y, e.key, e.mods].join(",");
-    if (!targets.has(target)) targets.set(target, targets.size);
-    return {
-      i,
-      kind: e.kind,
-      target: targets.get(target),
-      gap: i ? e.time - events[i - 1].time : 0,
-    };
-  });
-  const prompt =
-    '分析自动化动作序列。仅建议删除明确误操作的索引，保留有意双击和重复操作。将建议去除前置停顿的桌面动作索引写入 skipWait。为 value 和 text 步骤建议 input 开头的英文变量名。仅返回 JSON {"remove":[],"skipWait":[],"names":{"1":"inputText"}}。' +
-    JSON.stringify(data);
-  const result = await ask({ prompt }, undefined, { showProcessBar: false });
-  if (!result.success) throw Error(result.error || "检查 AI 配置");
-  const plan = JSON.parse(
-    result.result
-      .split("</think>")
-      .pop()
-      .trim()
-      .replace(/^```(?:json)?|```$/g, "")
-  );
-  if (!Array.isArray(plan.remove)) throw Error("AI 返回格式无效");
-  return events.map((e, i) => {
-    if (e.kind === "manual" || (e.missing && !e.value)) return { ...e };
-    const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
-    if (
-      !["value", "click", "check", "scroll"].includes(e.kind) &&
-      Array.isArray(plan.skipWait)
-    )
-      next.skipWait = plan.skipWait.includes(i);
-    const name = plan.names?.[i];
-    if (
-      ["value", "text"].includes(e.kind) &&
-      typeof name === "string" &&
-      /^input[A-Za-z0-9_]{0,30}$/.test(name)
-    )
-      next.parameter = name;
-    return next;
-  });
 }

@@ -516,3 +516,52 @@ test("uBrowser 停止后不会继续派发点击", async () => {
   await assert.rejects(task);
   assert.ok(!actions.includes("click"));
 });
+
+test("uBrowser 代理支持原型链方法", async () => {
+  const { createBrowser } = require("../plugin/lib/run/ubrowser");
+  const stop = new AbortController();
+  const actions = [];
+  class FakeUBrowser {
+    goto(url) { actions.push(["goto", url]); return this; }
+    wait(sel) { actions.push(["wait", sel]); return this; }
+    click(sel) { actions.push(["click", sel]); return this; }
+    async run() { return [{ id: 12 }]; }
+  }
+  const api = { get ubrowser() { return new FakeUBrowser(); } };
+  assert.deepEqual(Object.keys(api.ubrowser), []);
+  await createBrowser(api, stop.signal).goto("https://example.com").wait("#btn").click("#btn").run();
+  assert.deepEqual(actions, [
+    ["goto", "https://example.com"],
+    ["wait", "#btn"],
+    ["click", "#btn"],
+  ]);
+});
+
+test("uBrowser 工厂对象（仅 goto 入口）整链回退不报 wait is not a function", async () => {
+  const { createBrowser } = require("../plugin/lib/run/ubrowser");
+  const stop = new AbortController();
+  const actions = [];
+  const api = {
+    ubrowser: {
+      goto(url) {
+        actions.push(["goto", url]);
+        const builder = {
+          wait(sel) { actions.push(["wait", sel]); return builder; },
+          click(sel) { actions.push(["click", sel]); return builder; },
+          async run() { return [{ id: 99 }]; },
+        };
+        return builder;
+      },
+    },
+  };
+  await createBrowser(api, stop.signal)
+    .goto("https://example.com")
+    .wait("#btn")
+    .click("#btn")
+    .run();
+  assert.deepEqual(actions, [
+    ["goto", "https://example.com"],
+    ["wait", "#btn"],
+    ["click", "#btn"],
+  ]);
+});
