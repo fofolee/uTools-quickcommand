@@ -198,7 +198,7 @@
                 class="col ellipsis"
                 :class="{
                   'text-strike': e.skip,
-                  'text-warning': e.missing && !e.value && !e.skip,
+                  'text-warning': e.missing && !e.value && !e.skip && !e.replayKeys,
                 }"
               >
                 {{ describe(e) }}<q-tooltip>{{ describe(e) }}</q-tooltip>
@@ -234,13 +234,23 @@
                   outlined
                   :label="e.missing && !e.value ? '待补填' : '填入值'"
                   style="width: 145px"
-                  :disable="thinking"
+                  :disable="thinking || (e.missing && !e.value && e.replayKeys)"
                 />
+                <q-checkbox
+                  v-if="e.missing && !e.value && e.keys?.length"
+                  v-model="e.replayKeys"
+                  label="模拟按键"
+                  :disable="thinking"
+                >
+                  <q-tooltip
+                    >直接按已捕获的按键顺序模拟按下并松开（受当前输入法与中英文状态影响）</q-tooltip
+                  >
+                </q-checkbox>
                 <q-checkbox
                   :model-value="!!e.parameter"
                   label="提为变量"
                   @update:model-value="e.parameter = $event ? 'inputText' : ''"
-                  :disable="thinking"
+                  :disable="thinking || (e.missing && !e.value && e.replayKeys)"
                 />
               </template>
               <q-btn
@@ -264,7 +274,11 @@
               {{
                 unfilled
               }}
-              处文字未读到，可留空追加到流程。回放前请补填或取消勾选，请勿填写密码。
+              处可能受输入法影响未能读取输入框文字{{
+                unfilledKeys
+                  ? `（已捕获按键：${unfilledKeys}）`
+                  : ""
+              }}，请参考按键补填或取消勾选。可留空追加到流程，请勿填写密码。
             </div>
             <div
               v-if="events.some((e) => !e.skip && e.kind === 'manual')"
@@ -434,14 +448,32 @@ const lastLink = computed(() => {
 });
 const count = computed(() => events.value.filter((e) => !e.skip).length);
 const unfilled = computed(
-  () => events.value.filter((e) => e.missing && !e.skip && !e.value).length
+  () =>
+    events.value.filter(
+      (e) => e.missing && !e.skip && !e.value && !e.replayKeys
+    ).length
+);
+const unfilledKeys = computed(() =>
+  events.value
+    .filter(
+      (e) =>
+        e.missing && !e.skip && !e.value && !e.replayKeys && e.keys?.length
+    )
+    .map((e) => e.keys.join(" "))
+    .join(" / ")
 );
 let cancel,
   timer,
   epoch = 0;
 function describe(e) {
   if (e.missing && !e.value) {
-    const hint = e.typingCount ? `输入按键 ${e.typingCount} 次` : "输入";
+    if (e.replayKeys && e.keys?.length)
+      return `模拟按键：${e.keys.join(" ")} · 受当前输入法影响`;
+    const hint = e.keys?.length
+      ? `按下按键：${e.keys.join(" ")}`
+      : e.typingCount
+      ? `输入按键 ${e.typingCount} 次`
+      : "输入";
     return hint + (busy.value ? " · 等待读取文字" : " · 未读到文字");
   }
   if (e.kind === "manual")
@@ -594,10 +626,14 @@ function plan(allowMissing = false) {
   if (
     events.value.some(
       (e) =>
-        !e.skip && e.kind === "text" && !e.value && !(allowMissing && e.missing)
+        !e.skip &&
+        e.kind === "text" &&
+        !e.value &&
+        !(e.replayKeys && e.keys?.length) &&
+        !(allowMissing && e.missing)
     )
   )
-    throw Error("请填写输入文字，或取消勾选空白的输入步骤");
+    throw Error("请填写输入文字、勾选模拟按键，或取消勾选空白的输入步骤");
   const result = buildSteps(
     events.value,
     mode.value === "web" ? url.value.trim() : "",

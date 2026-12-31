@@ -17,6 +17,8 @@ export function appendAction(events, e) {
       if (action.missing) {
         // Keep the original time and position even if the user scrolled while typing.
         events[at].typingCount = action.typingCount;
+        if (action.keys) events[at].keys = action.keys;
+        if (action.keyEvents) events[at].keyEvents = action.keyEvents;
         return;
       }
       action.time = events[at].time;
@@ -67,6 +69,32 @@ export function appendAction(events, e) {
   }
   if (action.kind !== "text" || action.value || action.missing)
     events.push(action);
+}
+
+const specialKeyMap = {
+  Enter: "enter",
+  Tab: "tab",
+  Space: "space",
+  Backspace: "backspace",
+  Delete: "delete",
+  Esc: "escape",
+  Left: "left",
+  Right: "right",
+  Up: "up",
+  Down: "down",
+  Home: "home",
+  End: "end",
+  PageUp: "pageup",
+  PageDown: "pagedown",
+};
+function toKeyboardTap(label) {
+  if (/^[A-Z]$/.test(label))
+    return { key: label.toLowerCase(), mods: ["shift"] };
+  if (/^[a-z0-9]$/.test(label)) return { key: label, mods: [] };
+  if (specialKeyMap[label]) return { key: specialKeyMap[label], mods: [] };
+  if (/^F([1-9]|1[0-5])$/.test(label))
+    return { key: label.toLowerCase(), mods: [] };
+  return { key: label, mods: [] };
 }
 
 export function buildSteps(events, url, flow, find, generateBrowser) {
@@ -185,6 +213,46 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       system("quickcomposer.macos.app.launch", [e.app], next.app);
       continue;
     }
+    if (
+      e.kind === "text" &&
+      e.missing &&
+      !e.value &&
+      e.replayKeys &&
+      e.keys?.length
+    ) {
+      if (gap >= 250 && !e.skipWait)
+        add(
+          "quickcommand.asyncSleep",
+          [gap],
+          "quickcommand.asyncSleep(" + gap + ")",
+          String(gap)
+        );
+      for (const label of e.keys) {
+        const { key, mods } = toKeyboardTap(label);
+        const modifiers = {
+          control: false,
+          command: false,
+          shift: false,
+          alt: false,
+        };
+        for (const m of mods) modifiers[m] = true;
+        add(
+          "quickcomposer.simulate.keyboardTap",
+          {
+            mainKey: key,
+            modifiers,
+            repeatCount: 1,
+            repeatInterval: 0,
+            keyDelay: 40,
+          },
+          "quickcomposer.simulate.keyboardTap(" +
+            JSON.stringify([key, ...mods]) +
+            ")",
+          [...mods, key].join(" + ")
+        );
+      }
+      continue;
+    }
     if (t && (e.kind === "element" || e.kind === "text")) {
       const app = t.id || t.app;
       const win = [app, t.windowTitle];
@@ -251,26 +319,41 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     }
     if (e.kind === "text" && e.app && window.processPlatform === "darwin") {
       if (e.missing && !e.value) {
+        const keyHint = e.keys?.length
+          ? `（按键：${e.keys.join(" ")}）`
+          : "";
         mac(
           "typeText",
           [e.app, input("str", "")],
-          "录制时未能读取文字，请补填「输入内容」后再运行。"
+          "录制时可能受输入法影响未能读取输入框文字，请补填「输入内容」后再运行。" + keyHint
         );
         commands.at(-1).label = "待补填 · 输入文字";
       } else mac("typeText", [e.app, parameter(e)], "在焦点处输入文字");
       continue;
     }
     if (e.kind === "text" || e.kind === "manual") {
-      const value = parameter(e);
+      const missing = e.kind === "text" && e.missing && !e.value;
+      const keyHint =
+        missing && e.keys?.length ? `（按键：${e.keys.join(" ")}）` : "";
+      const value = missing ? input("str", "") : parameter(e);
       add(
         "utools.hideMainWindowTypeString",
         [value],
         "utools.hideMainWindowTypeString(" +
           (value.isString ? JSON.stringify(value.value) : value.value) +
           ")",
-        "输入文字"
+        missing
+          ? "录制时可能受输入法影响未能读取输入框文字，请补填「输入内容」后再运行。" +
+              keyHint
+          : "输入文字"
       );
       if (e.kind === "manual") commands.at(-1).label = "输入密码";
+      else if (missing) {
+        commands.at(-1).label = "待补填 · 输入文字";
+        commands.at(-1).userComments =
+          "录制时可能受输入法影响未能读取输入框文字，请补填「输入内容」后再运行。" +
+          keyHint;
+      }
     }
     if (e.kind === "focus" || e.kind === "control") {
       const focus = e.kind === "focus";

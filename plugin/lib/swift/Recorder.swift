@@ -6,41 +6,76 @@ let navigation: [UInt16: String] = [
   126: "up",
 ]
 let shortcuts: [UInt16: String] = [0: "a", 6: "z", 7: "x", 8: "c", 9: "v", 1: "s", 3: "f"]
+let keyNames: [UInt16: String] = [
+  0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v",
+  11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t",
+  18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9",
+  26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "o", 32: "u", 33: "[",
+  34: "i", 35: "p", 36: "Enter", 37: "l", 38: "j", 39: "'", 40: "k", 41: ";",
+  42: "\\", 43: ",", 44: "/", 45: "n", 46: "m", 47: ".", 48: "Tab", 49: "Space",
+  50: "`", 51: "Backspace", 53: "Esc", 65: ".", 67: "*", 69: "+", 71: "Clear",
+  75: "/", 76: "Enter", 78: "-", 81: "=", 82: "0", 83: "1", 84: "2", 85: "3",
+  86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9",
+  96: "F5", 97: "F6", 98: "F7", 99: "F3", 100: "F8", 101: "F9", 103: "F11",
+  105: "F13", 107: "F14", 109: "F10", 111: "F12", 113: "F15", 115: "Home",
+  116: "PageUp", 117: "Delete", 118: "F4", 119: "End", 120: "F2", 121: "PageDown",
+  122: "F1", 123: "Left", 124: "Right", 125: "Down", 126: "Up",
+]
+func keyLabel(_ code: UInt16, _ flags: CGEventFlags) -> String {
+  guard let base = keyNames[code] else { return "Key(\(code))" }
+  let upper = flags.contains(.maskShift) || flags.contains(.maskAlphaShift)
+  if base.count == 1, base >= "a", base <= "z", upper {
+    return base.uppercased()
+  }
+  return base
+}
 func allowedKey(_ code: UInt16, _ command: Bool) -> String? {
   navigation[code] ?? (command ? shortcuts[code] : nil)
 }
-// Reduce events to recorder actions before leaving the tap callback.
-// Ordinary typing only wakes AX sampling. Never enqueue a raw keyboard event.
+// Capture virtual key codes and press/release edges directly from the low-level CGEvent tap
+// so missing AX input can still report the full key sequence without logging or AI exposure.
 private enum KeyboardSignal {
-  case released(Bool)
-  case typing(Double)
+  case released(Bool, UInt16, String, Double)
+  case typing(Double, UInt16, String)
+  case editing(Double, UInt16, String)
   case panel
-  case shortcut(String, [String])
+  case shortcut(String, [String], UInt16, String, Double)
 
-  init?(_ event: NSEvent) {
+  init?(_ type: CGEventType, _ event: CGEvent) {
     // Modifier releases arrive as flagsChanged, not keyUp. A focus check
     // on both edges also handles left and right modifiers held together.
-    if event.type == .flagsChanged {
-      self = .released(false)
+    let time = now()
+    if type == .flagsChanged {
+      self = .released(false, 0, "", time)
       return
     }
-    if event.type == .keyUp {
-      self = .released(navigation[event.keyCode] == "enter")
+    let code = UInt16(clamping: event.getIntegerValueField(.keyboardEventKeycode))
+    let flags = event.flags
+    let label = keyLabel(code, flags)
+    if type == .keyUp {
+      self = .released(navigation[code] == "enter", code, label, time)
       return
     }
-    guard event.type == .keyDown, !event.isARepeat else { return nil }
-    let flags = event.modifierFlags
-    if event.keyCode == 17 &&
-      flags.intersection([.control, .option, .command, .shift]) == [.control, .option] {
+    guard type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+      return nil
+    }
+    let mods = flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift])
+    if code == 17 && mods == [.maskControl, .maskAlternate] {
       self = .panel
-    } else if let key = allowedKey(event.keyCode, flags.contains(.command)) {
-      let pairs: [(NSEvent.ModifierFlags, String)] = [
-        (.command, "command"), (.shift, "shift"), (.option, "alt"), (.control, "control"),
+    } else if let key = allowedKey(code, flags.contains(.maskCommand)) {
+      let pairs: [(CGEventFlags, String)] = [
+        (.maskCommand, "command"), (.maskShift, "shift"), (.maskAlternate, "alt"),
+        (.maskControl, "control"),
       ]
-      self = .shortcut(key, pairs.filter { flags.contains($0.0) }.map { $0.1 })
-    } else if flags.intersection([.command, .control, .function]).isEmpty,
-      ![51, 117].contains(event.keyCode) {
-      self = .typing(event.timestamp)
+      self = .shortcut(key, pairs.filter { flags.contains($0.0) }.map { $0.1 }, code, label, time)
+    } else if flags.intersection([.maskCommand, .maskControl]).isEmpty {
+      if [51, 117].contains(code) {
+        self = .editing(time, code, label)
+      } else if !flags.contains(.maskSecondaryFn) || keyNames[code] != nil {
+        self = .typing(time, code, label)
+      } else {
+        return nil
+      }
     } else {
       return nil
     }
@@ -69,9 +104,13 @@ final class Recorder {
   private var promptApp: App?
   private var autoFocus = false
   private var waitingForTyping = false
-  // 只保留本次编辑的状态，不保存或拼接原始按键。
+  // 记录本次未读到文字时的按键序列（虚拟键码与按下/松开边沿），敏感字段或重置时立即清空。
   private var lastTypingAt: Double?
   private var typingCount = 0
+  private var firstKey: (code: UInt16, label: String)?
+  private var firstKeyEvents: [Dict] = []
+  private var pressedKeys: [String] = []
+  private var keyEvents: [Dict] = []
   private var placeholder = false
   private var protectedField = false
   private var receivedValue = false
@@ -141,6 +180,10 @@ final class Recorder {
     stopObserving()
     lastTypingAt = nil
     typingCount = 0
+    firstKey = nil
+    firstKeyEvents = []
+    pressedKeys = []
+    keyEvents = []
     placeholder = false
     protectedField = false
     receivedValue = false
@@ -185,7 +228,20 @@ final class Recorder {
     armed = now() + 3
     nextRead = 0
   }
-  private func typing(_ app: App, at time: Double) {
+  private func appendKeyEvent(_ code: UInt16, _ label: String, down: Bool) {
+    guard keyEvents.count < 1024 else { return }
+    keyEvents.append(["code": Int(code), "down": down, "key": label])
+  }
+  private func emitPlaceholder(_ app: App) {
+    var payload: Dict = [
+      "kind": "text", "app": app.id, "selector": "field\(fieldID)",
+      "value": "", "missing": true, "typingCount": typingCount,
+    ]
+    if !pressedKeys.isEmpty { payload["keys"] = pressedKeys }
+    if !keyEvents.isEmpty { payload["keyEvents"] = keyEvents }
+    send(payload)
+  }
+  private func typing(_ app: App, at time: Double, code: UInt16, label: String, editing: Bool = false) {
     guard text, !protectedField else { return }
     // 旧的点击探测可能已过期。重新检查当前焦点，不猜测已有内容。
     if tracking == nil {
@@ -195,22 +251,32 @@ final class Recorder {
       sample(app)
     }
     guard !protectedField else { return }
+    if editing && !placeholder && lastTypingAt == nil && tracking == nil { return }
     waitingForTyping = false
     nextRead = 0
     editingUntil = now() + 0.25
     defer { lastTypingAt = time }
     guard !receivedValue else { return }
     if !placeholder {
-      guard let last = lastTypingAt, time - last < 1.5 else { return }
+      guard let last = lastTypingAt, time - last < 3.0 else {
+        firstKey = (code, label)
+        firstKeyEvents = [["code": Int(code), "down": true, "key": label]]
+        return
+      }
       if tracking == nil { fieldID += 1 }
-      typingCount = 1
+      if let first = firstKey {
+        pressedKeys = [first.label]
+        keyEvents = firstKeyEvents
+        firstKey = nil
+        firstKeyEvents = []
+      }
+      typingCount = pressedKeys.count
     }
     typingCount += 1
+    if pressedKeys.count < 512 { pressedKeys.append(label) }
+    appendKeyEvent(code, label, down: true)
     placeholder = true
-    send([
-      "kind": "text", "app": app.id, "selector": "field\(fieldID)",
-      "value": "", "missing": true, "typingCount": typingCount,
-    ])
+    emitPlaceholder(app)
   }
   func sample(_ app: App, clicked: AX? = nil) {
     guard text, tracking != nil || now() < armed, now() >= nextRead else { return }
@@ -342,8 +408,15 @@ final class Recorder {
   }
   // The first read is independent for every release. Only delayed retries
   // are superseded by the next release in the same editing session.
-  private func released(_ app: App, enter: Bool = false) {
+  private func released(_ app: App, enter: Bool = false, code: UInt16 = 0, label: String = "") {
     guard text, !protectedField else { return }
+    if !label.isEmpty && !receivedValue {
+      if placeholder {
+        appendKeyEvent(code, label, down: false)
+      } else if let first = firstKey, first.code == code, firstKeyEvents.count < 4 {
+        firstKeyEvents.append(["code": Int(code), "down": false, "key": label])
+      }
+    }
     if tracking == nil && now() >= armed { expectFocus() }
     if enter && pendingReturn != nil { returnDeadline = now() + 0.32 }
     nextRead = 0
@@ -373,8 +446,8 @@ final class Recorder {
     }
   }
   private func keyboard(_ signal: KeyboardSignal, _ app: App) {
-    if case .released(let enter) = signal {
-      released(app, enter: enter)
+    if case .released(let enter, let code, let label, _) = signal {
+      released(app, enter: enter, code: code, label: label)
       return
     }
     // A second Enter is a separate action, even within the retry window.
@@ -390,12 +463,19 @@ final class Recorder {
         finishPress()
         promptApp = app
       }
-    case .typing(let time):
-      typing(app, at: time)
-    case .shortcut(let key, let mods):
+    case .typing(let time, let code, let label):
+      typing(app, at: time, code: code, label: label)
+    case .editing(let time, let code, let label):
+      typing(app, at: time, code: code, label: label, editing: true)
+    case .shortcut(let key, let mods, let code, let label, _):
       let action: Dict = ["kind": "key", "key": key, "mods": mods]
       if key == "enter" && text && !protectedField &&
         (tracking != nil || placeholder || lastTypingAt != nil) {
+        if placeholder && !receivedValue {
+          if pressedKeys.count < 512 { pressedKeys.append(label) }
+          appendKeyEvent(code, label, down: true)
+          emitPlaceholder(app)
+        }
         pendingReturn = action
         returnValue = previous
         mayCommit = mods.isEmpty && lastTypingAt != nil && !waitingForClear
@@ -516,25 +596,28 @@ func record(_ args: [String]) throws {
   let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) |
     CGEventMask(1 << CGEventType.keyUp.rawValue) |
     CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+  let tapCallback: CGEventTapCallBack = { _, type, event, context in
+    guard let context = context else { return nil }
+    let recorder = Unmanaged<Recorder>.fromOpaque(context).takeUnretainedValue()
+    if type == .tapDisabledByTimeout {
+      if let tap = recorder.keyboardTap { CGEvent.tapEnable(tap: tap, enable: true) }
+    } else if type == .tapDisabledByUserInput {
+      recorder.send(["kind": "notice", "message": "系统已暂停键盘监听，请停止录制并检查输入监控权限。"])
+    } else if let signal = KeyboardSignal(type, event) {
+      recorder.enqueue(signal)
+    }
+    return nil
+  }
+  let userInfo = Unmanaged.passUnretained(session).toOpaque()
+  // 使用会话级 listenOnly 钩子，避免非 root 进程挂载 HID 钩子时出现事件丢失或被系统静默限制。
   guard let tap = CGEvent.tapCreate(
     tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
-    eventsOfInterest: mask,
-    callback: { _, type, event, context in
-      guard let context = context else { return nil }
-      let recorder = Unmanaged<Recorder>.fromOpaque(context).takeUnretainedValue()
-      if type == .tapDisabledByTimeout {
-        if let tap = recorder.keyboardTap { CGEvent.tapEnable(tap: tap, enable: true) }
-      } else if type == .tapDisabledByUserInput {
-        recorder.send(["kind": "notice", "message": "系统已暂停键盘监听，请停止录制并检查输入监控权限。"])
-      } else if let key = NSEvent(cgEvent: event), let signal = KeyboardSignal(key) {
-        recorder.enqueue(signal)
-      }
-      return nil
-    }, userInfo: Unmanaged.passUnretained(session).toOpaque()),
-    let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+    eventsOfInterest: mask, callback: tapCallback, userInfo: userInfo
+  ), let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
   else { throw Failure("键盘监听启动失败，请检查 uTools 的输入监控权限") }
   session.keyboardTap = tap
   CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+  CGEvent.tapEnable(tap: tap, enable: true)
   defer {
     CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
     CFMachPortInvalidate(tap)

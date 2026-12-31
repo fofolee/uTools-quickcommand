@@ -1321,12 +1321,29 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   assert.equal(blank.variables.length, 0);
   appendAction(editing, { kind: "wheel", app, x: 1, y: 2, dx: 0, dy: 10 });
   const originalTime = editing[0].time;
-  appendAction(editing, { ...missing, typingCount: 4, time: originalTime + 1000 });
+  appendAction(editing, { ...missing, typingCount: 4, keys: ["b", "i", "l", "i"], keyEvents: [{ code: 11, down: true, key: "b" }], time: originalTime + 1000 });
   assert.equal(editing.length, 2);
   assert.equal(editing[0].typingCount, 4);
+  assert.deepEqual(editing[0].keys, ["b", "i", "l", "i"]);
+  assert.deepEqual(editing[0].keyEvents, [{ code: 11, down: true, key: "b" }]);
   assert.equal(editing[0].time, originalTime);
+  const withKeyHint = buildSteps(editing, "", recordingContext, find);
+  assert.match(withKeyHint.commands[0].userComments, /b i l i/);
+  const replayEditing = [{ ...editing[0], keys: ["b", "I", "Enter"], replayKeys: true }];
+  const replayed = buildSteps(replayEditing, "", recordingContext, find);
+  assert.deepEqual(
+    replayed.commands.map((c) => [c.value, c.argvs.mainKey, c.argvs.modifiers.shift]),
+    [
+      ["quickcomposer.simulate.keyboardTap", "b", false],
+      ["quickcomposer.simulate.keyboardTap", "i", true],
+      ["quickcomposer.simulate.keyboardTap", "enter", false],
+    ]
+  );
+  assert.equal(replayed.variables.length, 0);
   appendAction(editing, { kind: "text", app, selector: "field1", value: "已读到" });
   assert.equal(editing[0].typingCount, undefined);
+  assert.equal(editing[0].keys, undefined);
+  assert.equal(editing[0].keyEvents, undefined);
   assert.equal(editing.length, 2);
   assert.equal(editing[0].value, "已读到");
   assert.ok(!editing[0].missing);
@@ -1352,5 +1369,11 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     ["drag", app, JSON.stringify(path)],
     ["typeText", app, "测试"],
   ]);
+  window.processPlatform = "win32";
+  const winEditing = [];
+  appendAction(winEditing, { kind: "text", app: "chrome", selector: "field1", missing: true, value: "", keys: ["b", "i", "l", "i"] });
+  const winSteps = buildSteps(winEditing, "", recordingContext, find);
+  assert.equal(winSteps.commands[0].label, "待补填 · 输入文字");
+  assert.match(winSteps.commands[0].userComments, /可能受输入法影响.*b i l i/);
   window.processPlatform = oldPlatform;
 }
