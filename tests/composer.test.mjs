@@ -1260,6 +1260,12 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const oldPlatform = window.processPlatform;
   const focus = { kind: "focus", app: "fixture", windowId: 42, time: 1 };
   const control = { kind: "control", app: "fixture", selector: "ok", time: 2 };
+  const path = [[-30, 10, 0], [80, 40, 100]];
+  const gestures = [
+    { kind: "wheel", app: "fixture", x: -10, y: 20, dx: 0, dy: -120, time: 3 },
+    { kind: "wheel", app: "fixture", x: -10, y: 20, dx: 0, dy: -120, time: 4 },
+    { kind: "drag", app: "fixture", path, time: 5 },
+  ];
   for (const [platform, expected] of Object.entries({
     darwin: [
       ["macos.app.launch", "fixture"],
@@ -1268,12 +1274,17 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     win32: [
       ["windows.window.setFocus", "42", "fixture"],
       ["windows.automation.click", "", "id", "ok", "fixture"],
+      ["windows.automation.wheel", "fixture", -10, 20, 0, -240],
+      ["windows.automation.drag", "fixture", JSON.stringify(path)],
     ],
     linux: [["system.os.focusX11Window", "fixture", "42"]],
   })) {
     window.processPlatform = platform;
+    const actions = platform === "linux" ? [focus] : [focus, control];
+    if (platform === "win32")
+      for (const action of gestures) appendAction(actions, action);
     const { commands } = buildSteps(
-      platform === "linux" ? [focus] : [focus, control],
+      actions,
       "",
       recordingContext,
       find

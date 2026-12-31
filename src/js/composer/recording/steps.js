@@ -140,6 +140,10 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
   }
   const mac = (op, args, note) =>
     system("quickcomposer.macos.tools." + op, args, note);
+  const pointer = (op, args, note) =>
+    window.processPlatform === "win32"
+      ? system("quickcomposer.windows.automation." + op, args, note)
+      : mac(op, args, note);
   let last, search;
   const selected = events.filter((e) => !e.skip);
   for (const [i, e] of selected.entries()) {
@@ -234,7 +238,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
         String(gap)
       );
     if (e.kind === "wheel") {
-      mac(
+      pointer(
         "wheel",
         [e.app, e.x, e.y, Math.round(e.dx), Math.round(e.dy)],
         "滚动鼠标滚轮"
@@ -242,7 +246,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       continue;
     }
     if (e.kind === "drag") {
-      mac("drag", [e.app, input("str", JSON.stringify(e.path))], "拖拽鼠标");
+      pointer("drag", [e.app, input("str", JSON.stringify(e.path))], "拖拽鼠标");
       continue;
     }
     if (e.kind === "text" && e.app && window.processPlatform === "darwin") {

@@ -370,7 +370,7 @@ const modes = [
     name: "桌面操作",
     icon: "desktop_mac",
     hint:
-      platform === "darwin"
+      canReadText
         ? "点击、输入、滚动、拖拽"
         : "切换窗口、点击、快捷键",
   },
@@ -466,7 +466,7 @@ function describe(e) {
   if (e.kind === "wheel")
     return `滚轮 (${e.x}, ${e.y}) · 水平 ${Math.round(e.dx)}，垂直 ${Math.round(
       e.dy
-    )} 像素`;
+    )} ${platform === "win32" ? "滚轮单位" : "像素"}`;
   if (e.kind === "drag")
     return `拖拽 (${e.path[0].slice(0, 2).join(", ")}) → (${e.path
       .at(-1)
@@ -621,7 +621,7 @@ async function replay() {
     (e) => !e.skip && ["mouse", "drag", "wheel"].includes(e.kind)
   );
   if (
-    platform === "darwin" &&
+    canReadText &&
     coordinates.length &&
     !window.confirm(
       "选中动作包含 " +

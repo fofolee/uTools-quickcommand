@@ -257,6 +257,12 @@ public class AutomationManager
           }
           break;
 
+        case "wheel":
+        case "drag":
+          ReplayPointer(type, args);
+          Console.WriteLine("true");
+          break;
+
         case "click":
           ClickElement(GetTargetElement(args));
           break;
@@ -348,6 +354,56 @@ public class AutomationManager
       Console.Error.WriteLine(string.Format("Error: {0}", ex.Message));
       Environment.Exit(1);
     }
+  }
+
+  private static void ReplayPointer(string type, string[] args)
+  {
+    string expected = GetArgumentValue(args, "-expectedProcess", false);
+    string payload = GetArgumentValue(args, "-points", false);
+    if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(payload))
+      throw new Exception("请指定目标进程和鼠标动作");
+    var points = new JavaScriptSerializer().Deserialize<int[][]>(payload);
+    bool wheel = type == "wheel";
+    if (points == null || (wheel ? points.Length != 1 : points.Length < 2 || points.Length > 1000))
+      throw new Exception("鼠标动作长度无效");
+    int last = 0;
+    foreach (var point in points)
+    {
+      if (point == null || point.Length != (wheel ? 4 : 3) ||
+          (!wheel && (point[2] < last || point[2] > 55000)))
+        throw new Exception("请检查鼠标坐标和累计时间");
+      last = point[2];
+    }
+    IntPtr window = GetForegroundWindow();
+    uint pid;
+    GetWindowThreadProcessId(window, out pid);
+    using (var process = Process.GetProcessById((int)pid))
+      if (!String.Equals(expected, process.ProcessName, StringComparison.OrdinalIgnoreCase))
+        throw new Exception("当前前台进程与录制目标不符");
+    var first = points[0];
+    uint owner;
+    GetWindowThreadProcessId(WindowFromPoint(new Point { X = first[0], Y = first[1] }), out owner);
+    if (owner != pid || GetForegroundWindow() != window || !SetCursorPos(first[0], first[1]))
+      throw new Exception("鼠标起点不在目标窗口，请检查窗口位置");
+    if (wheel)
+    {
+      if (first[2] != 0) mouse_event(0x1000, 0, 0, unchecked((uint)first[2]), 0);
+      if (first[3] != 0) mouse_event(0x0800, 0, 0, unchecked((uint)first[3]), 0);
+      return;
+    }
+    var clock = Stopwatch.StartNew();
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    try
+    {
+      foreach (var point in points)
+      {
+        int delay = point[2] - (int)clock.ElapsedMilliseconds;
+        if (delay > 0) Thread.Sleep(delay);
+        if (GetForegroundWindow() != window || !SetCursorPos(point[0], point[1]))
+          throw new Exception("窗口已切换或鼠标移动失败，停止拖拽");
+      }
+    }
+    finally { mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0); }
   }
 
   private static AutomationElement GetTargetElement(string[] args)
@@ -728,7 +784,12 @@ public class AutomationManager
    示例: -condition ""name=确定;type=Button""");
   }
 
-  private static string GetArgumentValue(string[] args, string key, bool checkNextArg = true)
+  private static string GetArgumentValue(string[] args, string key)
+  {
+    return GetArgumentValue(args, key, true);
+  }
+
+  private static string GetArgumentValue(string[] args, string key, bool checkNextArg)
   {
     int index = Array.IndexOf(args, key);
     if (index >= 0)
@@ -1230,7 +1291,7 @@ public class AutomationManager
 
     return new ElementHierarchyInfo
     {
-      XPath = "/" + string.Join("/", path),
+      XPath = "/" + string.Join("/", path.ToArray()),
       WindowHandle = windowHandle
     };
   }

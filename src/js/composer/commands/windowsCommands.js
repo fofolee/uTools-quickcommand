@@ -547,6 +547,41 @@ export const windowsCommands = {
         },
       ],
     },
+    {
+      section: "窗口与控件",
+      value: "quickcomposer.windows.automation.wheel",
+      label: "滚动鼠标滚轮",
+      icon: "swap_vert",
+      asyncMode: "await",
+      description: "请保持目标进程在前台。Windows 滚轮通常每格 120 个单位，正值向右或向上。",
+      config: [
+        { ...expectedProcess, label: "目标进程名（不含 .exe）" },
+        ...["屏幕 X", "屏幕 Y", "水平增量", "垂直增量"].map((label, i) => ({
+          label,
+          component: "NumberInput",
+          min: -1000000,
+          max: 1000000,
+          defaultValue: i === 3 ? -120 : 0,
+        })),
+      ],
+    },
+    {
+      section: "窗口与控件",
+      value: "quickcomposer.windows.automation.drag",
+      label: "拖拽鼠标",
+      icon: "open_with",
+      asyncMode: "await",
+      description: "请保持目标进程在前台。每个点依次填写屏幕 X、Y 和累计毫秒数，最长 55 秒。",
+      config: [
+        { ...expectedProcess, label: "目标进程名（不含 .exe）" },
+        {
+          label: "拖拽路径（JSON）",
+          component: "VariableInput",
+          placeholder: "[[100,100,0],[300,200,500]]",
+          width: 12,
+        },
+      ],
+    },
     // automation
     {
       section: "窗口与控件",

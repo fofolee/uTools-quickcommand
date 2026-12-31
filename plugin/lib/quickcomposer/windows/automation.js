@@ -138,7 +138,22 @@ async function runAutomation(
   return { success: false, error };
 }
 
+async function replayPointer(type, app, points) {
+  if (!app?.trim()) throw Error("请指定目标进程");
+  const payload = JSON.stringify(points);
+  if (!Array.isArray(points) || payload.length > 30000)
+    throw Error("鼠标动作格式错误或路径过长");
+  await runCsharpFeature("automation", [
+    "-type", type, "-expectedProcess", app.trim(), "-points", payload,
+  ], { killPrevious: false });
+  return true;
+}
+
 module.exports = {
+  wheel: (app, x, y, dx, dy) =>
+    replayPointer("wheel", app, [[x, y, dx, dy].map(Number)]),
+  drag: (app, path) =>
+    replayPointer("drag", app, typeof path === "string" ? JSON.parse(path) : path),
   inspect: () => runAutomation("inspect"),
   inspectPosition: (position) =>
     runAutomation("inspect", null, null, null, {

@@ -35,7 +35,7 @@ class Recorder
 
     static void Emit(object action) { Console.WriteLine(Json.Serialize(action)); }
 
-    static void Click(bool right, string app, int pid, System.Drawing.Point p)
+    static object Click(bool right, string app, int pid, System.Drawing.Point p)
     {
         if (!right)
         {
@@ -47,15 +47,14 @@ class Recorder
                     !String.IsNullOrEmpty(el.Current.AutomationId) &&
                     el.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
                 {
-                    Emit(new { kind = "control", app, selector = el.Current.AutomationId });
-                    return;
+                    return new { kind = "control", app, selector = el.Current.AutomationId };
                 }
             }
             catch (ElementNotAvailableException) {}
             catch (InvalidOperationException) {}
             catch (COMException) {}
         }
-        Emit(new { kind = "mouse", button = right ? "RightClick" : "Click", x = p.X, y = p.Y });
+        return new { kind = "mouse", button = right ? "RightClick" : "Click", x = p.X, y = p.Y };
     }
 
     // The low bit can remain set after a short tap. Keep only held keys in
@@ -87,6 +86,98 @@ class Recorder
         return text != null && text.Length <= 4096 ? el : null;
     }
 
+    // Only active for the lifetime of the visible recording session. Raw keyboard
+    // packets provide release pulses, never character data or a history of keys.
+    sealed class InputSignals : NativeWindow, IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Device { public ushort Page, Usage; public uint Flags; public IntPtr Target; }
+        [DllImport("user32.dll")]
+        static extern bool RegisterRawInputDevices(Device[] devices, uint count, uint size);
+        [DllImport("user32.dll")]
+        static extern uint GetRawInputData(IntPtr packet, uint command, [Out] byte[] data, ref uint size, uint header);
+        readonly byte[] packet = new byte[64];
+        public int Releases;
+        public readonly Queue<object> Wheels = new Queue<object>();
+        public string App;
+        public IntPtr Window;
+
+        public InputSignals()
+        {
+            CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
+            var devices = new[] {
+                new Device { Page = 1, Usage = 6, Flags = 0x100, Target = Handle },
+                new Device { Page = 1, Usage = 2, Flags = 0x100, Target = Handle }
+            };
+            if (!RegisterRawInputDevices(devices, 2, (uint)Marshal.SizeOf(typeof(Device))))
+                Emit(new { kind = "notice", message = "无法接收底层输入事件，已回退轮询。滚轮录制不可用。" });
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x00FF && Window != IntPtr.Zero && Window == GetForegroundWindow())
+            {
+                int header = 8 + IntPtr.Size * 2;
+                uint size = (uint)packet.Length;
+                uint read = GetRawInputData(m.LParam, 0x10000003, packet, ref size, (uint)header);
+                if (read != uint.MaxValue && read >= header + 8)
+                {
+                    int type = BitConverter.ToInt32(packet, 0);
+                    if (type == 1)
+                    {
+                        if ((packet[header + 2] & 1) != 0) Releases++; // RI_KEY_BREAK
+                    }
+                    else if (type == 0)
+                    {
+                        int flags = BitConverter.ToUInt16(packet, header + 4);
+                        if ((flags & 0x2AA) != 0) Releases++; // mouse button up
+                        if ((flags & 0xC00) != 0)
+                        {
+                            int delta = BitConverter.ToInt16(packet, header + 6);
+                            var point = Cursor.Position;
+                            Wheels.Enqueue(new { kind = "wheel", app = App, x = point.X, y = point.Y,
+                                dx = (flags & 0x800) != 0 ? delta : 0, dy = (flags & 0x400) != 0 ? delta : 0 });
+                        }
+                    }
+                }
+                Array.Clear(packet, 0, packet.Length);
+            }
+            base.WndProc(ref m);
+        }
+        public void Dispose() { DestroyHandle(); }
+    }
+
+    sealed class MousePress
+    {
+        readonly List<int[]> path = new List<int[]>();
+        readonly long start;
+        readonly object click;
+        readonly string app;
+
+        public MousePress(string owner, int pid, System.Drawing.Point point, long now)
+        {
+            start = now;
+            app = owner;
+            click = Click(false, owner, pid, point);
+            path.Add(new[] { point.X, point.Y, 0 });
+        }
+        public void Move(System.Drawing.Point point, long now, bool finish)
+        {
+            int elapsed = (int)Math.Min(55000, now - start);
+            var last = path[path.Count - 1];
+            if (path.Count == 1 && Math.Abs(point.X - last[0]) < 4 && Math.Abs(point.Y - last[1]) < 4) return;
+            if (!finish && (elapsed - last[2] < 15 || path.Count >= 999 ||
+                (point.X == last[0] && point.Y == last[1]))) return;
+            path.Add(new[] { point.X, point.Y, elapsed });
+        }
+        public bool Finish()
+        {
+            if (path.Count == 1) Emit(click);
+            else Emit(new { kind = "drag", app, path });
+            return path.Count > 1;
+        }
+    }
+
     // Only observe the selected edit control. UIA callbacks can arrive on another
     // thread, so they only request a read; never use the event's raw value.
     sealed class TextTracker
@@ -94,8 +185,46 @@ class Recorder
         AutomationElement field;
         System.Drawing.Point? point;
         readonly AutomationPropertyChangedEventHandler changed;
-        bool subscribed, waitingForClear;
-        int dirty, fieldId;
+        bool subscribed, waitingForClear, autoFocus;
+        int dirty, fieldId, retry;
+        static readonly int[] Delays = { 30, 80, 150, 300 };
+        long releasedAt = -1, enterUntil;
+        bool pendingEnter;
+        public bool PendingEnter { get { return pendingEnter; } }
+        public void BeginEnter(long now)
+        {
+            pendingEnter = true;
+            enterUntil = now + 2000;
+        }
+
+        public void Release(IntPtr window, int pid, long now)
+        {
+            // A slow web view can expose its focused edit after the original
+            // click probe expired. Retry only at the selected location.
+            if (field == null && now >= armUntil)
+            {
+                if (!point.HasValue) return;
+                armUntil = now + 320;
+            }
+            releasedAt = now;
+            retry = 0;
+            activeUntil = now + 320;
+            nextRead = 0;
+            Sample(window, pid, now, false);
+        }
+
+        public void Tick(IntPtr window, int pid, long now)
+        {
+            if (releasedAt >= 0 && retry < Delays.Length && now - releasedAt >= Delays[retry])
+            {
+                nextRead = 0;
+                retry++;
+            }
+            if (pendingEnter && !Down(Keys.Enter)) enterUntil = Math.Min(enterUntil, now + 320);
+            Sample(window, pid, now, pendingEnter && now >= enterUntil);
+            if (pendingEnter && now >= enterUntil) Reset();
+        }
+
         string previous = "";
         long armUntil, nextRead, activeUntil, lostAt = -1;
         LastInput input = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
@@ -109,6 +238,9 @@ class Recorder
 
         public void Reset()
         {
+            if (pendingEnter) Emit(new { kind = "key", key = "enter", mods = new string[0] });
+            pendingEnter = false;
+            releasedAt = -1;
             if (subscribed)
             {
                 try { Automation.RemoveAutomationPropertyChangedEventHandler(field, changed); }
@@ -125,6 +257,7 @@ class Recorder
 
         public void Arm(long now, System.Drawing.Point? click)
         {
+            autoFocus = !click.HasValue;
             point = click;
             armUntil = now + 3000;
             nextRead = now + (click.HasValue ? 0 : 45);
@@ -156,6 +289,9 @@ class Recorder
                     return;
                 }
                 lostAt = -1;
+                // Auto-focus must never import pre-existing content or add a
+                // password step merely because a window became active.
+                if (field == null && autoFocus && value != "") return;
                 if (value == null)
                 {
                     Reset();
@@ -165,6 +301,7 @@ class Recorder
                 if (field == null)
                 {
                     field = focused;
+                    autoFocus = false;
                     point = null;
                     armUntil = 0;
                     fieldId++;
@@ -180,6 +317,12 @@ class Recorder
                 }
                 if (waitingForClear) { waitingForClear = value.Length != 0; return; }
                 if (previous == value) return;
+                if (pendingEnter)
+                {
+                    // A cleared field indicates submission, not an empty replacement.
+                    if (value.Length == 0) return;
+                    if (!value.EndsWith("\n") && !value.EndsWith("\r")) pendingEnter = false;
+                }
                 previous = value;
                 Emit(new { kind = "text", selector = "field" + fieldId, value });
             }
@@ -190,6 +333,12 @@ class Recorder
     }
 
     static void Record(Process parent, bool textEnabled)
+    {
+        using (var signals = new InputSignals())
+            RecordLoop(parent, textEnabled, signals);
+    }
+
+    static void RecordLoop(Process parent, bool textEnabled, InputSignals signals)
     {
         var navigation = new[] { Keys.Tab, Keys.Enter, Keys.Escape, Keys.Left, Keys.Up, Keys.Right, Keys.Down };
         var shortcuts = new[] { Keys.A, Keys.C, Keys.V, Keys.X, Keys.Z, Keys.S, Keys.F };
@@ -206,14 +355,33 @@ class Recorder
         string app = "";
         int pid = 0;
         var tracker = new TextTracker();
+        MousePress press = null;
         while (!parent.HasExited)
         {
             var handle = GetForegroundWindow();
             bool changed = handle != last;
             last = handle;
-            if (changed) { tracker.Reset(); app = Owner(handle, out pid); }
+            if (changed)
+            {
+                if (press != null) { press.Finish(); press = null; }
+                tracker.Reset();
+                app = Owner(handle, out pid);
+            }
             bool skip = app.Length == 0 || app.IndexOf("utools", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (changed && !skip) Emit(new { kind = "focus", app, windowId = handle.ToInt64() });
+            if (changed && !skip)
+            {
+                Emit(new { kind = "focus", app, windowId = handle.ToInt64() });
+                if (textEnabled) tracker.Arm(time.ElapsedMilliseconds, null);
+            }
+            signals.Window = skip ? IntPtr.Zero : handle;
+            signals.App = app;
+            Application.DoEvents();
+            if (GetForegroundWindow() != handle)
+            {
+                signals.Releases = 0;
+                signals.Wheels.Clear();
+                continue;
+            }
             current.Clear();
             mods.Clear();
             if (Down(Keys.ControlKey)) mods.Add("control");
@@ -225,19 +393,41 @@ class Recorder
                     var point = Cursor.Position;
                     tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
                     tracker.Reset();
+                    if (press != null) { press.Finish(); press = null; }
                     if (textEnabled && key == Keys.LButton)
                     {
                         tracker.Arm(time.ElapsedMilliseconds, point);
                     }
-                    Click(key == Keys.RButton, app, pid, point);
+                    if (key == Keys.LButton) press = new MousePress(app, pid, point, time.ElapsedMilliseconds);
+                    else Emit(Click(true, app, pid, point));
                 }
-            if (!skip) tracker.Sample(handle, pid, time.ElapsedMilliseconds, false);
+            if (press != null)
+            {
+                bool up = !current.Contains(Keys.LButton);
+                press.Move(Cursor.Position, time.ElapsedMilliseconds, up);
+                if (up)
+                {
+                    if (press.Finish()) tracker.Reset();
+                    press = null;
+                }
+            }
+            while (signals.Wheels.Count != 0) Emit(signals.Wheels.Dequeue());
             // Drain skipped events too so a shortcut in uTools cannot leak into the next window.
             foreach (var key in allowed)
             {
                 if (Pressed(key, previous, current) && !skip &&
                     (mods.Contains("control") || Array.IndexOf(navigation, key) >= 0))
                 {
+                    if (tracker.PendingEnter)
+                    {
+                        tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
+                        if (tracker.PendingEnter) tracker.Reset();
+                    }
+                    if (key == Keys.Enter && mods.Count == 0 && tracker.Tracking)
+                    {
+                        tracker.BeginEnter(time.ElapsedMilliseconds);
+                        continue;
+                    }
                     if (key == Keys.Tab || key == Keys.Enter || key == Keys.Escape)
                     {
                         tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
@@ -253,6 +443,13 @@ class Recorder
                     Emit(new { kind = "key", key = key == Keys.Enter ? "enter" : key.ToString().ToLowerInvariant(), mods });
                 }
             }
+            if (!skip && textEnabled && press == null)
+            {
+                for (int i = 0; i < signals.Releases; i++)
+                    tracker.Release(handle, pid, time.ElapsedMilliseconds);
+                tracker.Tick(handle, pid, time.ElapsedMilliseconds);
+            }
+            signals.Releases = 0;
             var swap = previous;
             previous = current;
             current = swap;
