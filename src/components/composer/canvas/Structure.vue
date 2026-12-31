@@ -43,10 +43,32 @@
         }}。
       </div>
     </template>
-    <Binding v-if="n.kind === 'switch'" label="选择依据" v-model="n.input" />
+    <template v-if="classify">
+      <div class="line">
+        <b>分类模型</b><q-space /><ModelPicker
+          embedded
+          :model-value="{ configId: n.modelId }"
+          @update:model-value="n.modelId = $event.configId"
+        />
+      </div>
+      <Binding
+        label="待分类内容"
+        multiline
+        placeholder="输入文本，或引用上游结果"
+        v-model="n.input"
+      />
+      <small
+        >按名称和描述选择一个分类。没有匹配时走「其他」，请求失败可用异常处理捕获。</small
+      >
+    </template>
+    <Binding
+      v-else-if="n.kind === 'switch'"
+      label="选择依据"
+      v-model="n.input"
+    />
     <section class="lane stack" v-for="(s, i) in n.sections" :key="s.id">
       <div class="line">
-        <b>{{ s.label }}</b
+        <b>{{ classify && s.match ? "分类 " + (i + 1) : s.label }}</b
         ><q-space /><button
           class="danger"
           v-if="canRemove(s)"
@@ -56,8 +78,32 @@
         </button>
       </div>
       <Rule v-if="s.test" :model-value="s.test" />
-      <Binding v-if="s.match" label="等于" v-model="s.match" />
-      <label v-if="n.kind === 'switch'" class="line"
+      <template v-if="classify && s.match">
+        <input
+          v-model="s.label"
+          :aria-label="'分类名称 ' + (i + 1)"
+          placeholder="分类名称"
+        />
+        <small
+          class="danger"
+          v-if="
+            !s.label.trim() ||
+            n.sections.some(
+              (other) =>
+                other.id !== s.id && other.label.trim() === s.label.trim()
+            )
+          "
+          >分类名称不能为空或重复</small
+        >
+        <textarea
+          v-model="s.match.value"
+          :aria-label="'分类描述 ' + (i + 1)"
+          rows="2"
+          placeholder="描述哪些内容属于这一类（可选）"
+        />
+      </template>
+      <Binding v-else-if="s.match" label="等于" v-model="s.match" />
+      <label v-if="!classify && n.kind === 'switch'" class="line"
         ><input
           type="checkbox"
           v-model="s.fallthrough"
@@ -79,7 +125,7 @@
       v-if="['branch', 'switch'].includes(n.kind)"
       @click="add"
     >
-      ＋ 添加分支
+      ＋ 添加{{ classify ? "分类" : "分支" }}
     </button>
     <button
       v-if="n.kind === 'branch' && n.sections.every((s) => s.test)"
@@ -108,11 +154,18 @@
 </template>
 <script setup>
 import { ref, inject, computed } from "vue";
-import { literal, condition, section, results } from "js/composer/core/document";
+import {
+  literal,
+  condition,
+  section,
+  results,
+} from "js/composer/core/document";
+import ModelPicker from "components/ai/models/ModelPicker.vue";
 import Binding from "./Binding.vue";
 import Rule from "./Rule.vue";
 const props = defineProps({ draft: Object });
 const n = computed(() => props.draft);
+const classify = computed(() => n.value.op === "quickcommand.classifyAI");
 defineEmits(["enter"]);
 const pending = ref(null),
   upstream = inject("upstream");
@@ -149,6 +202,7 @@ function available(s) {
 }
 function canRemove(s) {
   const n = props.draft;
+  if (classify.value) return !!s.match && n.sections.length > 2;
   return n.kind === "branch"
     ? s.test
       ? n.sections.filter((x) => x.test).length > 1
@@ -162,6 +216,11 @@ function add() {
     (conditional ? "条件 " : "选项 ") +
       (1 + n.sections.filter((s) => s.match || s.test).length)
   );
+  if (classify.value) {
+    let k = n.sections.length;
+    while (n.sections.some((s) => s.label === "分类 " + k)) k++;
+    next.label = "分类 " + k;
+  }
   if (conditional) next.test = condition();
   else next.match = literal("");
   const i = n.sections.findIndex((s) => !s.match && !s.test);

@@ -1,5 +1,5 @@
 import { commandCategories, menuCategories } from "./commands";
-import { control, node, port, literal, copy } from "./core/document";
+import { control, node, port, literal, copy, section } from "./core/document";
 import { fromOption } from "./core/legacy";
 const registry = new Map(),
   aliases = new Map();
@@ -72,6 +72,17 @@ export function defaults(def, op) {
   );
 }
 export function create(value, flows) {
+  if (value === "quickcommand.classifyAI") {
+    const n = control("switch");
+    n.op = value;
+    n.label = lookup(value).label;
+    n.sections = [
+      { ...section("问题反馈"), match: literal("描述故障、报错或异常行为") },
+      { ...section("功能建议"), match: literal("请求新功能或改进现有体验") },
+      section("其他"),
+    ];
+    return n;
+  }
   if (value === "@code")
     return node("code", "JavaScript", {
       input: literal("  你好，世界  "),
@@ -105,6 +116,14 @@ export function create(value, flows) {
         d.outputs?.label
     );
   const label = menuById.get(d.value)?.def.label || d.label;
+  if (value === "quickcommand.locateAI") {
+    common.fields = Object.entries(d.outputs.structure).map(
+      ([path, field]) => ({
+        ...port(field.label),
+        path,
+      })
+    );
+  }
   if (d.component)
     return node("extension", label, {
       ...common,
@@ -118,7 +137,7 @@ export const basicKinds = ["@set", "@log", "@return", "@code"];
 export function categoryPath(n) {
   if (n.kind === "call") return "调用子流程";
   const builtin = primitives.find((p) => p.value === "@" + n.kind);
-  if (builtin)
+  if (builtin && !n.op)
     return (
       (basicKinds.includes(builtin.value) ? "基础" : "逻辑控制") +
       " › " +

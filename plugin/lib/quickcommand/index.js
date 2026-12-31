@@ -282,4 +282,5 @@ if (process.platform !== "linux") {
   };
 }
 
+Object.assign(quickcommand, require("../ai/composerTools").createAITools(quickcommand, window));
 module.exports = quickcommand;

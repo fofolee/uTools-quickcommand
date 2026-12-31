@@ -91,6 +91,17 @@ async function captureLinuxScreen() {
 
 // 统一的截图接口
 async function captureFullScreen() {
+  const host = globalThis.window?.utools;
+  if (typeof host?.captureDisplay === "function") {
+    // 找图和 AI 定位均以主屏幕为坐标系，只请求这一块屏幕。
+    const displayId = host.getPrimaryDisplay().id;
+    const captures = await host.captureDisplay({ displayId });
+    const entry = captures.find(({ display }) => display.id === displayId);
+    const url = entry?.image?.toDataURL();
+    if (!url || url === "data:,") throw Error("未能获取主屏幕截图");
+    return url;
+  }
+
   if (process.platform === "darwin") {
     return await captureMacScreen();
   } else if (process.platform === "win32") {

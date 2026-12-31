@@ -332,6 +332,17 @@ export async function editFlows(
   async function insert(spec, list, f, catalog, depth, index = list.length) {
     if (!spec?.op) throw Error("插入节点需要 node.op");
     const n = catalog.create(spec.op);
+    if (spec.op === "quickcommand.classifyAI" && Array.isArray(spec.sections)) {
+      // 创建时用指定分类替换示例，始终保留兜底出口。更新时保留原分支及其节点。
+      const categories = spec.sections.filter((s) => s.match !== undefined);
+      if (
+        !categories.length ||
+        categories.some((s, i) => s !== spec.sections[i])
+      )
+        throw Error("请为每个分类填写 match 描述，仅最后的其他分支可省略");
+      n.sections = categories.map((_, i) => section("分类 " + (i + 1)));
+      n.sections.push(section("其他"));
+    }
     list.splice(index, 0, n);
     await configure(n, spec, f, catalog, depth);
   }

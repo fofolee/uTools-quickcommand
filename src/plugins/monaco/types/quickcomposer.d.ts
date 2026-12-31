@@ -488,19 +488,17 @@ interface quickcomposerApi {
     ): void;
 
     /**
-     * 屏幕找图
-     * @param options 找图选项
-     * @param options.image 图片路径或base64
-     * @param options.region 查找区域 [x, y, width, height]
-     * @param options.confidence 相似度 0-1
-     * @param options.timeout 超时时间(毫秒)
+     * 在屏幕上精确匹配图片，返回左上角坐标和宽高，未找到返回 null。
+     * @param image 图片 Data URL
+     * @param options 找到后的鼠标行为，默认仅定位
      */
-    findImage(options: {
-      image: string;
-      region?: [number, number, number, number];
-      confidence?: number;
-      timeout?: number;
-    }): Promise<{ x: number; y: number } | null>;
+    findImage(
+      image: string,
+      options?: {
+        mouseAction?: "none" | "move" | "click" | "dblclick" | "rightclick";
+        threshold?: 1;
+      }
+    ): Promise<{ x: number; y: number; width: number; height: number } | null>;
 
     /**
      * 屏幕取色

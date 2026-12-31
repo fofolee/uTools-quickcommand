@@ -1,3 +1,4 @@
+const { targetAction } = require("./targetAction");
 const { nativeImage } = require("electron");
 const { captureScreen } = require("./screenCapture");
 
@@ -89,7 +90,12 @@ async function findImage(subDataURL, options = {}) {
           width: Math.round(subSize.width / displayScale),
           height: Math.round(subSize.height / displayScale),
         };
-        clickImage(position, options.mouseAction);
+        await targetAction(
+          window.utools,
+          options.mouseAction,
+          Math.round(position.x + position.width / 2),
+          Math.round(position.y + position.height / 2)
+        );
         return position;
       }
     }
@@ -97,25 +103,5 @@ async function findImage(subDataURL, options = {}) {
 
   return null;
 }
-
-const clickImage = (position, mouseAction) => {
-  const centerX = Math.round(position.x + position.width / 2);
-  const centerY = Math.round(position.y + position.height / 2);
-
-  // 根据配置执行鼠标动作
-  switch (mouseAction) {
-    case "none":
-      break;
-    case "click":
-      window.utools.simulateMouseClick(centerX, centerY);
-      break;
-    case "dblclick":
-      window.utools.simulateMouseDoubleClick(centerX, centerY);
-      break;
-    case "rightclick":
-      window.utools.simulateMouseRightClick(centerX, centerY);
-      break;
-  }
-};
 
 module.exports = { findImage };

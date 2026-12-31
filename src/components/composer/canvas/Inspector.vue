@@ -46,6 +46,7 @@
           :draft="n"
           @enter="$emit('enter', $event)"
         />
+        <LocateAI v-else-if="n.op === 'quickcommand.locateAI'" :draft="n" />
         <Operation
           v-else-if="['extension', 'task'].includes(n.kind)"
           :draft="n"
@@ -195,6 +196,7 @@ import Trace from "./Trace.vue";
 import { ref, computed, inject, watch, provide } from "vue";
 import { port, literal } from "js/composer/core/document";
 import { lookup } from "js/composer/catalog";
+import LocateAI from "./LocateAI.vue";
 import Structure from "./Structure.vue";
 import Operation from "./Operation.vue";
 import Binding from "./Binding.vue";

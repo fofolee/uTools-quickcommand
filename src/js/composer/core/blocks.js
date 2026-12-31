@@ -1,5 +1,12 @@
 import * as t from "@babel/types";
-import { value, test, identifier as ident, declare, assign } from "./ast.js";
+import {
+  expr,
+  value,
+  test,
+  identifier as ident,
+  declare,
+  assign,
+} from "./ast.js";
 
 export function structure(n, ports, sequence, probe, checkpoint) {
   const input = (v, label) => (probe ? probe(n.id, "input", label, v) : v);
@@ -46,18 +53,55 @@ export function structure(n, ports, sequence, probe, checkpoint) {
       }
       return [other];
     }
-    case "switch":
+    case "switch": {
+      const classify = n.op === "quickcommand.classifyAI";
+      let selector = read(n.input);
+      if (classify) {
+        const labels = new Set(["其他", sections.at(-1)?.label.trim()]);
+        if (sections.length < 2 || sections.at(-1).match)
+          throw Error("AI 分类需要至少一个类别和其他分支");
+        const choices = sections.slice(0, -1).map((s) => {
+          const label = s.label.trim();
+          if (!label || labels.has(label))
+            throw Error("分类名称不能为空或重复");
+          labels.add(label);
+          if (s.match?.type !== "literal" || typeof s.match.value !== "string")
+            throw Error("请填写分类描述文本");
+          return { label, description: s.match.value };
+        });
+        selector = input(
+          t.awaitExpression(
+            t.callExpression(expr("quickcommand.classifyAI"), [
+              selector,
+              t.valueToNode(choices),
+              t.valueToNode(n.modelId ?? ""),
+            ])
+          ),
+          "分类编号"
+        );
+      }
       return [
         t.switchStatement(
-          read(n.input),
-          sections.map((s) => {
+          selector,
+          sections.map((s, i) => {
             const lines = body(s).body;
-            if (!s.fallthrough && !t.isBreakStatement(lines.at(-1)))
+            if (
+              (classify || !s.fallthrough) &&
+              !t.isBreakStatement(lines.at(-1))
+            )
               lines.push(t.breakStatement());
-            return t.switchCase(s.match ? read(s.match) : null, lines);
+            return t.switchCase(
+              s.match
+                ? classify
+                  ? t.numericLiteral(i + 1)
+                  : read(s.match)
+                : null,
+              lines
+            );
           })
         ),
       ];
+    }
     case "guard": {
       const find = (role) => sections.find((s) => s.role === role);
       const handler = find("catch"),

@@ -485,6 +485,8 @@ function buildCompartmentContext({
     qcApi.enterData = extraVars.enterData;
     qcApi.payload = extraVars.enterData.payload;
   }
+  if (qcApi.askAI)
+    Object.assign(qcApi, require("../ai/composerTools").createAITools(qcApi, sandbox));
   sandbox.quickcommand = qcApi;
 
   return sandbox;

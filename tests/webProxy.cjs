@@ -944,6 +944,7 @@ async function main() {
     assert.equal(counter.n, 11);
     await require("./webEnvironment.cjs")(browser, origin);
     await require("./webCommon.cjs")(browser, origin);
+    await require("./webAITools.cjs")(browser, origin);
     await checkExamples(browser);
     await checkNotes(browser);
     await checkCanvas(browser);

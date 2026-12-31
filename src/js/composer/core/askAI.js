@@ -58,6 +58,15 @@ function modelRef(config, ids) {
 
 // 旧版和画布版各自保存了表单与执行代码。加载时同步清理，分享直接使用命令本身。
 export function normalizeAINode(n, ids) {
+  if (n.op === "quickcommand.classifyAI") {
+    n.modelId = modelRef({ configId: n.modelId }, ids).configId ?? "";
+    return;
+  }
+  if (n.op === "quickcommand.locateAI" && n.inputs?.[3]?.type === "literal") {
+    n.inputs[3].value =
+      modelRef({ configId: n.inputs[3].value }, ids).configId ?? "";
+    return;
+  }
   if (
     n.op !== "quickcommand.askAI" &&
     n.value !== "quickcommand.askAI" &&

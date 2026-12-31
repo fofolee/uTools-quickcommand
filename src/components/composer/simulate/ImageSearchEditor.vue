@@ -1,109 +1,54 @@
 <template>
-  <div class="image-search-editor">
-    <div class="row q-col-gutter-sm">
-      <!-- 图片预览区域 -->
-      <div class="col-12 col-sm-8">
-        <div
-          class="image-preview q-pa-md"
-          :class="{ 'has-image': !!argvs.imagePreview }"
-          @click="triggerImageUpload"
-          @paste="handlePaste"
-          tabindex="0"
-        >
-          <template v-if="argvs.imagePreview">
-            <img :src="argvs.imagePreview" class="preview-image" />
-            <q-btn
-              round
-              flat
-              dense
-              icon="close"
-              class="remove-image"
-              @click.stop="clearImage"
-            >
-              <q-tooltip>移除图片</q-tooltip>
-            </q-btn>
-          </template>
-          <template v-else>
-            <div class="upload-placeholder">
-              <q-icon name="add_photo_alternate" size="48px" color="grey-6" />
-              <div class="text-grey-6 q-mt-sm">点击上传或粘贴图片</div>
-            </div>
-          </template>
-        </div>
-      </div>
-
-      <!-- 配置区域 -->
-      <div class="col-12 col-sm-4">
-        <div class="row">
-          <!-- 截图按钮 -->
-          <div class="col-12">
-            <q-btn
-              outline
-              color="primary"
-              class="full-width"
-              @click="getImgByCaptureScreen"
-            >
-              <q-icon name="crop" class="q-mr-sm" />
-              截图查找
-            </q-btn>
-          </div>
-
-          <!-- 匹配阈值设置 -->
-          <div class="col-12">
-            <NumberInput
-              v-if="false"
-              :model-value="argvs.threshold"
-              @update:model-value="updateArgvs('threshold', $event)"
-              label="匹配阈值"
-              :min="0"
-              :max="1"
-              :step="0.1"
-              class="border-primary"
-              :command="{
-                icon: 'tune',
-              }"
-            />
-          </div>
-
-          <!-- 鼠标动作选择 -->
-          <div class="col-12">
-            <ButtonGroup
-              :is-collapse="false"
-              :model-value="argvs.mouseAction"
-              @update:model-value="updateArgvs('mouseAction', $event)"
-              :options="mouseActionOptions"
-              label="找到后"
-              class="border-primary"
-            >
-            </ButtonGroup>
-          </div>
-        </div>
-      </div>
+  <div class="stack image-search-editor">
+    <div class="line">
+      <b>目标图片</b><q-space />
+      <button class="jump" @click="getImgByCaptureScreen">
+        <q-icon name="crop" /> 框选截图
+      </button>
     </div>
-
-    <!-- 隐藏的文件上传input -->
+    <div
+      class="image-preview"
+      tabindex="0"
+      role="button"
+      aria-label="选择目标图片"
+      @click="triggerImageUpload"
+      @paste="handlePaste"
+      @keydown.enter.self.prevent="triggerImageUpload"
+      @keydown.space.self.prevent="triggerImageUpload"
+    >
+      <template v-if="argvs.imagePreview">
+        <img :src="argvs.imagePreview" alt="目标图片预览" />
+        <button class="remove" aria-label="移除图片" @click.stop="clearImage">
+          <q-icon name="close" />
+        </button>
+      </template>
+      <template v-else>
+        <q-icon name="add_photo_alternate" size="32px" />
+        <b>点击上传或粘贴图片</b>
+        <small>建议截取清晰、独特且不变的区域</small>
+      </template>
+    </div>
+    <small>在主屏幕上逐像素匹配，图片大小和颜色需与屏幕一致。</small>
+    <TargetAction
+      :model-value="argvs.mouseAction"
+      @update:model-value="updateArgvs('mouseAction', $event)"
+    />
+    <small>找到时返回左上角坐标和宽高，未找到时返回 null。</small>
     <input
-      type="file"
       ref="fileInput"
+      type="file"
       accept="image/*"
-      style="display: none"
+      hidden
       @change="handleFileUpload"
     />
   </div>
 </template>
-
 <script>
 import { defineComponent } from "vue";
-import NumberInput from "components/composer/common/NumberInput.vue";
-import ButtonGroup from "components/composer/common/ButtonGroup.vue";
-
+import TargetAction from "./TargetAction.vue";
 export default defineComponent({
   name: "ImageSearchEditor",
-  components: {
-    NumberInput,
-    ButtonGroup,
-  },
-
+  components: { TargetAction },
   props: {
     modelValue: {
       type: Object,
@@ -115,12 +60,6 @@ export default defineComponent({
 
   data() {
     return {
-      mouseActionOptions: [
-        { label: "不处理", value: "none" },
-        { label: "单击", value: "click" },
-        { label: "双击", value: "dblclick" },
-        { label: "右击", value: "rightclick" },
-      ],
       defaultArgvs: {
         imagePreview: "",
         threshold: 1,
@@ -151,6 +90,7 @@ export default defineComponent({
     // 处理文件上传
     async handleFileUpload(event) {
       const file = event.target.files[0];
+      event.target.value = "";
       if (file) {
         try {
           const reader = new FileReader();
@@ -181,11 +121,9 @@ export default defineComponent({
       }
     },
 
-    // 从剪贴板读取
+    // 框选模板无需改写用户的剪贴板。
     async getImgByCaptureScreen() {
-      const img = await quickcomposer.simulate.captureScreenToClipboard({
-        type: "area",
-      });
+      const img = await quickcomposer.simulate.captureScreen("area");
       if (!img) return;
       this.updateArgvs("imagePreview", img);
     },
@@ -197,15 +135,17 @@ export default defineComponent({
 
     // 更新值
     generateCode(argvs = this.argvs) {
-      const imageData = argvs.imagePreview.split(",")[1] || "";
-      const config = {
-        imageData,
-        threshold: argvs.threshold,
-        mouseAction: argvs.mouseAction,
-      };
-
-      // 生成代码
-      return `${this.modelValue.value}("data:image/png;base64,${config.imageData}", { threshold: ${config.threshold}, mouseAction: "${config.mouseAction}" })`;
+      return (
+        this.modelValue.value +
+        "(" +
+        JSON.stringify(argvs.imagePreview || "") +
+        ", " +
+        JSON.stringify({
+          threshold: argvs.threshold ?? 1,
+          mouseAction: argvs.mouseAction || "none",
+        }) +
+        ")"
+      );
     },
 
     updateModelValue(argvs) {
@@ -223,63 +163,40 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.image-search-editor {
-  width: 100%;
-}
-
 .image-preview {
-  border: 2px dashed var(--q-primary);
-  border-radius: 8px;
+  position: relative;
   display: flex;
-  max-height: 138px;
-  min-height: 138px;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
-  position: relative;
+  gap: 6px;
+  min-height: 148px;
+  background: var(--base);
+  border: 1px dashed var(--wire);
+  border-radius: 12px;
+  padding: 12px;
   cursor: pointer;
-  outline: none;
-  transition: all 0.3s ease;
 }
-
-.image-preview:hover {
-  border-color: var(--q-primary);
-  background: rgba(var(--q-primary), 0.03);
+.image-preview:hover,
+.image-preview:focus-visible {
+  border-color: var(--blue);
+  background: var(--soft);
 }
-
-.image-preview.has-image {
-  border-style: solid;
-  padding: 4px;
+.image-preview > .q-icon {
+  color: var(--blue);
 }
-
-.preview-image {
+.image-preview img {
   max-width: 100%;
-  max-height: 120px;
+  max-height: 168px;
   object-fit: contain;
 }
-
-.remove-image {
+.image-preview .remove {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  background: rgba(0, 0, 0, 0.5);
-  color: white;
-}
-
-.remove-image:hover {
-  background: rgba(0, 0, 0, 0.7);
-}
-
-.upload-placeholder {
-  text-align: center;
-}
-
-/* 暗色模式适配 */
-:deep(.dark) .image-preview:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.border-primary {
-  border: 1px solid var(--q-primary);
-  border-radius: 4px;
+  right: 6px;
+  top: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 4px;
 }
 </style>

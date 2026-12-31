@@ -117,6 +117,10 @@ module.exports = async function checkCanvasAgent(browser, origin) {
       "quickcomposer.file.operation": {
         argvs: { filePath: "/tmp/test", content: "hello" },
       },
+      "quickcommand.classifyAI": { input: "搜索框无响应", sections: [
+        {label:"问题",match:"故障或报错"}, {label:"其他"},
+      ] },
+      "quickcommand.locateAI": { args: ["搜索框", "region", {x:10,y:20,width:200,height:100}] },
       "quickcommand.askAI": { argvs: { content: { prompt: "hi" } } },
       "quickcommand.runCode": {
         argvs: { language: "python", code: "print('hello')", args: ["test"] },

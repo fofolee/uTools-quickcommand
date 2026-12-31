@@ -103,6 +103,8 @@ export function describeNode(n, names = new Map(), operation, commands = {}) {
       .filter(Boolean);
     return args.length ? "传入 " + args.join("、") : "调用子流程";
   }
+  if (n.op === "quickcommand.locateAI")
+    return show(n.inputs[0]) || "描述要定位的元素";
   if (n.kind === "task") {
     const inputs = n.inputs || [];
     if (

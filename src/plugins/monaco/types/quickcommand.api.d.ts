@@ -942,6 +942,25 @@ interface quickcommandApi {
     }
   ): void;
 
+  /** 选择匹配的分类，编号从 1 开始，0 表示其他。 */
+  classifyAI(
+    input: unknown,
+    categories: { label: string; description?: string }[],
+    model?: string | number
+  ): Promise<number>;
+
+  /** 将所选范围的图片交给视觉模型定位。传入图片时仅返回图片坐标。 */
+  locateAI(
+    target: string,
+    range?: "screen" | "window" | "region" | "image",
+    source?: string | { x: number; y: number; width: number; height: number },
+    model?: string | number,
+    mouseAction?: "none" | "move" | "click" | "dblclick" | "rightclick"
+  ): Promise<
+    | { found: false; x: null; y: null; rect: null }
+    | { found: true; x: number; y: number; rect: { x: number; y: number; width: number; height: number } }
+  >;
+
   /**
    * 与 AI 进行问答
    * @param content 对话内容
