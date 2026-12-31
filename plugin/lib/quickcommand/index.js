@@ -154,6 +154,10 @@ const quickcommand = {
   },
 
   // 唤醒 uTools
+  focusPlugin() {
+    if (utools.getWindowType() === "main") utools.showMainWindow();
+    window.focus();
+  },
   wakeUtools: function () {
     let uToolsPath = window.utools.isMacOs()
       ? process.execPath.replace(/\/Frameworks\/.*/, "/MacOS/uTools")

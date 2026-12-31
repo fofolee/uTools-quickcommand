@@ -43,7 +43,6 @@ document.addEventListener("DOMContentLoaded", () => {
         const inputContainer = document.getElementById("input-container");
         inputContainer.innerHTML = ""; // 清空现有内容
         config.inputOptions.forEach((inputOption, index) => {
-          console.log(inputOption);
           const div = document.createElement("div");
           div.className = "input-group";
 
@@ -63,7 +62,22 @@ document.addEventListener("DOMContentLoaded", () => {
           div.appendChild(input);
           inputContainer.appendChild(div);
         });
-        document.getElementById("input-0").focus();
+        const first = document.getElementById("input-0");
+        first.focus();
+        // 只向这个输入框逐字输入，取消或切出窗口时不向其他应用发送按键。
+        if (config.simulateKeys) {
+          const chars = Array.from(String(config.simulateKeys));
+          let i = 0;
+          const typeNext = () => {
+            if (document.activeElement !== first || !document.hasFocus()) return;
+            const key = chars[i++];
+            if (first.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })))
+              document.execCommand("insertText", false, key);
+            first.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+            if (i < chars.length) setTimeout(typeNext, 180);
+          };
+          setTimeout(typeNext, 450);
+        }
         break;
 
       case "confirm":

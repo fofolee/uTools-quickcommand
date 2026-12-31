@@ -2022,6 +2022,14 @@ interface quickcomposerApi {
     };
   };
   macos: {
+    tools: {
+      /** 点击窗口控件。moveOnly 为 true 时仅移动鼠标，不发送点击。 */
+      clickElement(app: string, windowTitle: string, kind: string, name: string, index?: number, mouse?: boolean, moveOnly?: boolean): Promise<string>;
+      /** 枚举窗口辅助功能控件。kind 可传 all、input 或 AXButton 等类型。筛选后 id 和 parent 保留原树编号。 */
+      listElements(app: string, windowTitle?: string, kind?: string): Promise<Array<{id:number; parent:number; kind:string; name:string; input:boolean; index:number; inputIndex?:number; location?:string}>>;
+      /** 在活动窗口内识别并点击指定文字，序号从 1 开始 */
+      clickText(app: string, name: string, index?: number): Promise<string>;
+    };
     /**
      * 应用程序控制功能
      */

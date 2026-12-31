@@ -49,7 +49,10 @@
 </template>
 <script setup>
 import { computed, ref } from "vue";
-defineProps({ label: { type: String, default: "选择应用" } });
+const props = defineProps({
+  preferId: Boolean,
+  label: { type: String, default: "选择应用" },
+});
 const emit = defineEmits(["select"]);
 const menu = ref();
 const query = ref(""),
@@ -88,7 +91,10 @@ async function load() {
     apps.value = list
       .map((app) => ({
         ...app,
-        value: app.id && duplicates.has(app.name) ? app.id : app.name,
+        value:
+          app.id && (props.preferId || duplicates.has(app.name))
+            ? app.id
+            : app.name,
       }))
       .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
   } catch (e) {

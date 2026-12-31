@@ -464,6 +464,9 @@ interface quickcommandApi {
    */
   wakeUtools();
 
+  /** 将当前快捷命令窗口切回前台 */
+  focusPlugin(): void;
+
   /**
    * 读剪贴板
    */
@@ -571,7 +574,8 @@ interface quickcommandApi {
    */
   showSystemInputBox(
     options: string[] | { label: string; value?: string; hint?: string }[],
-    title?: string
+    title?: string,
+    simulateKeys?: string
   ): Promise<string[] | null>;
 
   /**

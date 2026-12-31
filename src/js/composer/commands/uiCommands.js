@@ -310,6 +310,14 @@ export const uiCommands = {
         },
         {
           value: "quickcommand.showSystemInputBox",
+          config: [
+            { label: "标题", component: "VariableInput", width: 12 },
+            {
+              label: "模拟键入（可选）",
+              component: "VariableInput",
+              width: 12,
+            },
+          ],
           icon: "report",
           label: "系统弹窗",
         },

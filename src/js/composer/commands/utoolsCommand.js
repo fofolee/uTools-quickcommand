@@ -15,6 +15,12 @@ export const utoolsCommands = {
       },
     },
     {
+      value: "quickcommand.focusPlugin",
+      label: "返回快捷命令窗口",
+      neverHasOutput: true,
+      icon: "flip_to_front",
+    },
+    {
       value: "quickcommand.wakeUtools",
       label: "唤醒uTools",
       neverHasOutput: true,

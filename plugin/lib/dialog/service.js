@@ -109,9 +109,10 @@ const showSystemMessageBox = async (content, title = "") => {
  * 显示一个系统级输入框组对话框
  * @param {string[]|{label:string,value:string,hint:string}[]} options - 输入框配置，可以是标签数组或者带属性的对象数组
  * @param {string} [title] - 标题，默认为空
+ * @param {string} [simulateKeys] 在首个输入框逐字模拟输入的文字
  * @returns {Promise<string[]>} 输入的内容数组
  */
-const showSystemInputBox = async (options, title = "") => {
+const showSystemInputBox = async (options, title = "", simulateKeys = "") => {
   // 确保 options 是数组
   const optionsArray = Array.isArray(options) ? options : [options];
 
@@ -134,6 +135,7 @@ const showSystemInputBox = async (options, title = "") => {
     type: "input",
     title,
     inputOptions,
+    simulateKeys,
   });
 };
 

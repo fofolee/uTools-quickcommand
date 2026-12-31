@@ -140,6 +140,19 @@ import vm from "node:vm";
   vm.runInContext(source, ax);
   ax.attr = ax.text = (el, key) => el[key];
   ax.children = (el) => el.AXChildren || [];
+  const mouseEvents = [];
+  ax.ensureFront = () => {};
+  ax.geometry = (_, key) => key === "AXSize" ? [50, 40] : [120, 200];
+  Object.assign(ax.$, {
+    CGPointMake: (x, y) => [x, y],
+    CGEventCreateMouseEvent: (_, type, pt) => [type, ...pt],
+    CGEventPost: (_, event) => mouseEvents.push(event),
+  });
+  assert.equal(ax.elementAction(root, "clickElement", {
+    kind: "AXRow", name: "火山方舟", index: 1, windowTitle: "",
+    mouse: true, moveOnly: true,
+  }), "火山方舟");
+  assert.deepEqual(mouseEvents, [[5, 140, 220]]);
   const picked = ax.pickedFields(
     "clickRow",
     { el: target, kind: "AXRow" },
@@ -148,6 +161,26 @@ import vm from "node:vm";
   assert.equal(picked.index, 2);
   assert.equal(picked.name, "火山");
   assert.equal(picked.windowTitle, "历史记录");
+  const unnamed = { AXRole: "AXTextField", AXValue: "不可泄漏", AXWindow: win };
+  win.AXChildren.push(
+    { AXRole: "AXTextField", AXSubrole: "AXSecureTextField" },
+    { AXRole: "AXTextArea" },
+    { AXRole: "AXGroup", AXChildren: [unnamed] }
+  );
+  const elements = ax.listElements(root, "");
+  assert.equal(elements.filter((i) => i.input).length, 2);
+  assert.equal(elements.at(-1).inputIndex, 2);
+  assert.equal(elements[elements.at(-1).parent].kind, "AXGroup");
+  assert.ok(!JSON.stringify(elements).includes("不可泄漏"));
+  const field = ax.pickedFields("fillInput", {
+    el: unnamed, kind: "AXTextField", name: "（无名称）",
+  });
+  assert.equal(field.index, elements.at(-1).inputIndex);
+  assert.equal(field.name, "（无名称）");
+  win.AXChildren.push(...Array.from({length: 1510}, () => row("普通行")), row("末行"));
+  const all = ax.listElements(root, "");
+  assert.equal(all.at(-1).name, "末行");
+  assert.equal(ax.locate(win, el => el.AXTitle === "末行").AXTitle, "末行");
   assert.throws(
     () => ax.pickedFields("clickRow", { el: target, kind: "AXRow" }, "其他"),
     /筛选条件/

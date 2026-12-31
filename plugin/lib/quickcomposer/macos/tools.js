@@ -34,6 +34,15 @@ module.exports = {
     args.push("-name", name);
     return (await run("mdfind", args)).split("\0").filter(Boolean);
   },
+  async listElements(app, windowTitle = "", kind = "all") {
+    const items = await controls("elements")(app, windowTitle);
+    if (!kind || kind === "all") return items;
+    return items.filter((item) =>
+      kind === "input" ? item.input : item.kind === kind
+    );
+  },
+  clickText: (app, name, index) =>
+    controlRequest("clickText", app, { name, index }),
   pickElement: controls("pick"),
   clickElement: element("clickElement"),
   waitElement: element("waitElement"),
@@ -81,8 +90,8 @@ function controls(action) {
 }
 
 function element(action) {
-  return (app, windowTitle, kind, name, index) =>
-    controlRequest(action, app, { windowTitle, kind, name, index });
+  return (app, windowTitle, kind, name, index, mouse = false, moveOnly = false) =>
+    controlRequest(action, app, { windowTitle, kind, name, index, mouse, moveOnly });
 }
 async function controlRequest(action, app, options) {
   if (!app?.trim()) throw Error("请填写应用名称");

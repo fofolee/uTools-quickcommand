@@ -9,6 +9,7 @@
   />
   <MacAppSelector
     v-if="options.macApp"
+    :prefer-id="options.macApp === 'id'"
     @select="updateValBySelect('str', $event)"
   />
   <!-- 文件选择按钮 -->

@@ -193,11 +193,18 @@ module.exports = {
   // 启动应用
   launch: async function (appName) {
     if (!appName) return;
-    await quickcommand.runAppleScript(`
-      tell application "${appName}"
-        activate
-      end tell
-    `);
+    const name = appName.trim();
+    if (!name) throw Error("请选择或填写应用名称");
+    const open = require("util").promisify(require("child_process").execFile);
+    if (/^[\w-]+(?:\.[\w-]+)+$/.test(name)) {
+      try {
+        await open("/usr/bin/open", ["-b", name]);
+        return;
+      } catch {
+        // 兼容名称本身带点的应用。
+      }
+    }
+    await open("/usr/bin/open", ["-a", name]);
   },
 
   // 退出应用
