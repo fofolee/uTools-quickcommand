@@ -24,6 +24,7 @@ export const dataCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "基础数据",
       value: "typeof",
       label: "类型检查",
       icon: "check_circle",
@@ -78,6 +79,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "基础数据",
       value: "quickcomposer.data.string.reverse",
       label: "字符串处理",
       icon: "text_fields",
@@ -474,6 +476,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "结构化数据",
       value: "Array.from",
       label: "数组处理",
       icon: "view_list",
@@ -899,6 +902,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "结构化数据",
       value: "new Object",
       label: "对象处理",
       icon: "data_object",
@@ -1152,6 +1156,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "基础数据",
       value: "quickcomposer.data.regexTransform",
       label: "正则提取/替换",
       component: "RegexEditor",
@@ -1160,6 +1165,7 @@ export const dataCommands = {
       },
     },
     {
+      section: "解析与转换",
       value: "quickcomposer.data.buffer.from",
       label: "Buffer操作",
       config: [],
@@ -1532,6 +1538,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "解析与转换",
       value: "quickcomposer.data.zlib",
       label: "数据压缩解压",
       component: "ZlibEditor",
@@ -1539,6 +1546,7 @@ export const dataCommands = {
       asyncMode: "await",
     },
     {
+      section: "解析与转换",
       value: "quickcomposer.data.htmlParser",
       label: "HTML解析",
       icon: "html",
@@ -1576,6 +1584,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "解析与转换",
       value: "quickcommand.markdownParse",
       label: "Markdown解析",
       icon: "file_download",
@@ -1595,6 +1604,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "结构化数据",
       value: "JSON.stringify",
       label: "JSON处理",
       icon: "data_object",
@@ -1647,6 +1657,7 @@ export const dataCommands = {
       ],
     },
     {
+      section: "基础数据",
       value: "quickcomposer.data.time.format",
       label: "时间处理",
       icon: "schedule",

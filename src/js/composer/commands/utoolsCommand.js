@@ -5,6 +5,7 @@ export const utoolsCommands = {
   icon: "insights",
   commands: [
     {
+      section: "窗口控制",
       value: "utools.hideMainWindow",
       label: "隐藏主窗口",
       icon: "visibility_off",
@@ -15,18 +16,21 @@ export const utoolsCommands = {
       },
     },
     {
+      section: "窗口控制",
       value: "quickcommand.focusPlugin",
       label: "返回快捷命令窗口",
       neverHasOutput: true,
       icon: "flip_to_front",
     },
     {
+      section: "窗口控制",
       value: "quickcommand.wakeUtools",
       label: "唤醒uTools",
       neverHasOutput: true,
       icon: "visibility",
     },
     {
+      section: "窗口控制",
       value: "utools.setExpendHeight",
       label: "设置uTools高度",
       neverHasOutput: true,
@@ -43,6 +47,7 @@ export const utoolsCommands = {
       ],
     },
     {
+      section: "插件操作",
       value: "utools.outPlugin",
       label: "退出插件",
       neverHasOutput: true,
@@ -60,6 +65,7 @@ export const utoolsCommands = {
       ],
     },
     {
+      section: "环境信息",
       value: "utools.isDarkColors",
       label: "是否深色模式",
       icon: "dark_mode",
@@ -70,6 +76,7 @@ export const utoolsCommands = {
       },
     },
     {
+      section: "环境信息",
       value: "utools.getUser",
       label: "获取用户信息",
       icon: "person",
@@ -84,6 +91,7 @@ export const utoolsCommands = {
       },
     },
     {
+      section: "插件操作",
       value: "utools.redirect",
       label: "转至指定插件",
       neverHasOutput: true,
@@ -103,6 +111,7 @@ export const utoolsCommands = {
       ],
     },
     {
+      section: "插件操作",
       value: "utools.findInPage",
       label: "插件内查找",
       neverHasOutput: true,
@@ -189,6 +198,7 @@ export const utoolsCommands = {
       ],
     },
     {
+      section: "窗口控制",
       value: "utools.getWindowType",
       label: "获取当前窗口类型",
       icon: "window",
@@ -199,6 +209,7 @@ export const utoolsCommands = {
       },
     },
     {
+      section: "环境信息",
       value: "utools.getNativeId",
       label: "获取本地ID",
       outputs: {
@@ -208,6 +219,7 @@ export const utoolsCommands = {
       },
     },
     {
+      section: "环境信息",
       value: "utools.getAppVersion",
       label: "获取uTools版本",
       outputs: {

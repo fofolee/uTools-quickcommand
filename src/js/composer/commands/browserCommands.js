@@ -35,6 +35,7 @@ export const browserCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "浏览器与标签页",
       value: "quickcomposer.browser.startClient",
       label: "浏览器实例管理",
       icon: "launch",
@@ -200,6 +201,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "浏览器与标签页",
       value: "quickcomposer.browser.getUrl",
       label: "获取/设置网址",
       icon: "link",
@@ -233,6 +235,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "浏览器与标签页",
       value: "quickcomposer.browser.getTabs",
       label: "标签操作",
       icon: "tab",
@@ -306,6 +309,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "页面操作",
       value: "quickcomposer.browser.captureScreenshot",
       label: "捕获截图",
       icon: "screenshot",
@@ -371,6 +375,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "脚本注入",
       value: "quickcomposer.browser.executeScript",
       label: "执行脚本",
       icon: "code",
@@ -403,6 +408,7 @@ export const browserCommands = {
       },
     },
     {
+      section: "脚本注入",
       value: "quickcomposer.browser.injectRemoteScript",
       label: "注入脚本/样式",
       icon: "style",
@@ -471,6 +477,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "网络与模拟",
       value: "quickcomposer.browser.setCookie",
       label: "Cookie操作",
       icon: "cookie",
@@ -587,6 +594,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "页面操作",
       value: "quickcomposer.browser.clickElement",
       label: "元素操作",
       icon: "web",
@@ -702,6 +710,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "页面操作",
       value: "quickcomposer.browser.scrollTo",
       label: "滚动及页面尺寸",
       icon: "open_in_full",
@@ -760,10 +769,10 @@ export const browserCommands = {
       ],
     },
     {
+      section: "网络与模拟",
       value: "quickcomposer.browser.network.setRequestInterception",
       label: "修改请求/响应",
-      icon: "network",
-      asyncMode: "await",
+      icon: "sync_alt",
       asyncMode: "await",
       subCommands: [
         {
@@ -924,6 +933,7 @@ export const browserCommands = {
       ],
     },
     {
+      section: "网络与模拟",
       value: "quickcomposer.browser.device.setDevice",
       label: "设备模拟",
       icon: "devices",

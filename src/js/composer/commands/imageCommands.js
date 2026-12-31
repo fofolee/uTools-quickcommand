@@ -41,9 +41,10 @@ function imagePath(save, multiple = false, limited = false) {
   };
 }
 
-function sharpNode(key, label, icon, keywords, description, ...fields) {
+function sharpNode(section, key, label, icon, keywords, description, ...fields) {
   const formats = key === "fitSize" ? "JPG 或 WebP" : "JPG、PNG、WebP 或 AVIF";
   return {
+    section,
     value: "quickcomposer.image." + key,
     label,
     icon,
@@ -75,6 +76,7 @@ export const imageCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "基础编辑",
       value: "quickcomposer.image.analyze",
       label: "图片信息",
       icon: "analytics",
@@ -145,6 +147,7 @@ export const imageCommands = {
       },
     },
     {
+      section: "基础编辑",
       value: "quickcomposer.image.resize",
       label: "调整大小",
       keywords: "图片缩放 修改尺寸 分辨率 resize",
@@ -232,6 +235,7 @@ export const imageCommands = {
       ],
     },
     {
+      section: "基础编辑",
       value: "quickcomposer.image.rotate",
       label: "旋转图片",
       icon: "rotate_right",
@@ -299,6 +303,7 @@ export const imageCommands = {
       ],
     },
     {
+      section: "基础编辑",
       value: "quickcomposer.image.crop",
       label: "裁剪图片",
       icon: "crop",
@@ -390,6 +395,7 @@ export const imageCommands = {
       ],
     },
     {
+      section: "合成与处理",
       value: "quickcomposer.image.watermark",
       label: "添加水印",
       icon: "format_color_text",
@@ -497,6 +503,7 @@ export const imageCommands = {
       ],
     },
     {
+      section: "压缩与转换",
       value: "quickcomposer.image.convert",
       label: "格式转换",
       keywords: "图片转格式 jpg png webp 转换图片",
@@ -565,6 +572,7 @@ export const imageCommands = {
       ],
     },
     {
+      section: "压缩与转换",
       value: "quickcomposer.image.pngToIcon",
       label: "PNG转图标",
       neverHasOutput: true,
@@ -619,6 +627,7 @@ export const imageCommands = {
       ],
     },
     sharpNode(
+      "压缩与转换",
       "fitSize",
       "压缩到指定大小",
       "photo_size_select_small",
@@ -627,6 +636,7 @@ export const imageCommands = {
       numberField("文件上限（KB）", 200, 1, 102400)
     ),
     sharpNode(
+      "合成与处理",
       "stitch",
       "拼接长图",
       "view_agenda",
@@ -644,6 +654,7 @@ export const imageCommands = {
       numberField("间距（像素）", 0, 0, 2000)
     ),
     sharpNode(
+      "合成与处理",
       "redact",
       "遮挡敏感区域",
       "visibility_off",
@@ -655,6 +666,7 @@ export const imageCommands = {
       numberField("区域高度", 40, 1, 32768)
     ),
     sharpNode(
+      "压缩与转换",
       "compress",
       "压缩图片",
       "compress",
@@ -663,6 +675,7 @@ export const imageCommands = {
       numberField("质量", 85, 1, 100)
     ),
     sharpNode(
+      "基础编辑",
       "trim",
       "自动裁边",
       "crop_free",
@@ -671,6 +684,7 @@ export const imageCommands = {
       numberField("颜色容差", 10, 0, 255)
     ),
     sharpNode(
+      "合成与处理",
       "fillBackground",
       "透明背景填色",
       "format_color_fill",
@@ -683,6 +697,7 @@ export const imageCommands = {
       }
     ),
     sharpNode(
+      "压缩与转换",
       "thumbnail",
       "生成缩略图",
       "photo_size_select_small",
@@ -692,6 +707,7 @@ export const imageCommands = {
       numberField("高度（像素）", 320, 1, 16384)
     ),
     sharpNode(
+      "合成与处理",
       "filter",
       "图片滤镜",
       "filter",

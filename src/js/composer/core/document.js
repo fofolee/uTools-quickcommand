@@ -68,7 +68,7 @@ export function control(kind) {
     case "set":
       return node(kind, "设置变量", { input: literal(""), output: port() });
     case "log":
-      return node(kind, "显示消息", { input: literal("") });
+      return node(kind, "打印日志", { input: literal("") });
     case "return":
       return node(kind, "返回结果", { input: literal("") });
     case "code":

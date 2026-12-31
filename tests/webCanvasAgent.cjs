@@ -61,7 +61,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   await page.goto(origin + "/?offline#/composer");
   await page
     .locator(".palette .op")
-    .filter({ hasText: "显示消息" })
+    .filter({ hasText: "打印日志" })
     .first()
     .click();
   const button = (name) =>

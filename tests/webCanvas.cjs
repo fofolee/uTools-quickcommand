@@ -67,7 +67,7 @@ async function test() {
     await btn("添加下一步");
     await page
       .locator(".palette .op")
-      .filter({ hasText: "显示消息" })
+      .filter({ hasText: "打印日志" })
       .first()
       .click();
     await page.getByLabel("消息内容来源", { exact: true }).waitFor();

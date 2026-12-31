@@ -99,7 +99,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     if (sub)
       Object.assign(commands.at(-1), {
         subCommand: op,
-        label: def.section ? def.label : sub.label,
+        label: def.useParentDefinition ? def.label : sub.label,
       });
     Object.assign(commands.at(-1), { asyncMode: "await", userComments: note });
   }

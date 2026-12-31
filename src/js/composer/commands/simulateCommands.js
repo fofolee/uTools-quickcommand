@@ -6,6 +6,7 @@ export const simulateCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "键盘与输入",
       value: "quickcomposer.simulate.keyboardTap",
       label: "模拟按键",
       config: [],
@@ -13,12 +14,14 @@ export const simulateCommands = {
       neverHasOutput: true,
     },
     {
+      section: "键盘与输入",
       value: "quickcomposer.simulate.keySequence",
       label: "按键序列",
       component: "KeySequenceEditor",
       neverHasOutput: true,
     },
     {
+      section: "键盘与输入",
       value: "quickcommand.simulateCopy",
       label: "模拟复制粘贴",
       neverHasOutput: true,
@@ -37,6 +40,7 @@ export const simulateCommands = {
       ],
     },
     {
+      section: "键盘与输入",
       value: "utools.hideMainWindowTypeString",
       label: "发送文本",
       outputs: {
@@ -66,6 +70,7 @@ export const simulateCommands = {
       ],
     },
     {
+      section: "键盘与输入",
       value: "utools.hideMainWindowPasteFile",
       label: "模拟粘贴文件/图片",
       outputs: {
@@ -123,6 +128,7 @@ export const simulateCommands = {
       ],
     },
     {
+      section: "鼠标",
       value: "quickcomposer.simulate.mouseClick",
       label: "鼠标点击",
       neverHasOutput: true,
@@ -190,6 +196,7 @@ export const simulateCommands = {
       ],
     },
     {
+      section: "鼠标",
       value: "utools.simulateMouseMove",
       label: "鼠标位置",
       subCommands: [
@@ -238,6 +245,7 @@ export const simulateCommands = {
       ],
     },
     {
+      section: "屏幕",
       value: "quickcomposer.simulate.findImage",
       label: "屏幕找图",
       component: "ImageSearchEditor",
@@ -271,6 +279,7 @@ export const simulateCommands = {
       },
     },
     {
+      section: "屏幕",
       value: "quickcomposer.simulate.screenColorPick",
       label: "屏幕取色",
       icon: "colorize",
@@ -291,6 +300,7 @@ export const simulateCommands = {
       },
     },
     {
+      section: "屏幕",
       value: "quickcomposer.simulate.captureScreen",
       label: "屏幕截图",
       icon: "screenshot_monitor",

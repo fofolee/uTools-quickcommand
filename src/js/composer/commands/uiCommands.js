@@ -109,6 +109,7 @@ export const uiCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "消息与确认",
       value: "quickcommand.showMessageBox",
       label: "消息提示",
       asyncMode: "await",
@@ -166,6 +167,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "消息与确认",
       value: "quickcommand.showConfirmBox",
       label: "确认框",
       asyncMode: "await",
@@ -219,6 +221,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "消息与确认",
       value: "quickcommand.showButtonBox",
       label: "按钮组",
       asyncMode: "await",
@@ -269,6 +272,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "输入与选择",
       value: "quickcommand.showInputBox",
       label: "输入框",
       asyncMode: "await",
@@ -324,6 +328,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "输入与选择",
       value: "quickcommand.showSelectList",
       label: "选择列表",
       component: "SelectListEditor",
@@ -356,6 +361,7 @@ export const uiCommands = {
       },
     },
     {
+      section: "输入与选择",
       value: "quickcommand.showTextArea",
       label: "文本框",
       asyncMode: "await",
@@ -392,6 +398,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "进度与等待",
       value: "quickcommand.showSystemWaitButton",
       label: "等待操作按钮",
       asyncMode: "await",
@@ -435,6 +442,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "进度与等待",
       value: "quickcommand.showProcessBar",
       label: "显示进度条",
       description:
@@ -505,6 +513,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "进度与等待",
       value: "quickcommand.updateProcessBar",
       label: "更新进度条",
       neverHasOutput: true,
@@ -548,6 +557,7 @@ export const uiCommands = {
       ],
     },
     {
+      section: "输入与选择",
       value: "utools.showOpenDialog",
       label: "文件选择框",
       subCommands: [

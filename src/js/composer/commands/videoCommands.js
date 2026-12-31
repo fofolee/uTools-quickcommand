@@ -99,6 +99,7 @@ export const videoCommands = {
   defaultOpened: false,
   commands: [
     {
+      section: "转换与压缩",
       value: "quickcomposer.video.convertFormat",
       label: "格式转换",
       icon: "transform",
@@ -284,6 +285,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "转换与压缩",
       value: "quickcomposer.video.compressVideo",
       label: "视频压缩",
       icon: "compress",
@@ -378,6 +380,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "转换与压缩",
       value: "quickcomposer.video.convertToGif",
       label: "视频转GIF",
       icon: "gif",
@@ -459,6 +462,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "提取与导出",
       value: "quickcomposer.video.extractAudio",
       label: "提取音频",
       icon: "audio_file",
@@ -587,6 +591,7 @@ export const videoCommands = {
     //   ],
     // },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.cutVideo",
       label: "截取片段",
       icon: "content_cut",
@@ -667,6 +672,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.rotateVideo",
       label: "旋转/翻转",
       icon: "rotate_90_degrees_ccw",
@@ -755,6 +761,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.addWatermark",
       label: "添加水印",
       icon: "branding_watermark",
@@ -868,6 +875,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.mergeVideos",
       label: "合并视频",
       icon: "merge",
@@ -935,6 +943,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.changeSpeed",
       label: "视频调速",
       icon: "speed",
@@ -1016,6 +1025,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "转换与压缩",
       value: "quickcomposer.video.resizeVideo",
       label: "调整分辨率",
       icon: "aspect_ratio",
@@ -1102,6 +1112,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "剪辑与编辑",
       value: "quickcomposer.video.cropVideo",
       label: "裁剪画面",
       icon: "crop",
@@ -1198,6 +1209,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "提取与导出",
       value: "quickcomposer.video.extractFrames",
       label: "导出帧序列",
       icon: "burst_mode",
@@ -1292,6 +1304,7 @@ export const videoCommands = {
       ],
     },
     {
+      section: "提取与导出",
       value: "quickcomposer.video.generateThumbnail",
       label: "生成缩略图",
       icon: "photo",

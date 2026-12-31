@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  paletteCommands,
   searchEntries,
   searchEntriesByQuery,
 } from "../src/js/composer/search.js";
@@ -8,6 +9,36 @@ import mac from "../plugin/lib/quickcomposer/macos/tools.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+
+const menuItems = [
+  {
+    value: "show",
+    label: "消息提示",
+    section: "消息与确认",
+    subCommands: [
+      { value: "show", label: "插件内弹窗" },
+      { value: "system", label: "系统弹窗" },
+    ],
+  },
+  { value: "input", label: "输入框", section: "输入与选择" },
+  { value: "log", label: "日志" },
+  { value: "confirm", label: "确认框", section: "消息与确认" },
+];
+const originalOrder = menuItems.map((d) => d.value);
+assert.deepEqual(
+  paletteCommands(menuItems).map((d) => d.value),
+  ["log", "show", "confirm", "input"]
+);
+assert.deepEqual(
+  menuItems.map((d) => d.value),
+  originalOrder
+);
+const grouped = searchEntries([{ label: "用户交互", commands: menuItems }]);
+assert.equal(grouped.get("show").label, "插件内弹窗");
+assert.deepEqual(
+  searchEntriesByQuery(grouped, "消息与确认 系统").map((d) => d.value),
+  ["system"]
+);
 
 const entries = searchEntries([
   {
@@ -121,6 +152,7 @@ import vm from "node:vm";
 import "./macRecorder.test.js";
 import "./csharpCache.test.cjs";
 import "./automationEnvironment.test.mjs";
+import "./commonNodes.test.mjs";
 import { previewBinding } from "../src/js/composer/canvas/previewBinding.js";
 import { createTrace } from "../src/js/composer/canvas/useTrace.js";
 import { editorRun } from "../src/js/composer/core/trace.js";

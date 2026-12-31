@@ -174,6 +174,20 @@ async function checkExamples(browser) {
       await page.getByLabel("试用" + title, { exact: true }).click();
     };
     await page.goto(origin + "/?offline&canvas");
+    for (const [name, count] of Object.entries({
+      "浏览器自动化": 5, "数据处理": 3, "图片处理": 3, "视频处理": 3,
+      "键盘与鼠标": 2, "消息与交互": 3, "uTools": 4, "屏幕与图像识别": 2,
+    })) {
+      const category = page.locator(".palette button.category").filter({ hasText: name });
+      await category.click();
+      const titles = await page.locator(".palette-section").allTextContents();
+      assert.equal(titles.length, count, name);
+      assert.equal(new Set(titles).size, count, name);
+      await category.click();
+    }
+    await page.getByLabel("搜索节点").fill("消息与确认");
+    await page.locator(".palette .op").first().waitFor();
+    assert.equal(await page.locator(".palette-section").count(), 0);
     await page.getByLabel("搜索节点").fill("添加延时");
     await page.locator(".op").first().click();
     const run = page.locator(".top .primary");
@@ -234,11 +248,11 @@ async function checkExamples(browser) {
     assert.equal(await tree.locator(".row-name").count(), 3);
     await tree.getByLabel("展开逐行处理，收集评语").click();
     await tree.getByLabel("在捕获中添加").click();
-    await page.locator(".palette.popup .op").filter({hasText:"显示消息"}).first().click();
+    await page.locator(".palette.popup .op").filter({hasText:"打印日志"}).first().click();
     await page.getByLabel("关闭设置").click();
     assert.equal(await tree.locator(".row-name").count(), 8);
     await tree.locator(".grip").nth(6).dragTo(tree.locator(".step").first());
-    await page.waitForFunction(() => document.querySelectorAll(".editable .row-name")[1]?.textContent === "显示消息");
+    await page.waitForFunction(() => document.querySelectorAll(".editable .row-name")[1]?.textContent === "打印日志");
     await page.getByLabel("撤销结构操作").click();
     await tree.locator(".node").nth(6).hover();
     await tree.locator(".node").nth(6).getByLabel("删除节点").click();
@@ -321,7 +335,7 @@ async function checkNotes(browser) {
     await page.locator(".loop-frame").waitFor();
     assert.equal(await page.locator(".vue-flow__node-lane").count(), 0);
     await page.getByLabel("在否则中添加").click();
-    await page.locator(".palette.popup .op").filter({hasText:"显示消息"}).first().click();
+    await page.locator(".palette.popup .op").filter({hasText:"打印日志"}).first().click();
     await page.getByLabel("关闭设置").click();
     await page.getByLabel("撤销结构操作").click();
     const toggle = (name) => page.locator(".dock button, .outline header button")
@@ -396,7 +410,7 @@ async function checkCanvas(browser) {
     });
   });
   assert.equal(copied, "测试");
-  const label = "ubrowser控制";
+  const label = "uBrowser 控制";
   await page
     .locator(".palette .op")
     .filter({ hasText: label })
@@ -929,6 +943,7 @@ async function main() {
     ]);
     assert.equal(counter.n, 11);
     await require("./webEnvironment.cjs")(browser, origin);
+    await require("./webCommon.cjs")(browser, origin);
     await checkExamples(browser);
     await checkNotes(browser);
     await checkCanvas(browser);

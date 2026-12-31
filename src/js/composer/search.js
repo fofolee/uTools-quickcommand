@@ -1,3 +1,19 @@
+// 只排列菜单副本。小类及其节点均按首次出现的顺序展示，未分组节点置顶。
+export function paletteCommands(commands) {
+  const ungrouped = [];
+  const sections = new Map();
+  for (const command of commands) {
+    const key = command.section;
+    if (!key) {
+      ungrouped.push(command);
+      continue;
+    }
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key).push(command);
+  }
+  return ungrouped.concat(...sections.values());
+}
+
 // 展开可直接插入的子操作和预设。父操作与第一个子操作可能共用 ID。
 export function searchEntries(groups) {
   const entries = new Map();
@@ -6,15 +22,24 @@ export function searchEntries(groups) {
       const add = (item, value = item.value) =>
         entries.set(value, {
           value,
-          label: def.section && value === def.value ? def.label : item.label,
+          label:
+            def.useParentDefinition && value === def.value
+              ? def.label
+              : item.label,
           icon: item.icon || def.icon || group.icon,
           category: group.label,
           parent: def.label,
+          shortcutLabel:
+            value === def.value
+              ? def.label
+              : item.label === "系统弹窗" || item.label === "插件内弹窗"
+              ? def.label + " · " + item.label
+              : item.label,
           keywords: [
             item.keywords,
             def.keywords,
             def.section,
-            def.section && item.label,
+            def.useParentDefinition && item.label,
           ]
             .filter(Boolean)
             .join(" "),

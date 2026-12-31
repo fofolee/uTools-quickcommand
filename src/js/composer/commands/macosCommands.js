@@ -718,5 +718,5 @@ export const macosCommands = {
     group("访达与文件", "Spotlight 搜索文件", "spotlight"),
     group("浏览器", "读取浏览器页面信息", "readPage"),
     { ...system, section: "系统设置" },
-  ],
+  ].map((command) => ({ ...command, useParentDefinition: true })),
 };

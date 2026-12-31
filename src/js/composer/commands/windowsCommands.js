@@ -244,6 +244,7 @@ export const windowsCommands = {
   commands: [
     // 获取窗口
     {
+      section: "窗口与控件",
       value: "quickcomposer.windows.window.getWindowInfo",
       label: "搜索/选择窗口",
       icon: "window",
@@ -332,6 +333,7 @@ export const windowsCommands = {
     },
     // 窗口
     {
+      section: "窗口与控件",
       value: "quickcomposer.windows.window.setTopMost",
       label: "窗口控制",
       icon: "window",
@@ -482,6 +484,7 @@ export const windowsCommands = {
     },
     // 资源管理器
     {
+      section: "系统管理",
       value: "quickcomposer.windows.explorer.list",
       label: "资源管理器操作",
       icon: "folder",
@@ -546,6 +549,7 @@ export const windowsCommands = {
     },
     // automation
     {
+      section: "窗口与控件",
       value: "quickcomposer.windows.automation.click",
       label: "界面自动化",
       icon: "smart_button",
@@ -781,6 +785,7 @@ export const windowsCommands = {
     },
     // sendmessage
     {
+      section: "窗口与控件",
       value: "quickcomposer.windows.sendmessage.listControls",
       label: "发送控制消息",
       icon: "smart_button",
@@ -1002,6 +1007,7 @@ export const windowsCommands = {
     },
     // 监控
     {
+      section: "监控",
       value: "quickcomposer.windows.monitor.watchClipboard",
       label: "剪贴板/文件监控",
       icon: "monitor_heart",
@@ -1093,6 +1099,7 @@ export const windowsCommands = {
     },
     // 进程
     {
+      section: "进程与服务",
       value: "quickcomposer.windows.process.listProcesses",
       label: "进程管理",
       icon: "memory",
@@ -1190,6 +1197,7 @@ export const windowsCommands = {
     },
     // 注册表
     {
+      section: "系统管理",
       value: "quickcomposer.windows.registry.listKeys",
       label: "注册表管理",
       icon: "settings",
@@ -1330,6 +1338,7 @@ export const windowsCommands = {
     },
     // 服务
     {
+      section: "进程与服务",
       value: "quickcomposer.windows.service.listServices",
       label: "服务管理",
       icon: "miscellaneous_services",
@@ -1386,6 +1395,7 @@ export const windowsCommands = {
     },
     // 软件
     {
+      section: "系统管理",
       value: "quickcomposer.windows.software.listSoftware",
       label: "软件管理",
       icon: "apps",
@@ -1431,6 +1441,7 @@ export const windowsCommands = {
     },
     // 系统工具
     {
+      section: "系统管理",
       value: "quickcomposer.windows.utils.setWallpaper",
       label: "系统工具",
       icon: "build",

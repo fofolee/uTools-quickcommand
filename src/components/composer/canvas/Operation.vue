@@ -174,8 +174,8 @@ function select(op) {
   const n = props.draft;
   if (n.op === op) return;
   const previous = schema.value;
-  const mac = definition.value.section;
-  if (mac) n.definition = definition.value.value;
+  const mac = op.startsWith("quickcomposer.macos.");
+  if (definition.value.useParentDefinition) n.definition = definition.value.value;
   const keep =
     /^quickcomposer\.data\.(array|object)\./.test(n.op) && n.inputs[0];
   n.op = op;

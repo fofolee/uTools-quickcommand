@@ -1,29 +1,35 @@
-import { commandCategories } from "./commands";
+import { commandCategories, menuCategories } from "./commands";
 import { control, node, port, literal, copy } from "./core/document";
 import { fromOption } from "./core/legacy";
 const registry = new Map(),
   aliases = new Map();
-export const operations = commandCategories
+for (const group of commandCategories) {
+  for (const def of group.commands) {
+    if (
+      def.isControlFlow ||
+      ["return", "injectJs", "console.log"].includes(def.value)
+    )
+      continue;
+    registry.set(def.value, def);
+    for (const option of def.subCommands || []) aliases.set(option.value, def);
+  }
+}
+export const operations = menuCategories(window.processPlatform)
   .map((group) => ({
     ...group,
-    commands: group.commands.filter((def) => {
-      if (
-        def.isControlFlow ||
-        ["return", "injectJs", "console.log"].includes(def.value)
-      )
-        return false;
-      registry.set(def.value, def);
-      for (const option of def.subCommands || [])
-        aliases.set(option.value, def);
-      return true;
-    }),
+    commands: group.commands.filter((def) => registry.has(def.value)),
   }))
-  .filter((g) => g.commands.length);
+  .filter((group) => group.commands.length);
+const menuById = new Map(
+  operations.flatMap((group) =>
+    group.commands.map((def) => [def.value, { group, def }])
+  )
+);
 export const lookup = (value) => registry.get(value) || aliases.get(value);
 // Older Mac flows can point to a parent that has since been split.
 export function definitionFor(n) {
   const action = lookup(n.op);
-  return action?.section ? action : lookup(n.definition) || action;
+  return action?.useParentDefinition ? action : lookup(n.definition) || action;
 }
 export const primitives = [
   "log",
@@ -36,7 +42,11 @@ export const primitives = [
   "continue",
   "return",
   "code",
-].map((kind) => ({ label: control(kind).label, value: "@" + kind }));
+].map((kind) => ({
+  label: control(kind).label,
+  value: "@" + kind,
+  ...(kind === "log" && { keywords: "显示消息 日志 输出消息 console.log" }),
+}));
 export function fields(def, op) {
   return [
     ...(def?.config || []),
@@ -87,36 +97,38 @@ export function create(value, flows) {
     value;
   const common = {
     wait: d.subCommands?.find((s) => s.value === op)?.asyncMode || d.asyncMode,
-    definition: d.section ? d.value : value,
+    definition: d.useParentDefinition ? d.value : value,
   };
   if (!d.neverHasOutput)
     common.output = port(
       d.subCommands?.find((s) => s.value === op)?.outputs?.label ||
         d.outputs?.label
     );
+  const label = menuById.get(d.value)?.def.label || d.label;
   if (d.component)
-    return node("extension", d.label, {
+    return node("extension", label, {
       ...common,
       op: value,
       settings: preset ? { preset } : {},
     });
-  return node("task", d.label, { ...common, op, inputs: defaults(d, op) });
+  return node("task", label, { ...common, op, inputs: defaults(d, op) });
 }
 
 export const basicKinds = ["@set", "@log", "@return", "@code"];
 export function categoryPath(n) {
   if (n.kind === "call") return "调用子流程";
-  if (n.op === "quickcomposer.invoke") return "基础 › 调用已有命令";
   const builtin = primitives.find((p) => p.value === "@" + n.kind);
   if (builtin)
     return (
-      (basicKinds.includes(builtin.value) ? "基础" : "逻辑") +
+      (basicKinds.includes(builtin.value) ? "基础" : "逻辑控制") +
       " › " +
       builtin.label
     );
-  const def = definitionFor(n);
-  if (!def) return n.op || "";
-  const category = operations.find((g) => g.commands.includes(def));
+  const source = definitionFor(n);
+  if (!source) return n.op || "";
+  const { group: category, def } = menuById.get(source.value) || {
+    def: source,
+  };
   const sub = def.subCommands?.find((d) => d.value === n.op);
   return [
     ...new Set(
@@ -126,11 +138,14 @@ export function categoryPath(n) {
 }
 
 export function unavailable(value = "") {
-  if (value === "quickcomposer.system.os.focusX11Window")
+  if (
+    value === "Linux 自动化" ||
+    value === "quickcomposer.system.os.focusX11Window"
+  )
     return window.processPlatform !== "linux";
   if (value === "Win自动化" || value.startsWith("quickcomposer.windows."))
-    return !!window.utools?.isMacOS?.();
+    return window.processPlatform !== "win32";
   if (value === "Mac自动化" || value.startsWith("quickcomposer.macos."))
-    return !!window.utools?.isWindows?.();
+    return window.processPlatform !== "darwin";
   return false;
 }
