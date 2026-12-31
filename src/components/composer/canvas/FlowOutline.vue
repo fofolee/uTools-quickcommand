@@ -152,6 +152,7 @@
               <span class="badge" :style="{ background: color(r.n) }"
                 ><q-icon :name="nodeIcon(r.n)"
               /></span>
+              <EnvironmentStatus :target="r.n" badge />
               <div class="text line">
                 <div class="line">
                   <button
@@ -268,6 +269,7 @@
   </div>
 </template>
 <script setup>
+import EnvironmentStatus from "./EnvironmentStatus.vue";
 import { unavailable } from "js/composer/catalog";
 import { ref, watchPostEffect, computed, inject, watch } from "vue";
 import { view } from "js/composer/canvas/viewPreferences";

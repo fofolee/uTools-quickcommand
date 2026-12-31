@@ -34,7 +34,7 @@ for (const pattern of [
   assert.match(winCs, pattern, `window.cs 缺少 ${pattern}`);
 }
 
-// 校验 C# 缓存检测逻辑
-const csharpIndex = readFileSync(require.resolve("../plugin/lib/csharp/index.js"), "utf8");
-assert.match(csharpIndex, /isCsharpSourceChanged/);
-console.log("Windows 前台监听策略与 C# 缓存重编检查通过");
+// 监听器和编排应通过同一个窗口模块获取可执行文件。
+const foreground = readFileSync(require.resolve("../plugin/lib/dock/foreground.js"), "utf8");
+assert.match(foreground, /getCsharpFeatureExe\("window"\)/);
+console.log("Windows 前台监听策略与窗口模块复用检查通过");

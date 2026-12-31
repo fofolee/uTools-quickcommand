@@ -39,6 +39,7 @@
       </button>
     </div>
     <main>
+      <EnvironmentStatus :target="n" />
       <div v-show="tab === '输入'" class="stack">
         <Structure
           v-if="n.sections"
@@ -183,6 +184,7 @@
   </aside>
 </template>
 <script setup>
+import EnvironmentStatus from "./EnvironmentStatus.vue";
 import { categoryPath } from "js/composer/catalog";
 import { outputIcon } from "js/composer/canvas/nodePreview";
 import Picker from "./Picker.vue";

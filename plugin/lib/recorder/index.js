@@ -1,59 +1,25 @@
-const { spawn, execFile } = require("child_process");
-const path = require("path");
-const fs = require("fs");
+const { spawn } = require("child_process");
 const readline = require("readline");
-const { promisify } = require("util");
 
 // Only the foreground UI owns the recorder. No service, startup hooks or files of recorded actions.
-async function adapter(target, text = false, elements = false) {
-  const dir = __dirname;
-  const arg = target ? JSON.stringify(target) : "";
+async function adapter(text, elements) {
   switch (process.platform) {
     case "darwin":
       return [
-        "/usr/bin/osascript",
+        await require("../swift").executable(),
         [
-          "-l",
-          "JavaScript",
-          "-e",
-          (!elements
-            ? ""
-            : `const controls = (() => {
-            ${fs.readFileSync(
-              path.join(dir, "../quickcomposer/macos/controls.jxa"),
-              "utf8"
-            )}
-            return {hoverTarget, pickedFields, text};
-          })();\n`) + fs.readFileSync(path.join(dir, "mac.jxa"), "utf8"),
-          arg,
-          text ? "text" : "",
+          "record",
+          String(process.pid),
+          ...(text ? ["text"] : []),
+          ...(elements ? ["elements"] : []),
         ],
       ];
     case "win32": {
       const exe = await require("../csharp").getCsharpFeatureExe("recorder");
-      return [
-        exe,
-        target
-          ? [
-              "replay",
-              target.app,
-              String(target.windowId || 0),
-              target.selector || "",
-            ]
-          : ["record", String(process.pid), ...(text ? ["text"] : [])],
-      ];
+      return [exe, ["record", String(process.pid), ...(text ? ["text"] : [])]];
     }
     case "linux":
-      if (
-        process.env.XDG_SESSION_TYPE === "wayland" ||
-        process.env.WAYLAND_DISPLAY ||
-        !process.env.DISPLAY
-      )
-        throw Error("桌面录制需要 X11 会话，Wayland 下可录制 uBrowser");
-      return [
-        "python3",
-        ["-c", fs.readFileSync(path.join(dir, "linux.py"), "utf8"), arg],
-      ];
+      return require("../quickcomposer/system/x11").command();
     default:
       throw Error("当前系统不支持桌面录制");
   }
@@ -72,7 +38,7 @@ function start(onAction, onEnd, options = {}) {
     onEnd(reason);
   }
   active = () => finish("");
-  adapter(null, options.text === true, options.elements === true)
+  adapter(options.text === true, options.elements === true)
     .then(([file, args]) => {
       if (finished) return;
       child = spawn(file, args, {
@@ -96,7 +62,9 @@ function start(onAction, onEnd, options = {}) {
       readline.createInterface({ input: child.stdout }).on("line", (line) => {
         if (finished) return;
         try {
-          onAction(JSON.parse(line));
+          const event = JSON.parse(line);
+          if (event.kind === "ready") options.onReady?.();
+          else onAction(event);
         } catch (e) {
           finish(e.message);
         }
@@ -105,14 +73,4 @@ function start(onAction, onEnd, options = {}) {
     .catch((e) => finish(e.message || String(e)));
   return active;
 }
-async function focus(app, windowId, selector) {
-  if (!app) throw Error("缺少目标应用");
-  const [file, args] = await adapter({ app, windowId, selector });
-  await promisify(execFile)(file, args, { windowsHide: true, timeout: 6000 });
-}
-function press(app, selector) {
-  if (!selector || process.platform === "linux")
-    throw Error("当前平台没有可用的控件标识");
-  return focus(app, undefined, selector);
-}
-module.exports = { start, focus, press };
+module.exports = { start };

@@ -56,6 +56,7 @@
               @select="choose(id)"
               @rename="rename(id, $event)"
             />
+            <EnvironmentStatus :target="item(id)" badge />
             <span v-if="currentStep === id" class="running-label">
               <q-spinner size="14px" /> 执行中
             </span>
@@ -306,6 +307,7 @@
   </section>
 </template>
 <script setup>
+import EnvironmentStatus from "./EnvironmentStatus.vue";
 import { unavailable, categoryPath } from "js/composer/catalog";
 import { view } from "js/composer/canvas/viewPreferences";
 import Actions from "./Actions.vue";

@@ -35,7 +35,7 @@
 </template>
 <script setup>
 import { inject, computed, ref, watch } from "vue";
-import { fields, lookup } from "js/composer/catalog";
+import { fields, definitionFor } from "js/composer/catalog";
 const props = defineProps({ n: Object });
 const { records, clear } = inject("trace");
 const record = computed(() => records.get(props.n.id));
@@ -54,8 +54,7 @@ const format = (v) =>
 const groups = computed(() => {
   const { inputs, outputs, steps, rounds } = row.value;
   const n = props.n;
-  const schema =
-    n.kind === "task" ? fields(lookup(n.definition || n.op), n.op) : [];
+  const schema = n.kind === "task" ? fields(definitionFor(n), n.op) : [];
   const groups = [];
   if (inputs.length)
     groups.push({

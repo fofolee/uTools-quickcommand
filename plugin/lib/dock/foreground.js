@@ -23,8 +23,8 @@ async function source() {
     return ["/usr/bin/osascript", ["-l", "JavaScript", "-e", script], JSON.parse];
   }
   if (process.platform === "win32") {
-    // 单独缓存监听程序，避免复用旧版 window.exe 或中断正在执行的编排。
-    const exe = await require("../csharp").getCsharpFeatureExe("window", false, "dockForeground");
+    // 与窗口操作共用版本化程序，独立启动监听进程。
+    const exe = await require("../csharp").getCsharpFeatureExe("window");
     return [exe, ["-watch"], (line) => {
       const win = JSON.parse(line);
       if (!win?.processName) return null;

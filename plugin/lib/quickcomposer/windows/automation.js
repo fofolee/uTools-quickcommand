@@ -18,6 +18,8 @@ async function runAutomation(
   params = {}
 ) {
   const args = [];
+  const expectedProcess = type === "click" && typeof params === "string" ? params : "";
+  if (expectedProcess) args.push("-expectedProcess", expectedProcess);
 
   if (window) {
     args.push("-method", "handle", "-window", window);
@@ -131,6 +133,7 @@ async function runAutomation(
       .trim();
   }
 
+  if (expectedProcess) throw Error(error || "点击元素失败");
   if (type === "inspect") return { error };
   return { success: false, error };
 }

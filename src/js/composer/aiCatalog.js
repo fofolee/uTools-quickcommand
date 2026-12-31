@@ -220,11 +220,11 @@ export function canvasCatalog(flows) {
       if (!index.has(op)) throw Error("未知节点，请查询节点库：" + op);
       const n = create(op, flows);
       const entry = index.get(op);
-      if (entry.item !== entry.def) n.label = entry.label;
+      if (!entry.def.section && entry.item !== entry.def) n.label = entry.label;
       return n;
     },
     fields(n) {
-      return fields(index.get(n.definition || n.op)?.def, n.op);
+      return fields(index.get(n.op)?.def || index.get(n.definition)?.def, n.op);
     },
     async form(n, argvs) {
       const def = index.get(n.definition || n.op)?.def;

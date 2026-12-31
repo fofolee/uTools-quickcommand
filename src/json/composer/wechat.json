@@ -17,7 +17,7 @@
         }
       ],
       "wait": "await",
-      "note": "点「选择应用」可以查找已安装的应用。请先登录 Mac 微信，允许 uTools 使用辅助功能和屏幕录制。执行时保持目标窗口可见。"
+      "note": "用「拾取应用」选择微信，不绑定临时窗口 ID。请先登录 Mac 微信，允许 uTools 使用辅助功能和屏幕录制。执行时保持目标窗口可见。"
     },
     {
       "id": "n1syr6n51pz5a6q197f9zz",
@@ -104,7 +104,7 @@
         }
       ],
       "wait": "await",
-      "note": "这是原生按钮，可通过枚举窗口元素选择。若系统点击没有反应，可像本步一样打开「模拟鼠标点击」。"
+      "note": "在「点击元素」中用「拾取元素」选中搜一搜。若系统点击没有反应，可像本步一样打开「高级设置 → 模拟鼠标点击」。"
     },
     {
       "id": "nsg2au1ocq5t91cu9sf1",
@@ -135,7 +135,7 @@
         }
       ],
       "wait": "await",
-      "note": "先让微信停在搜一搜。点击「枚举窗口元素 → 全部输入框」，选择第 1 个无名称输入框。也可以点「拾取元素」，将鼠标指向输入框并按 Option。"
+      "note": "先让微信停在搜一搜。在「填写输入框」中点「拾取输入框」，指向搜索框并按 ⌥。如果识别不到，用「浏览窗口元素 → 全部输入框」按位置核对。"
     },
     {
       "id": "n10t7i815fbf361olrzb8",
@@ -214,7 +214,7 @@
       "label": "点击文章分类",
       "kind": "task",
       "op": "quickcomposer.macos.tools.clickText",
-      "definition": "quickcomposer.macos.tools.clickText",
+      "definition": "quickcomposer.macos.tools.clickElement",
       "inputs": [
         {
           "type": "literal",
@@ -230,7 +230,7 @@
         }
       ],
       "wait": "await",
-      "note": "这排分类在辅助功能树中只有空分组。改用本机文字识别，从上往下选第一个“文章”。"
+      "note": "这排分类在辅助功能树中只有空分组。在「点击元素」中改用「按屏幕文字（OCR）」，从上往下选第一个“文章”。"
     },
     {
       "id": "nv2c9xt1dqkbe21ckg0vz",
@@ -279,10 +279,10 @@
     },
     {
       "id": "nbnl0bg10yruas1236u2h",
-      "label": "枚举搜索结果",
+      "label": "列出搜索结果",
       "kind": "task",
       "op": "quickcomposer.macos.tools.listElements",
-      "definition": "quickcomposer.macos.tools.listElements",
+      "definition": "quickcomposer.macos.tools.inspect",
       "inputs": [
         {
           "type": "literal",
@@ -294,7 +294,7 @@
         }
       ],
       "wait": "await",
-      "note": "每个控件都有类型、名称、序号和父控件编号。可以单独运行本步查看结构。",
+      "note": "选择「获取元素信息 → 列出窗口元素」。每个控件都有类型、名称、序号和父控件编号。可以单独运行本步查看结构。",
       "output": {
         "id": "n5414ml1s9o4vp15egzqr",
         "label": "搜索结果控件",
@@ -353,7 +353,7 @@
         }
       ],
       "wait": "await",
-      "note": "按上一节点输出的标题查找按钮。若系统点击没有反应，可像本步一样打开「模拟鼠标点击」。"
+      "note": "按上一节点输出的标题查找按钮。若系统点击没有反应，可像本步一样打开「高级设置 → 模拟鼠标点击」。"
     },
     {
       "id": "n2sxkjk5p1az0m53azb",
@@ -403,10 +403,10 @@
     },
     {
       "id": "n13jd4a911rjdcmjhfuh",
-      "label": "枚举文章窗口",
+      "label": "列出文章窗口元素",
       "kind": "task",
       "op": "quickcomposer.macos.tools.listElements",
-      "definition": "quickcomposer.macos.tools.listElements",
+      "definition": "quickcomposer.macos.tools.inspect",
       "inputs": [
         {
           "type": "literal",
@@ -418,7 +418,7 @@
         }
       ],
       "wait": "await",
-      "note": "读取文章页的控件树。",
+      "note": "用「获取元素信息 → 列出窗口元素」读取文章页，保留全部类型供下一步查找正文。",
       "output": {
         "id": "n1htxxrri4d40m18udgc1",
         "label": "文章控件",

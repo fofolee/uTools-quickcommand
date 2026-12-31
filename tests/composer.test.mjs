@@ -1240,6 +1240,8 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
       "return",
     ]
   );
+  assert.equal(n[0].inputs[0].value, win.id);
+  assert.equal(n[1].inputs[0].value, win.id);
   assert.equal(n[1].inputs[2].value, true);
   assert.equal(n[4].inputs[3].source, flows[0].locals[0].id);
   assert.equal(n[5].inputs[2].source, n[4].inputs[3].source);
@@ -1250,4 +1252,43 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   assert.equal(build().commands.length, 6);
   actions[3].skip = true;
   assert.throws(build, /筛选/);
+}
+
+// Recorded desktop actions use the same operations and argument order as manual tasks.
+{
+  const oldPlatform = window.processPlatform;
+  const focus = { kind: "focus", app: "fixture", windowId: 42, time: 1 };
+  const control = { kind: "control", app: "fixture", selector: "ok", time: 2 };
+  for (const [platform, expected] of Object.entries({
+    darwin: [
+      ["macos.app.launch", "fixture", "42"],
+      ["macos.tools.pressButton", "fixture", "ok", false, true],
+    ],
+    win32: [
+      ["windows.window.setFocus", "42", "fixture"],
+      ["windows.automation.click", "", "id", "ok", "fixture"],
+    ],
+    linux: [["system.os.focusX11Window", "fixture", "42"]],
+  })) {
+    window.processPlatform = platform;
+    const { commands } = buildSteps(
+      platform === "linux" ? [focus] : [focus, control],
+      "",
+      recordingContext,
+      find
+    );
+    const flows = upgrade([{ commands }], find);
+    const calls = [];
+    const api = {};
+    for (const [op] of expected) {
+      const keys = op.split(".");
+      const name = keys.pop();
+      const owner = keys.reduce((o, key) => (o[key] ??= {}), api);
+      owner[name] = async (...args) => calls.push([op, ...args]);
+    }
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    await new AsyncFunction("quickcomposer", generateFlowsCode(flows).replace(/main\(\);$/, "return main();"))(api);
+    assert.deepEqual(calls, expected);
+  }
+  window.processPlatform = oldPlatform;
 }

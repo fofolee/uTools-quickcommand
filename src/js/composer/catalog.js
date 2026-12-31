@@ -20,6 +20,11 @@ export const operations = commandCategories
   }))
   .filter((g) => g.commands.length);
 export const lookup = (value) => registry.get(value) || aliases.get(value);
+// Older Mac flows can point to a parent that has since been split.
+export function definitionFor(n) {
+  const action = lookup(n.op);
+  return action?.section ? action : lookup(n.definition) || action;
+}
 export const primitives = [
   "log",
   "set",
@@ -82,7 +87,7 @@ export function create(value, flows) {
     value;
   const common = {
     wait: d.subCommands?.find((s) => s.value === op)?.asyncMode || d.asyncMode,
-    definition: value,
+    definition: d.section ? d.value : value,
   };
   if (!d.neverHasOutput)
     common.output = port(
@@ -109,16 +114,20 @@ export function categoryPath(n) {
       " › " +
       builtin.label
     );
-  const def = lookup(n.definition) || lookup(n.op);
+  const def = definitionFor(n);
   if (!def) return n.op || "";
   const category = operations.find((g) => g.commands.includes(def));
   const sub = def.subCommands?.find((d) => d.value === n.op);
   return [
-    ...new Set([category?.label, def.label, sub?.label].filter(Boolean)),
+    ...new Set(
+      [category?.label, def.section, def.label, sub?.label].filter(Boolean)
+    ),
   ].join(" › ");
 }
 
 export function unavailable(value = "") {
+  if (value === "quickcomposer.system.os.focusX11Window")
+    return window.processPlatform !== "linux";
   if (value === "Win自动化" || value.startsWith("quickcomposer.windows."))
     return !!window.utools?.isMacOS?.();
   if (value === "Mac自动化" || value.startsWith("quickcomposer.macos."))

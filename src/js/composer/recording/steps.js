@@ -92,10 +92,19 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     commands.at(-1).outputVariable = { name };
     return input("var", name);
   }
-  function mac(op, args, note) {
-    add("quickcomposer.macos.tools." + op, args, undefined, note);
+  function system(op, args, note) {
+    const def = find(op);
+    const sub = def?.subCommands?.find((s) => s.value === op);
+    add(def?.value || op, args, undefined, note);
+    if (sub)
+      Object.assign(commands.at(-1), {
+        subCommand: op,
+        label: def.section ? def.label : sub.label,
+      });
     Object.assign(commands.at(-1), { asyncMode: "await", userComments: note });
   }
+  const mac = (op, args, note) =>
+    system("quickcomposer.macos.tools." + op, args, note);
   let last, search;
   const selected = events.filter((e) => !e.skip);
   for (const [i, e] of selected.entries()) {
@@ -133,32 +142,17 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
     }
     const t = e.target,
       next = selected[i + 1]?.target;
-    if (
-      e.kind === "focus" &&
-      next?.id === e.app &&
-      e.app &&
-      /^[\p{L}\p{N} ._-]+$/u.test(next.app)
-    ) {
-      add(
-        "quickcomposer.macos.app.getFrontmost",
-        [next.app],
-        undefined,
-        next.app
-      );
-      Object.assign(commands.at(-1), {
-        subCommand: "quickcomposer.macos.app.launch",
-        label: "启动应用",
-        asyncMode: "await",
-        userComments: next.app,
-      });
+    if (e.kind === "focus" && e.app && next?.id === e.app) {
+      system("quickcomposer.macos.app.launch", [e.app], next.app);
       continue;
     }
     if (t && (e.kind === "element" || e.kind === "text")) {
-      const win = [t.app, t.windowTitle];
+      const app = t.id || t.app;
+      const win = [app, t.windowTitle];
       if (t.op === "pressButton") {
         mac(
           t.op,
-          [t.app, t.name, next?.windowTitle === t.name && next.id === t.id],
+          [app, t.name, next?.windowTitle === t.name && next.id === t.id],
           t.name
         );
       } else if (t.op === "clickElement") {
@@ -185,7 +179,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
         );
         if (e.readPage && e === selected.at(-1)) {
           const row = output("selectedRow");
-          mac("readPage", [t.app, row], "核对所点击的网址");
+          mac("readPage", [app, row], "核对所点击的网址");
           const page = output("pageInfo");
           add("return", { returnValue: page });
         }
@@ -211,30 +205,41 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       );
       if (e.kind === "manual") commands.at(-1).label = "输入密码";
     }
-    if (e.kind === "focus") {
-      const id = String(e.windowId || "");
-      add(
-        "quickcomposer.focusRecordedWindow",
-        [input("str", e.app), input("str", id)],
-        "quickcomposer.focusRecordedWindow(" +
-          JSON.stringify(e.app) +
-          "," +
-          JSON.stringify(id) +
-          ")",
-        e.app
-      );
-    }
-    if (e.kind === "control") {
-      add(
-        "quickcomposer.pressRecordedControl",
-        [input("str", e.app), input("str", e.selector)],
-        "quickcomposer.pressRecordedControl(" +
-          JSON.stringify(e.app) +
-          "," +
-          JSON.stringify(e.selector) +
-          ")",
-        e.selector
-      );
+    if (e.kind === "focus" || e.kind === "control") {
+      const focus = e.kind === "focus";
+      const windowId = String(e.windowId || "");
+      const note = focus ? e.app : e.selector;
+      switch (window.processPlatform) {
+        case "darwin":
+          if (focus)
+            system("quickcomposer.macos.app.launch", [e.app, windowId], note);
+          else mac("pressButton", [e.app, e.selector, false, true], note);
+          break;
+        case "win32":
+          if (focus)
+            system(
+              "quickcomposer.windows.window.setFocus",
+              [windowId, e.app],
+              note
+            );
+          else
+            system(
+              "quickcomposer.windows.automation.click",
+              ["", "id", e.selector, e.app],
+              note
+            );
+          break;
+        case "linux":
+          if (!focus) throw Error("X11 不支持按控件标识点击");
+          system(
+            "quickcomposer.system.os.focusX11Window",
+            [e.app, windowId],
+            note
+          );
+          break;
+        default:
+          throw Error("当前系统不支持桌面录制");
+      }
     }
     if (e.kind === "mouse") {
       const { x, y, button } = e;

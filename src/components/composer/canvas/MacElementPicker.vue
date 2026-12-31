@@ -1,11 +1,26 @@
 <template>
   <div class="stack">
     <div class="line">
-      <button type="button" class="jump" :disabled="busy" @click="pick()">
-        <q-icon name="my_location" />{{ busy ? "正在拾取…" : "拾取元素" }}
+      <button
+        v-if="mode === 'window'"
+        type="button"
+        class="jump"
+        :disabled="busy"
+        @click="pick(null, 'application')"
+      >
+        拾取应用
       </button>
-      <button type="button" class="jump" :disabled="busy" @click="enumerate">
-        枚举窗口元素
+      <button type="button" class="jump" :disabled="busy" @click="pick()">
+        <q-icon name="my_location" />{{ busy ? "正在拾取…" : pickLabel }}
+      </button>
+      <button
+        v-if="canEnumerate"
+        type="button"
+        class="jump"
+        :disabled="busy"
+        @click="enumerate"
+      >
+        浏览窗口元素
       </button>
     </div>
     <div v-if="items.length" class="stack">
@@ -69,12 +84,13 @@
       >
     </div>
     <small :role="error ? 'alert' : 'status'">{{
-      error || message || "切到目标应用，鼠标指向控件，按 ⌥ 确认或 Esc 取消。"
+      error || message || help
     }}</small>
   </div>
 </template>
 <script setup>
 import { computed, watch, inject, ref, onBeforeUnmount } from "vue";
+import { macPickerMode, pickedFields } from "js/composer/canvas/macPicker";
 import Picker from "./Picker.vue";
 import { macElementTypes } from "js/composer/commands/macosCommands";
 import { previewBinding } from "js/composer/canvas/previewBinding";
@@ -139,7 +155,33 @@ function drill(id) {
   type.value = "tree";
   parent.value = id;
 }
-const mode = props.node.op.split(".").pop();
+const mode = macPickerMode(props.node.op);
+const pickLabel =
+  {
+    window: "拾取窗口",
+    windowTitle: "拾取窗口",
+    finderWindow: "拾取访达窗口",
+    application: "拾取应用",
+    pressButton: "拾取按钮",
+    fillInput: "拾取输入框",
+    clickRow: "拾取列表行",
+  }[mode] || "拾取元素";
+const canEnumerate = [
+  "clickElement",
+  "waitElement",
+  "fillInput",
+  "pressButton",
+  "clickRow",
+].includes(mode);
+const help =
+  "指向目标，按 ⌥ 确认或 Esc 取消。" +
+  (mode === "window"
+    ? "拾取应用会清空窗口 ID，拾取窗口仅适用于本次打开的窗口。"
+    : mode === "finderWindow"
+    ? "访达窗口的顺序变化时，索引也会变化。"
+    : mode === "application"
+    ? "只回填所属应用。"
+    : "请先切到目标应用。");
 function sequence(item) {
   return mode === "fillInput" ? item.inputIndex ?? item.index : item.index;
 }
@@ -205,7 +247,7 @@ function fromList(item, filter) {
   }
   return result;
 }
-async function pick(item) {
+async function pick(item, requested = mode) {
   const { inputs } = props.node;
   const filter = mode === "clickRow" ? resolve(2) : "";
   busy.value = true;
@@ -219,35 +261,43 @@ async function pick(item) {
     const snapshot = JSON.stringify(inputs);
     const result = item
       ? fromList(item, filter)
-      : await tools.pickElement(mode, filter);
+      : await tools.pickElement(requested, filter);
     if (disposed) return;
     if (snapshot !== JSON.stringify(props.node.inputs))
       throw Error("参数已修改，请重新拾取。");
-    const { app, id, windowTitle, kind, name, index } = result;
-    const fields =
-      mode === "pressButton"
-        ? { 0: app, 1: name }
-        : mode === "clickRow"
-        ? { 0: app, 1: windowTitle, 3: index }
-        : mode === "fillInput"
-        ? { 0: app, 1: windowTitle, 2: name, 4: index }
-        : { 0: app, 1: windowTitle, 2: kind, 3: name, 4: index };
+    const { app, id, kind, name, index } = result;
+    const fields = pickedFields(props.node.op, requested, result);
     for (const [key, value] of Object.entries(fields)) {
       const input = inputs[key];
       if (!input || ["literal", "omit"].includes(input.type)) continue;
       const bound = resolve(key);
-      if (bound !== String(value) && !(key === "0" && id && bound === id))
+      if (
+        bound !== String(value) &&
+        !(
+          key === "0" &&
+          requested !== "finderWindow" &&
+          (bound === app || (id && bound === id))
+        )
+      )
         throw Error("拾取结果与现有引用不符，已保留原参数。");
       delete fields[key];
     }
     emit("apply", fields);
+    items.value = [];
     message.value =
       "已拾取 · " +
       app +
       " / " +
-      (mode === "clickRow" ? "第 " + index + " 条匹配行" : name);
+      (kind === "AXApplication" ? "应用" : names.get(kind) || kind || "") +
+      " " +
+      (mode === "clickRow" ? "第 " + index + " 条匹配行" : name) +
+      (requested === "window" ? " · 窗口关闭后 ID 失效" : "") +
+      (mode === "clickElement" &&
+      ["AXTextField", "AXComboBox", "AXTextArea"].includes(kind)
+        ? " · 如需输入内容，请用「填写输入框」"
+        : "");
   } catch (e) {
-    error.value = e.message
+    error.value = String(e.message || e)
       .split("Error: ")
       .pop()
       .replace(/ \(-2700\)\s*$/, "");

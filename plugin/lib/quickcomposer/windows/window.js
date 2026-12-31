@@ -19,6 +19,8 @@ async function runWindow(type, params = {}) {
     args.push("-window", window);
   }
 
+  if (params.expectedProcess) args.push("-expectedProcess", params.expectedProcess);
+
   // 特定命令的参数处理
   switch (type) {
     case "topmost":
@@ -64,6 +66,7 @@ async function runWindow(type, params = {}) {
       .toString()
       .replace(/^Error: /, "")
       .trim();
+    if (params.expectedProcess) throw Error(error);
     console.log(error);
   }
 
@@ -106,8 +109,9 @@ module.exports = {
       window: windowHandle,
     }),
 
-  setFocus: (windowHandle) =>
+  setFocus: (windowHandle, expectedProcess) =>
     runWindow("focus", {
+      expectedProcess,
       method: windowHandle ? "handle" : "active",
       window: windowHandle,
     }),

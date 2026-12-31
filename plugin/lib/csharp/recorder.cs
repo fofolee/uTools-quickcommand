@@ -12,7 +12,6 @@ using System.Windows.Forms;
 class Recorder
 {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(Keys key);
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
@@ -24,39 +23,6 @@ class Recorder
         try { using (var process = Process.GetProcessById(pid)) return process.ProcessName; }
         catch (ArgumentException) { return ""; }
         catch (InvalidOperationException) { return ""; }
-    }
-
-    static void Replay(string app, string id, string selector)
-    {
-        int pid;
-        if (String.IsNullOrEmpty(app)) throw new Exception("缺少目标应用");
-        if (selector.Length > 0)
-        {
-            var handle = GetForegroundWindow();
-            if (Owner(handle, out pid) != app) throw new Exception("当前应用与录制目标不匹配");
-            var window = AutomationElement.FromHandle(handle);
-            var targets = window.FindAll(TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, selector));
-            if (targets.Count != 1 || targets[0].Current.IsPassword || targets[0].Current.ProcessId != pid)
-                throw new Exception("无法唯一定位目标控件");
-            ((InvokePattern)targets[0].GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            return;
-        }
-        long number;
-        var target = Int64.TryParse(id, out number) ? new IntPtr(number) : IntPtr.Zero;
-        if (Owner(target, out pid) != app)
-        {
-            target = IntPtr.Zero;
-            foreach (var process in Process.GetProcessesByName(app))
-            using (process)
-            {
-                if (process.MainWindowHandle == IntPtr.Zero) continue;
-                if (target != IntPtr.Zero) throw new Exception("有多个同名窗口，请重新录制");
-                target = process.MainWindowHandle;
-            }
-        }
-        if (target == IntPtr.Zero || !SetForegroundWindow(target)) throw new Exception("无法激活录制窗口");
-        Thread.Sleep(250);
     }
 
     static void Emit(object action) { Console.WriteLine(Json.Serialize(action)); }
@@ -85,6 +51,15 @@ class Recorder
         Emit(new { kind = "mouse", button = right ? "RightClick" : "Click", x = p.X, y = p.Y });
     }
 
+    // The low bit can remain set after a short tap. Keep only held keys in
+    // previous, otherwise two quick clicks in adjacent frames collapse into one.
+    static bool Pressed(Keys key, HashSet<Keys> previous, HashSet<Keys> current)
+    {
+        short state = GetAsyncKeyState(key);
+        if (state < 0) current.Add(key);
+        return state != 0 && !previous.Contains(key);
+    }
+
     static bool Down(Keys key) { return GetAsyncKeyState(key) < 0; }
 
     static AutomationElement TextField(int pid, out string text)
@@ -107,7 +82,14 @@ class Recorder
     {
         var navigation = new[] { Keys.Tab, Keys.Enter, Keys.Escape, Keys.Left, Keys.Up, Keys.Right, Keys.Down };
         var shortcuts = new[] { Keys.A, Keys.C, Keys.V, Keys.X, Keys.Z, Keys.S, Keys.F };
+        var buttons = new[] { Keys.LButton, Keys.RButton };
+        var allowed = new List<Keys>(navigation);
+        allowed.AddRange(shortcuts);
         var previous = new HashSet<Keys>();
+        var current = new HashSet<Keys>();
+        var mods = new List<string>(3);
+        foreach (var key in buttons) if (Down(key)) previous.Add(key);
+        foreach (var key in allowed) if (Down(key)) previous.Add(key);
         var time = Stopwatch.StartNew();
         IntPtr last = IntPtr.Zero;
         string app = "";
@@ -124,13 +106,13 @@ class Recorder
             if (changed) { app = Owner(handle, out pid); field = null; armUntil = 0; }
             bool skip = app.Length == 0 || app.IndexOf("utools", StringComparison.OrdinalIgnoreCase) >= 0;
             if (changed && !skip) Emit(new { kind = "focus", app, windowId = handle.ToInt64() });
-            var current = new HashSet<Keys>();
-            var mods = new List<string>();
+            current.Clear();
+            mods.Clear();
             if (Down(Keys.ControlKey)) mods.Add("control");
             if (Down(Keys.ShiftKey)) mods.Add("shift");
             if (Down(Keys.Menu)) mods.Add("alt");
-            foreach (var key in new[] { Keys.LButton, Keys.RButton })
-                if (GetAsyncKeyState(key) != 0 && current.Add(key) && !skip && !previous.Contains(key))
+            foreach (var key in buttons)
+                if (Pressed(key, previous, current) && !skip)
                 {
                     field = null;
                     armUntil = textEnabled && key == Keys.LButton ? time.ElapsedMilliseconds + 600 : 0;
@@ -165,27 +147,31 @@ class Recorder
                     }
                     catch (Exception) { field = null; armUntil = 0; }
                 }
-                var allowed = new List<Keys>(navigation);
-                if (mods.Contains("control")) allowed.AddRange(shortcuts);
-                foreach (var key in allowed)
-                    if (GetAsyncKeyState(key) != 0 && current.Add(key) && !previous.Contains(key))
-                    {
-                        if (key == Keys.Tab || key == Keys.Enter || key == Keys.Escape)
-                        {
-                            field = null;
-                            armUntil = textEnabled && key == Keys.Tab ? now + 600 : 0;
-                            nextRead = now + 60;
-                        }
-                        else if (field != null)
-                        {
-                            if (!mods.Contains("control") || (key != Keys.C && key != Keys.F && key != Keys.S)) continue;
-                            field = null;
-                        }
-                        Emit(new { kind = "key", key = key == Keys.Enter ? "enter" : key.ToString().ToLowerInvariant(), mods });
-                    }
             }
+            // Drain skipped events too so a shortcut in uTools cannot leak into the next window.
+            foreach (var key in allowed)
+            {
+                if (Pressed(key, previous, current) && !skip &&
+                    (mods.Contains("control") || Array.IndexOf(navigation, key) >= 0))
+                {
+                    if (key == Keys.Tab || key == Keys.Enter || key == Keys.Escape)
+                    {
+                        field = null;
+                        armUntil = textEnabled && key == Keys.Tab ? now + 600 : 0;
+                        nextRead = now + 60;
+                    }
+                    else if (field != null)
+                    {
+                        if (!mods.Contains("control") || (key != Keys.C && key != Keys.F && key != Keys.S)) continue;
+                        field = null;
+                    }
+                    Emit(new { kind = "key", key = key == Keys.Enter ? "enter" : key.ToString().ToLowerInvariant(), mods });
+                }
+            }
+            var swap = previous;
             previous = current;
-            Thread.Sleep(16);
+            current = swap;
+            Thread.Sleep(skip ? 20 : 8);
         }
     }
 
@@ -194,8 +180,7 @@ class Recorder
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
-            if (args.Length == 4 && args[0] == "replay") Replay(args[1], args[2], args[3]);
-            else if ((args.Length == 2 || args.Length == 3) && args[0] == "record" && Console.IsOutputRedirected)
+            if ((args.Length == 2 || args.Length == 3) && args[0] == "record" && Console.IsOutputRedirected)
                 using (var parent = Process.GetProcessById(Int32.Parse(args[1]))) Record(parent, args.Length == 3 && args[2] == "text");
             else return 1;
             return 0;

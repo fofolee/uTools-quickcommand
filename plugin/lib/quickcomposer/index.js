@@ -3,6 +3,7 @@ const quickcomposer = {
   simulate: require("./simulate"),
   file: require("./file"),
   system: require("./system"),
+  environment: require("./environment"),
   network: require("./network"),
   coding: require("./coding"),
   math: require("./math"),

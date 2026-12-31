@@ -76,6 +76,7 @@ function platform(type = "platform") {
 }
 
 module.exports = {
+  focusX11Window: require("./x11").focusX11Window,
   arch,
   cpus,
   memory,

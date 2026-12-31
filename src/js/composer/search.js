@@ -6,11 +6,18 @@ export function searchEntries(groups) {
       const add = (item, value = item.value) =>
         entries.set(value, {
           value,
-          label: item.label,
+          label: def.section && value === def.value ? def.label : item.label,
           icon: item.icon || def.icon || group.icon,
           category: group.label,
           parent: def.label,
-          keywords: [item.keywords, def.keywords].filter(Boolean).join(" "),
+          keywords: [
+            item.keywords,
+            def.keywords,
+            def.section,
+            def.section && item.label,
+          ]
+            .filter(Boolean)
+            .join(" "),
           description: item.hint || def.description,
         });
       add(def);

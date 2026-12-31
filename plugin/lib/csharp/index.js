@@ -3,7 +3,8 @@ const fs = require("fs");
 const path = require("path");
 const iconv = require("iconv-lite");
 const child_process = require("child_process");
-const { getQuickcommandFolderFile } = require("../files/paths");
+const { getQuickcommandDataDir } = require("../files/paths");
+const { cachedExecutable } = require("../files/nativeCache");
 
 let currentChild = null;
 
@@ -71,87 +72,112 @@ const getAssemblyPath = (assembly) => {
   return null;
 };
 
-const getFeatureReferences = (feature) => {
-  let references = "";
-  if (feature === "window") return "/reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll ";
-  if (feature === "automation" || feature === "recorder") {
-    const automationDll = getAssemblyPath("UIAutomationClient");
-    const formsDll = getAssemblyPath("System.Windows.Forms");
-    const typesDll = getAssemblyPath("UIAutomationTypes");
-    const baseDll = getAssemblyPath("WindowsBase");
-    const drawingDll = getAssemblyPath("System.Drawing");
-    if (!automationDll) throw new Error("找不到UIAutomationClient.dll");
-    if (!formsDll) throw new Error("找不到System.Windows.Forms.dll");
-    if (!typesDll) throw new Error("找不到UIAutomationTypes.dll");
-    if (!baseDll) throw new Error("找不到WindowsBase.dll");
-    if (!drawingDll) throw new Error("找不到System.Drawing.dll");
-    references =
-      `/reference:"${automationDll}" /reference:"${formsDll}" ` +
-      `/reference:"${typesDll}" /reference:"${baseDll}" ` +
-      `/reference:"${drawingDll}" `;
-    if (feature === "recorder") references += "/reference:System.Web.Extensions.dll ";
-  }
-  return references;
-};
+const features = [
+  "recorder",
+  "window",
+  "automation",
+  "sendmessage",
+  "monitor",
+  "process",
+  "registry",
+  "service",
+  "software",
+  "utils",
+  "explorer",
+  "dialog",
+];
 
-const getCsharpFeatureCs = (feature) => {
-  return path.join(__dirname, feature + ".cs");
-};
-
-const getSourceHash = (srcCsPath) => {
-  return crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(srcCsPath))
-    .digest("hex");
-};
-
-const isCsharpSourceChanged = (srcCsPath, hashPath) => {
-  try {
-    if (!fs.existsSync(hashPath)) return true;
-    return fs.readFileSync(hashPath, "utf8").trim() !== getSourceHash(srcCsPath);
-  } catch {
-    return true;
-  }
-};
-
-const getCsharpFeatureExe = async (feature, alwaysBuildNewExe = false, name = feature) => {
-  const exePath = getQuickcommandFolderFile(name, "exe");
-  const srcCsPath = getCsharpFeatureCs(feature);
-  const hashPath = getQuickcommandFolderFile(name, "hash");
-  if (!fs.existsSync(exePath) || alwaysBuildNewExe || isCsharpSourceChanged(srcCsPath, hashPath)) {
-    await buildCsharpFeature(feature, exePath, name, hashPath);
-  }
-  return exePath;
-};
-
-const buildCsharpFeature = async (feature, exePath, name, hashPath) => {
-  return new Promise((resolve, reject) => {
-    const srcCsPath = getCsharpFeatureCs(feature);
-    const destCsPath = getQuickcommandFolderFile(name, "cs");
-    const { path: cscPath } = getCscPath();
-    const references = getFeatureReferences(feature);
-    let sourceHash = "";
-    try {
-      sourceHash = getSourceHash(srcCsPath);
-    } catch {}
-
-    fs.copyFile(srcCsPath, destCsPath, (err) => {
-      if (err) return reject(err.toString());
-      const command = `${cscPath} /nologo ${references}/out:"${exePath}" "${destCsPath}"`;
-      console.log(command);
-      child_process.exec(command, { encoding: null }, (err, stdout) => {
-        fs.unlink(destCsPath, () => {});
-        if (err) return reject(iconv.decode(stdout, "gbk"));
-        if (hashPath && sourceHash) {
-          try {
-            fs.writeFileSync(hashPath, sourceHash, "utf8");
-          } catch {}
-        }
-        resolve(iconv.decode(stdout, "gbk"));
-      });
-    });
+function getFeatureReferences(feature) {
+  if (feature === "window")
+    return ["System.Windows.Forms.dll", "System.Web.Extensions.dll"];
+  if (feature !== "automation" && feature !== "recorder") return [];
+  const references = [
+    "UIAutomationClient",
+    "System.Windows.Forms",
+    "UIAutomationTypes",
+    "WindowsBase",
+    "System.Drawing",
+  ].map((name) => {
+    const file = getAssemblyPath(name);
+    if (!file) throw Error("找不到" + name + ".dll");
+    return file;
   });
-};
+  return [...references, "System.Web.Extensions.dll"];
+}
+
+function artifact(feature) {
+  if (!features.includes(feature)) throw Error("未知的 C# 功能");
+  const name = feature + ".cs";
+  const source = fs.readFileSync(path.join(__dirname, name));
+  const hash = crypto
+    .createHash("sha256")
+    .update(process.arch)
+    .update(name)
+    .update(source)
+    .digest("hex")
+    .slice(0, 24);
+  const dir = getQuickcommandDataDir("csharp");
+  return { source, name, file: path.join(dir, feature + "-" + hash + ".exe") };
+}
+
+function inspect() {
+  let compiler = false;
+  try {
+    compiler = getCscPath().version;
+  } catch {}
+  const status = {};
+  for (const feature of features) {
+    if (feature === "dialog") continue;
+    const row = (status[feature] = { cached: false, issue: "" });
+    try {
+      row.cached = fs.existsSync(artifact(feature).file);
+      if (!row.cached && compiler) getFeatureReferences(feature);
+    } catch (e) {
+      row.issue =
+        e.code === "ENOENT"
+          ? "缺少 " + feature + ".cs，请重新安装快捷命令"
+          : e.message;
+    }
+  }
+  return { compiler, features: status };
+}
+
+async function getCsharpFeatureExe(feature) {
+  const { file, source, name } = artifact(feature);
+  const pattern = new RegExp("^" + feature + "-[a-f0-9]{24}[.]exe$");
+  return cachedExecutable(file, pattern, async (tmp, timeout) => {
+    const compiler = getCscPath();
+    const references = getFeatureReferences(feature);
+    const output = feature + ".exe";
+    await fs.promises.writeFile(path.join(tmp, name), source);
+    const args = [
+      "/nologo",
+      ...references.map((ref) => "/reference:" + ref),
+      "/out:" + output,
+      name,
+    ];
+    await new Promise((resolve, reject) => {
+      child_process.execFile(
+        compiler.path,
+        args,
+        { cwd: tmp, windowsHide: true, encoding: null, timeout },
+        (err, stdout, stderr) => {
+          if (!err) return resolve();
+          const detail = stderr?.length ? stderr : stdout;
+          reject(
+            Error(
+              "C# 编译失败：" +
+                (detail?.length
+                  ? iconv.decode(detail, "gbk").trim()
+                  : err.message)
+            )
+          );
+        }
+      );
+    });
+    return path.join(tmp, output);
+  });
+}
 
 const getCscPath = () => {
   const is64bit = process.arch === "x64";
@@ -185,21 +211,17 @@ const getCscPath = () => {
  * @param {string} feature - 插件名称
  * @param {string[]} args - 参数
  * @param {object} options - 选项
- * @param {boolean} options.alwaysBuildNewExe - 是否总是构建新的可执行文件
+ * @param {boolean} options.killPrevious - 是否终止上一次调用
  * @returns {Promise<string>} - 返回结果
  */
 const runCsharpFeature = async (feature, args = [], options = {}) => {
   return new Promise(async (reslove, reject) => {
-    const { alwaysBuildNewExe = window.utools.isDev(), killPrevious = true } =
-      options;
+    const { killPrevious = true } = options;
     try {
       if (killPrevious && currentChild) {
         currentChild.kill();
       }
-      const featureExePath = await getCsharpFeatureExe(
-        feature,
-        alwaysBuildNewExe
-      );
+      const featureExePath = await getCsharpFeatureExe(feature);
       console.log(featureExePath, args.join(" "));
       currentChild = child_process.spawn(featureExePath, args, {
         encoding: null,
@@ -235,4 +257,4 @@ const runCsharpFeature = async (feature, args = [], options = {}) => {
   });
 };
 
-module.exports = { runCsharpFeature, getCsharpFeatureExe };
+module.exports = { runCsharpFeature, getCsharpFeatureExe, inspect };

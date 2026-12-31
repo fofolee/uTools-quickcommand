@@ -1,25 +1,5 @@
-const { execFile } = require("child_process");
-const { promisify } = require("util");
-const execute = promisify(execFile);
+const { invoke } = require("../../swift");
 const path = require("path");
-
-async function run(command, args, input) {
-  if (process.platform !== "darwin") throw Error("此操作仅支持 macOS");
-  const pending = execute("/usr/bin/" + command, args, {
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  pending.child.stdin.end(input);
-  try {
-    return (await pending).stdout;
-  } catch (error) {
-    const detail = error.stderr?.match(
-      /execution error: (?:Error: )*(.+?) \(-?\d+\)\s*$/
-    );
-    if (detail) throw Error(detail[1]);
-    throw error;
-  }
-}
-
 function absolute(file) {
   if (!file || !path.isAbsolute(file)) throw Error("请输入绝对路径");
   return file;
@@ -29,10 +9,8 @@ module.exports = {
   async spotlight(name, folder) {
     if (!name?.trim() || name.startsWith("-"))
       throw Error("请输入有效的文件名关键词");
-    const args = ["-0"];
-    if (folder) args.push("-onlyin", absolute(folder));
-    args.push("-name", name);
-    return (await run("mdfind", args)).split("\0").filter(Boolean);
+    if (folder) absolute(folder);
+    return invoke("spotlight", { name, folder });
   },
   async listElements(app, windowTitle = "", kind = "all") {
     const items = await controls("elements")(app, windowTitle);
@@ -43,9 +21,17 @@ module.exports = {
   },
   clickText: (app, name, index) =>
     controlRequest("clickText", app, { name, index }),
+  inspect: () => invoke("pick", { app: "inspect" }),
   pickElement: controls("pick"),
   clickElement: element("clickElement"),
-  waitElement: element("waitElement"),
+  waitElement: (app, windowTitle, kind, name, index, condition) =>
+    controlRequest("waitElement", app, {
+      windowTitle,
+      kind,
+      name,
+      index,
+      disappear: condition === "disappear",
+    }),
   fillInput: (app, windowTitle, name, value, index) =>
     controlRequest("fill", app, {
       windowTitle,
@@ -71,27 +57,37 @@ module.exports = {
 };
 
 function controls(action) {
-  return async (name = "", target = "", reuse = false) => {
+  return async (name = "", target = "", reuse = false, byId = false) => {
     if (action !== "apps" && !name?.trim()) throw Error("请填写应用名称");
     if (action === "pressButton" && !target.trim())
       throw Error("请填写按钮名称");
-    return JSON.parse(
-      await run("osascript", [
-        "-l",
-        "JavaScript",
-        path.join(__dirname, "controls.jxa"),
-        action,
-        name.trim(),
-        target.trim(),
-        ...(action === "pressButton" && reuse === true ? ["reuse"] : []),
-      ])
-    );
+    return invoke(action, {
+      app: name.trim(),
+      target: target.trim(),
+      reuse,
+      byId,
+    });
   };
 }
 
 function element(action) {
-  return (app, windowTitle, kind, name, index, mouse = false, moveOnly = false) =>
-    controlRequest(action, app, { windowTitle, kind, name, index, mouse, moveOnly });
+  return (
+    app,
+    windowTitle,
+    kind,
+    name,
+    index,
+    mouse = false,
+    moveOnly = false
+  ) =>
+    controlRequest(action, app, {
+      windowTitle,
+      kind,
+      name,
+      index,
+      mouse,
+      moveOnly,
+    });
 }
 async function controlRequest(action, app, options) {
   if (!app?.trim()) throw Error("请填写应用名称");
@@ -103,17 +99,5 @@ async function controlRequest(action, app, options) {
     options.windowTitle = String(options.windowTitle ?? "").trim();
     if (!options.name && action !== "row") throw Error("请指定目标控件名称");
   }
-  return JSON.parse(
-    await run(
-      "osascript",
-      [
-        "-l",
-        "JavaScript",
-        path.join(__dirname, "controls.jxa"),
-        action,
-        app.trim(),
-      ],
-      JSON.stringify(options)
-    )
-  );
+  return invoke(action, { ...options, app: app.trim() });
 }

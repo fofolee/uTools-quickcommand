@@ -1,6 +1,6 @@
 import { useCommandManager } from "js/commandManager";
 import { outputNames, describeNode } from "../core/summary";
-import { lookup } from "../catalog";
+import { definitionFor } from "../catalog";
 import { computed, inject } from "vue";
 const icons = {
   repeat: "repeat",
@@ -24,7 +24,7 @@ export const color = (n) =>
       ] || "var(--accent)";
 
 export function nodeIcon(n) {
-  const icon = lookup(n.definition || n.op)?.icon;
+  const icon = definitionFor(n)?.icon;
   return (
     { database: "storage", network: "lan", script: "code" }[icon] ||
     icon ||
@@ -49,7 +49,7 @@ export function useNodePreview(list, locals) {
     return names;
   });
   function subtitle(n) {
-    const op = lookup(n.definition || n.op)?.subCommands?.find(
+    const op = definitionFor(n)?.subCommands?.find(
       (s) => s.value === n.op
     );
     return describeNode(n, owners.value, op?.label, state.allQuickCommands);

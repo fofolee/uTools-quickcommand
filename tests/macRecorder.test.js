@@ -1,58 +1,104 @@
-// Exercise the real JXA loop with a deterministic workspace. Never sample the test host.
+// Test on any OS without installing a toolchain or monitoring the test desktop.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
 const vm = require("node:vm");
-const source = fs.readFileSync(
-  require.resolve("../plugin/lib/recorder/mac.jxa"),
-  "utf8"
-);
-const frames = [
-  "org.yuanli.utools",
-  "com.apple.Safari",
-  "com.apple.Safari",
-  "com.apple.finder",
-];
-let index = 0;
-const actions = [];
-const $ = {
-  getppid: () => (index < frames.length ? 123 : 1),
-  NSWorkspace: {
-    sharedWorkspace: {
-      get frontmostApplication() {
-        return { bundleIdentifier: frames[index] };
+const { test } = require("node:test");
+
+function load(file, dir, mocks) {
+  const mod = { exports: {} };
+  const source = fs.readFileSync(require.resolve(file), "utf8");
+  vm.runInNewContext(source, {
+    __dirname: dir,
+    module: mod,
+    setTimeout,
+    require: (name) =>
+      mocks[name] ||
+      require("node:module").createRequire(require.resolve(file))(name),
+    process: { platform: "darwin", arch: "arm64", pid: 23, env: {} },
+  });
+  return mod.exports;
+}
+
+test("Swift 编译环境提示、并发复用、源码更新与失败重试", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qc-swift-"));
+  const source = path.join(dir, "main.swift");
+  let installed = false,
+    builds = 0,
+    fail = false;
+  async function execute(file, args, opts) {
+    if (file.endsWith("osascript")) return { stdout: "true, false, true" };
+    if (!installed) throw Error("no developer tools");
+    if (file.endsWith("xcode-select")) return { stdout: dir };
+    if (args[0] === "--find") return;
+    assert.ok(args.includes("-Onone"));
+    assert.ok(args.includes("-num-threads"));
+    builds++;
+    if (fail) throw Error("syntax error");
+    fs.writeFileSync(path.join(opts.cwd, "automation"), "fixture", {
+      mode: 0o700,
+    });
+  }
+  try {
+    fs.writeFileSync(source, "v1");
+    const helper = load("../plugin/lib/swift", dir, {
+      util: { promisify: () => execute },
+      "../files/paths": { getQuickcommandDataDir: () => dir },
+    });
+    const missing = await helper.inspect();
+    assert.equal(missing.compiler, false);
+    assert.equal(missing.permissions.input, false);
+    assert.equal(missing.permissions.screen, true);
+    await assert.rejects(helper.executable(), /xcode-select --install/);
+    installed = true;
+    assert.equal((await helper.inspect()).features.swift.cached, false);
+    assert.equal(builds, 0);
+    const other = load("../plugin/lib/swift", dir, {
+      util: { promisify: () => execute },
+      "../files/paths": { getQuickcommandDataDir: () => dir },
+    });
+    const [a, b, c] = await Promise.all([
+      helper.executable(),
+      helper.executable(),
+      other.executable(),
+    ]);
+    assert.equal(a, c);
+    installed = false;
+    assert.equal(await other.executable(), a);
+    installed = true;
+    assert.equal(a, b);
+    assert.equal(await helper.executable(), a);
+    assert.equal(builds, 1);
+    fs.writeFileSync(source, "v2");
+    fail = true;
+    await assert.rejects(helper.executable(), /syntax error/);
+    fail = false;
+    assert.notEqual(await helper.executable(), a);
+    assert.equal(builds, 3);
+    assert.ok(!fs.readdirSync(dir).some((name) => name.startsWith(".build-")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("编译期间取消录制不会启动后台进程", async () => {
+  let spawned = false,
+    ended = 0;
+  const recorder = load("../plugin/lib/recorder", __dirname, {
+    "../swift": { executable: async () => "fixture" },
+    child_process: {
+      spawn() {
+        spawned = true;
       },
     },
-  },
-  NSRunLoop: {
-    currentRunLoop: {
-      runUntilDate() {
-        index++;
-      },
-    },
-  },
-  NSDate: { dateWithTimeIntervalSinceNow: (s) => s },
-  CGEventSourceButtonState: (_, button) => button === 0 && index === 0,
-  // The second click starts and ends between polls.
-  CGEventSourceCounterForEventType: (_, type) =>
-    type === 1 && index >= 2 ? 1 : 0,
-  CGEventSourceKeyState: (_, key) => index === 3 && key === 48,
-  NSEvent: { mouseLocation: { x: 25, y: 40 } },
-  NSScreen: { screens: { firstObject: { frame: { size: { height: 800 } } } } },
-  AXIsProcessTrusted: () => false,
-};
-vm.runInNewContext(
-  source + "\nsend = action => record(JSON.stringify(action)); run([])",
-  {
-    ObjC: { import() {}, bindFunction() {}, unwrap: (x) => x },
-    $,
-    record: (s) => actions.push(JSON.parse(s)),
-  },
-  { timeout: 1000 }
-);
-assert.deepEqual(actions, [
-  { kind: "focus", app: "com.apple.Safari", windowId: 0 },
-  { kind: "mouse", button: "Click", x: 25, y: 760 },
-  { kind: "focus", app: "com.apple.finder", windowId: 0 },
-  { kind: "key", key: "tab", mods: [] },
-]);
-console.log("Mac 录制循环与宿主退出清理测试通过");
+  });
+  const stop = recorder.start(
+    () => {},
+    () => ended++
+  );
+  stop();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(spawned, false);
+  assert.equal(ended, 1);
+});

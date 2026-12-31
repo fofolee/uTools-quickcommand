@@ -27,7 +27,13 @@
         /></span>
         <div class="col">
           <strong>{{
-            busy ? "正在录制" : events.length ? "审阅录制动作" : "流程录制"
+            preparing
+              ? "正在准备录制"
+              : busy
+              ? "正在录制"
+              : events.length
+              ? "审阅录制动作"
+              : "流程录制"
           }}</strong>
           <div class="caption">
             {{
@@ -40,7 +46,8 @@
             }}
           </div>
         </div>
-        <span v-if="busy" class="timer">{{ clock }}</span>
+        <q-spinner v-if="preparing" color="primary" />
+        <span v-else-if="busy" class="timer">{{ clock }}</span>
         <q-btn
           v-else
           flat
@@ -76,12 +83,13 @@
         </div>
         <template v-if="!busy && !events.length">
           <template v-if="mode === 'desktop'">
+            <EnvironmentStatus target="record" />
             <div class="guide">
               <q-icon name="open_in_new" size="18px" />
               <div>
                 <b>先分离插件窗口，再切换到目标应用</b>
                 <p v-if="platform === 'darwin'">
-                  请开启「输入监控」和「辅助功能」。录制文字请先点击空输入框。
+                  录制文字请先点击空输入框。
                   <br />
                   <q-checkbox
                     dense
@@ -90,9 +98,11 @@
                   />
                 </p>
                 <p v-else-if="platform === 'win32'">
-                  首次使用会在本机通过 .NET Framework 编译录制器。
+                  请保持目标程序与 uTools 的权限级别一致。
                 </p>
                 <p v-else>
+                  记录窗口切换、部分按键和按屏幕坐标点击。回放时请保持窗口位置不变。
+                  <br />
                   需要 X11、Python 3 和 libX11。Wayland 请使用网页录制。<code
                     >sudo apt install python3 libx11-6</code
                   >
@@ -130,7 +140,9 @@
         <div v-if="busy" class="guide">
           <q-icon name="info_outline" size="18px" />
           {{
-            mode === "web"
+            preparing
+              ? "正在准备本机自动化工具，请等到出现「正在录制」再操作。"
+              : mode === "web"
               ? "在网页右下角或这里停止录制。"
               : "操作完成后，回到此窗口停止录制。"
           }}
@@ -313,6 +325,7 @@
   </q-dialog>
 </template>
 <script setup>
+import EnvironmentStatus from "./EnvironmentStatus.vue";
 import { computed, ref, shallowRef, onBeforeUnmount, nextTick } from "vue";
 import { compile } from "js/composer/core/compile";
 import { upgrade } from "js/composer/core/legacy";
@@ -326,6 +339,7 @@ import { lookup } from "js/composer/catalog";
 import { generateUBrowserCode } from "js/composer/generateUBrowserCode";
 const platform = window.processPlatform;
 const elements = ref(true);
+const preparing = ref(false);
 const canReadText = ["darwin", "win32"].includes(platform);
 const review = ref();
 const playback = shallowRef(null),
@@ -441,10 +455,18 @@ function describe(e) {
 function start() {
   const token = ++epoch;
   busy.value = true;
+  preparing.value = mode.value === "desktop" && platform === "darwin";
+  let startTime = Date.now();
+  function ready() {
+    if (epoch !== token || !preparing.value) return;
+    preparing.value = false;
+    startTime = Date.now();
+  }
   seconds.value = 0;
   error.value = "";
   function append(event) {
     if (epoch !== token || !busy.value) return;
+    ready();
     appendAction(events.value, {
       ...event,
       ...(event.target?.link ? { readPage: false } : {}),
@@ -462,6 +484,7 @@ function start() {
     epoch++;
     clearInterval(timer);
     busy.value = false;
+    preparing.value = false;
     stopping.value = false;
     cancel = null;
     if (review.value) review.value.scrollTop = 0;
@@ -476,12 +499,12 @@ function start() {
       if (!window.workflowRecorder)
         throw Error("桌面录制需要重新加载快捷命令插件的 preload");
       cancel = window.workflowRecorder.start(append, end, {
+        onReady: ready,
         text: canReadText,
         elements: platform === "darwin" && elements.value,
       });
     }
     if (epoch !== token) return;
-    const startTime = Date.now();
     timer = setInterval(() => {
       seconds.value = Math.floor((Date.now() - startTime) / 1000);
 

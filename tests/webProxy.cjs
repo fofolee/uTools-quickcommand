@@ -279,10 +279,11 @@ async function checkExamples(browser) {
       await config.getByLabel("选择应用", { exact: true }).click();
       await page.getByLabel("搜索应用").fill("example");
       await page.getByRole("option", { name: /演示应用/ }).click();
-      assert.equal(await config.getByLabel("应用名称或 Bundle ID", { exact: true }).inputValue(), "com.example.app");
+      assert.equal(await config.getByLabel("目标应用", { exact: true }).inputValue(), "com.example.app");
       await config.getByLabel("关闭设置").click();
       await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
       await page.getByLabel("定位点击搜索按钮").click();
+      await config.getByText("高级设置", {exact:false}).first().click();
       const move = config.locator('.switcher[aria-label^="仅移动鼠标"]');
       assert.match(await move.locator(".on").innerText(), /关闭/);
       await move.getByText("开启").click();
@@ -290,7 +291,7 @@ async function checkExamples(browser) {
       await config.getByLabel("关闭设置").click();
       await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
       await page.getByLabel("定位填写搜一搜输入框").click();
-      await config.getByText("枚举窗口元素", { exact: true }).click();
+      await config.getByText("浏览窗口元素", { exact: true }).click();
       await config.getByText("查看层级").click();
       await config.getByText("下钻 ›").click();
       await config.getByText("上一级").click();
@@ -302,6 +303,7 @@ async function checkExamples(browser) {
       await config.getByLabel("搜索窗口控件").fill("AXTextField");
       await config.locator(".element").click();
       await config.getByText(/已拾取/).waitFor();
+      await config.getByText("高级设置", {exact:false}).first().click();
       assert.equal(await config.getByLabel("匹配序号", { exact: true }).inputValue(), "2");
       console.log("应用选取、控件下钻、搜索和无名称输入框回填通过");
     }
@@ -624,11 +626,17 @@ async function checkStartPage(browser) {
         window.workflowRecorder = {
           start(fn, end) {
             fn({ kind: "focus", app: "fixture", windowId: 42 });
+            fn({ kind: "control", app: "fixture", selector: "confirm" });
             return () => end();
           },
         };
-        window.quickcomposer.focusRecordedWindow = async (app, id) => {
-          window.replayed = [app, id];
+        window.quickcomposer.macos = {
+          app: {
+            launch: async (...args) => { window.replayed = [args]; },
+          },
+          tools: {
+            pressButton: async (...args) => { window.replayed.push(args); },
+          },
         };
       });
       const record = page.locator(".canvas-action[aria-pressed]");
@@ -642,8 +650,8 @@ async function checkStartPage(browser) {
       await page.getByText("回放", { exact: true }).click();
       await page.getByText("回放完成").waitFor();
       assert.deepEqual(await page.evaluate(() => window.replayed), [
-        "fixture",
-        "42",
+        ["fixture", "42"],
+        ["fixture", "confirm", false, true],
       ]);
       assert.equal(await page.locator(".vue-flow__node-block").count(), 0);
       await page.keyboard.press("Escape");
@@ -920,6 +928,7 @@ async function main() {
       11,
     ]);
     assert.equal(counter.n, 11);
+    await require("./webEnvironment.cjs")(browser, origin);
     await checkExamples(browser);
     await checkNotes(browser);
     await checkCanvas(browser);

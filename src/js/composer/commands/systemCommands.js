@@ -6,6 +6,17 @@ export const systemCommands = {
   defaultOpened: false,
   commands: [
     {
+      value: "quickcomposer.system.os.focusX11Window",
+      label: "聚焦窗口（Linux X11）",
+      icon: "front_hand",
+      asyncMode: "await",
+      neverHasOutput: true,
+      config: [
+        { label: "应用类名（WM_CLASS）", component: "VariableInput" },
+        { label: "窗口 ID", component: "VariableInput" },
+      ],
+    },
+    {
       value: "utools.copyText",
       label: "写入剪贴板",
       subCommands: [

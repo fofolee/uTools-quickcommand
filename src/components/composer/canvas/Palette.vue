@@ -22,47 +22,58 @@
     </div>
     <div ref="entries" class="entries">
       <section v-for="g in groups" :key="g.label">
-        <button
-          v-if="!word"
-          class="category line"
-          :class="{ 'platform-muted': unavailable(g.label) }"
-          @click="open[g.label] = !open[g.label]"
-        >
-          <q-icon :name="g.icon || 'category'" size="16px" /> {{ g.label
-          }}<q-space /><q-icon
-            :name="open[g.label] ? 'expand_less' : 'expand_more'"
-          />
-        </button>
-        <template v-if="word || open[g.label]">
+        <div v-if="!word" class="category-row">
           <button
-            class="op line"
-            v-for="(a, i) in g.commands"
-            :class="{
-              selected: word && active === i,
-              'platform-muted': unavailable(a.value),
-            }"
-            :title="[a.label, a.description].filter(Boolean).join(' · ')"
-            :key="a.value"
-            :draggable="!popup"
-            @dragstart="
-              $event.dataTransfer.setData(
-                'application/x-quickcommand-action',
-                a.value
-              )
-            "
-            @click="$emit('insert', a.value)"
+            class="category line"
+            :class="{ 'platform-muted': unavailable(g.label) }"
+            @click="open[g.label] = !open[g.label]"
           >
-            <q-icon
-              :name="icons[a.value] || a.icon || g.icon"
-              size="15px"
-            /><span class="ellipsis"
-              >{{ a.label
-              }}<small v-if="word" class="ellipsis"
-                >{{ a.category
-                }}{{ a.parent !== a.label ? " · " + a.parent : "" }}</small
-              ></span
-            ><q-space /><q-icon name="add" class="plus" />
+            <q-icon :name="g.icon || 'category'" size="16px" /> {{ g.label
+            }}<q-space /><q-icon
+              :name="open[g.label] ? 'expand_less' : 'expand_more'"
+            />
           </button>
+          <EnvironmentStatus v-if="category === g.label" target="all" />
+        </div>
+        <template v-if="word || open[g.label]">
+          <template v-for="(a, i) in g.commands" :key="a.value">
+            <small
+              v-if="
+                !word &&
+                g.label === 'Mac自动化' &&
+                a.section !== g.commands[i - 1]?.section
+              "
+              class="mac-section"
+              >{{ a.section }}</small
+            >
+            <button
+              class="op line"
+              :class="{
+                selected: word && active === i,
+                'platform-muted': unavailable(a.value),
+              }"
+              :title="[a.label, a.description].filter(Boolean).join(' · ')"
+              :draggable="!popup"
+              @dragstart="
+                $event.dataTransfer.setData(
+                  'application/x-quickcommand-action',
+                  a.value
+                )
+              "
+              @click="$emit('insert', a.value)"
+            >
+              <q-icon
+                :name="icons[a.value] || a.icon || g.icon"
+                size="15px"
+              /><span class="ellipsis"
+                >{{ a.label
+                }}<small v-if="word" class="ellipsis"
+                  >{{ a.category
+                  }}{{ a.parent !== a.label ? " · " + a.parent : "" }}</small
+                ></span
+              ><q-space /><q-icon name="add" class="plus" />
+            </button>
+          </template>
         </template>
       </section>
       <small v-if="!groups.length"
@@ -72,6 +83,9 @@
   </aside>
 </template>
 <script setup>
+import { categoryFor } from "js/composer/canvas/environment";
+const category = categoryFor(window.processPlatform);
+import EnvironmentStatus from "./EnvironmentStatus.vue";
 import { searchEntries, searchEntriesByQuery } from "js/composer/search";
 import { recent } from "js/composer/canvas/recent";
 import { ref, computed, reactive, watch, nextTick } from "vue";
@@ -223,6 +237,21 @@ defineExpose({
   flex: 1;
   padding-bottom: 20px;
 }
+.mac-section {
+  display: block;
+  margin: 9px 0 3px 14px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.category-row {
+  display: flex;
+  align-items: center;
+  padding-top: 9px;
+}
+.category-row .environment-icon {
+  flex: none;
+  padding: 5px;
+}
 .palette button.category,
 .palette button.op {
   width: 100%;
@@ -233,7 +262,8 @@ defineExpose({
   font-size: 12px;
   color: var(--sub);
   font-weight: 550;
-  padding-top: 13px;
+  flex: 1;
+  min-width: 0;
 }
 .op i:first-child {
   color: var(--blue);

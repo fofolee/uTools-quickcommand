@@ -53,8 +53,6 @@ window.quickcommand = require("./lib/quickcommand");
 window.quickcomposer = require("./lib/quickcomposer");
 window.qcFlowPasswords = require("./lib/recorder/passwords").createVault(window.utools);
 window.workflowRecorder = require("./lib/recorder");
-window.quickcomposer.focusRecordedWindow = window.workflowRecorder.focus;
-window.quickcomposer.pressRecordedControl = window.workflowRecorder.press;
 // 注册 AI Agent 可调用的 MCP 工具（声明在 plugin.json 的 tools 字段里）
 window.qcMcp = require("./lib/mcp").internal;
 window.qcAgentFiles = require("./lib/ai/agentFiles").createAgentFiles(

@@ -1,61 +1,11 @@
+const { invoke } = require("../../swift");
+const browserAction = (action, browser = "Microsoft Edge", value) =>
+  invoke("browser." + action, { app: browser, value });
 module.exports = {
-  // 获取当前地址
-  getUrl: async function (browser = "Microsoft Edge") {
-    const result = await quickcommand.runAppleScript(`
-      tell application "${browser}"
-        set currentTab to active tab of front window
-        return URL of currentTab
-      end tell
-    `);
-    return result;
-  },
-
-  // 设置当前地址
-  setUrl: async function (browser = "Microsoft Edge", url) {
-    return await quickcommand.runAppleScript(`
-      tell application "${browser}"
-        set URL of active tab of front window to "${url}"
-      end tell
-    `);
-  },
-
-  // 获取标签列表
-  getTabs: async function (browser = "Microsoft Edge") {
-    const result = await quickcommand.runAppleScript(`
-      tell application "${browser}"
-        set tabList to every tab of front window
-        set json to "["
-        repeat with i from 1 to count of tabList
-          set currentTab to item i of tabList
-          set json to json & "{"
-          set json to json & "\\"title\\":\\"" & title of currentTab & "\\","
-          set json to json & "\\"url\\":\\"" & URL of currentTab & "\\","
-          set json to json & "\\"index\\":" & i & ","
-          set json to json & "\\"loading\\":" & loading of currentTab
-          set json to json & "}"
-          if i < count of tabList then
-            set json to json & ","
-          end if
-        end repeat
-        set json to json & "]"
-        return json
-      end tell
-    `);
-    return JSON.parse(result);
-  },
-
-  // 切换标签
-  activateTab: async function (browser = "Microsoft Edge", index) {
-    return await quickcommand.runAppleScript(`
-        tell application "${browser}"
-          activate
-          tell front window
-            set active tab index to ${index}
-          end tell
-        end tell
-      `);
-  },
-
+  getUrl: (browser) => browserAction("getUrl", browser),
+  setUrl: (browser, url) => browserAction("setUrl", browser, url),
+  getTabs: (browser) => browserAction("getTabs", browser),
+  activateTab: (browser, index) => browserAction("activateTab", browser, index),
   // 执行脚本
   executeScript: async function (
     browser = "Microsoft Edge",
@@ -72,19 +22,7 @@ module.exports = {
           ${script}
         })(${argValues.join(", ")})
       `;
-      // 使用JSON.stringify处理转义
-      const escapedScript = JSON.stringify(script);
-
-      let result = await quickcommand.runAppleScript(`
-        tell application "${browser}"
-          tell front window
-            tell active tab
-              execute javascript ${escapedScript}
-            end tell
-          end tell
-        end tell
-      `);
-
+      let result = await browserAction("executeScript", browser, script);
       result = result?.trim() || "";
       if (result === "missing value") {
         // 脚本没有返回值

@@ -140,6 +140,12 @@ const searchWindowConfig = [
   },
 ];
 
+const expectedProcess = {
+  label: "校验进程名（可选，不含 .exe）",
+  component: "VariableInput",
+  icon: "verified_user",
+  width: 12,
+};
 const windowHandleConfig = [
   {
     label: "窗口句柄",
@@ -432,6 +438,8 @@ export const windowsCommands = {
         },
         {
           value: "quickcomposer.windows.window.setFocus",
+          config: [expectedProcess],
+          asyncMode: "await",
           label: "聚焦窗口",
           icon: "front_hand",
         },
@@ -551,6 +559,7 @@ export const windowsCommands = {
       subCommands: [
         {
           value: "quickcomposer.windows.automation.click",
+          config: [expectedProcess],
           label: "点击元素",
           icon: "mouse",
         },

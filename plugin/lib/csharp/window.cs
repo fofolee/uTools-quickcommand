@@ -344,7 +344,13 @@ public class WindowManager
           {
             ShowWindow(targetHandle, SW_RESTORE);
           }
-          SetForegroundWindow(targetHandle);
+          bool activated = SetForegroundWindow(targetHandle);
+          if (!string.IsNullOrEmpty(GetArgumentValue(args, "-expectedProcess")))
+          {
+            if (!activated) throw new Exception("无法激活目标窗口");
+            System.Threading.Thread.Sleep(250);
+            if (GetForegroundWindow() != targetHandle) throw new Exception("目标窗口未能保持焦点");
+          }
           operatedWindow = GetBasicWindowInfo(targetHandle);
           break;
 
@@ -391,6 +397,28 @@ public class WindowManager
     List<IntPtr> targetWindows = new List<IntPtr>();
     string method = GetArgumentValue(args, "-method") ?? "title";
     string value = GetArgumentValue(args, "-window") ?? "";
+
+    string expected = GetArgumentValue(args, "-expectedProcess");
+    if (!string.IsNullOrEmpty(expected))
+    {
+      IntPtr candidate = method == "handle" ? new IntPtr(long.Parse(value)) : GetForegroundWindow();
+      uint pid;
+      GetWindowThreadProcessId(candidate, out pid);
+      if (pid != 0)
+      {
+        try
+        {
+          using (var owner = Process.GetProcessById((int)pid))
+            if (owner.ProcessName == expected) return new List<IntPtr> { candidate };
+        }
+        catch (ArgumentException) { } // Window closed between the two calls.
+      }
+      foreach (var process in Process.GetProcessesByName(expected))
+        using (process)
+          if (process.MainWindowHandle != IntPtr.Zero) targetWindows.Add(process.MainWindowHandle);
+      if (targetWindows.Count != 1) throw new Exception("无法唯一定位目标进程窗口");
+      return targetWindows;
+    }
 
     switch (method.ToLower())
     {

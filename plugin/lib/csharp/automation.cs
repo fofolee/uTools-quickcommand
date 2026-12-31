@@ -377,6 +377,13 @@ public class AutomationManager
       throw new Exception("无法获取指定的窗口");
     }
 
+    string expected = GetArgumentValue(args, "-expectedProcess", false);
+    if (!string.IsNullOrEmpty(expected))
+    {
+      using (var owner = Process.GetProcessById(root.Current.ProcessId))
+        if (owner.ProcessName != expected) throw new Exception("目标窗口所属进程不匹配");
+    }
+
     // 通过 XPath 查找（优先）
     string xpath = GetArgumentValue(args, "-xpath");
     if (!string.IsNullOrEmpty(xpath))
@@ -387,11 +394,19 @@ public class AutomationManager
     }
 
     // 通过 AutomationId 查找
-    string id = GetArgumentValue(args, "-id");
+    string id = GetArgumentValue(args, "-id", false);
     if (!string.IsNullOrEmpty(id))
     {
-      var element = root.FindFirst(TreeScope.Subtree,
-          new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+      var match = new PropertyCondition(AutomationElement.AutomationIdProperty, id);
+      if (!string.IsNullOrEmpty(expected))
+      {
+        var targets = root.FindAll(TreeScope.Descendants, match);
+        if (targets.Count != 1 || targets[0].Current.IsPassword ||
+            targets[0].Current.ProcessId != root.Current.ProcessId)
+          throw new Exception("无法唯一定位目标控件");
+        return targets[0];
+      }
+      var element = root.FindFirst(TreeScope.Subtree, match);
       if (element != null) return element;
       throw new Exception(string.Format("找不到指定的AutomationId: {0}", id));
     }
@@ -1500,6 +1515,8 @@ public class AutomationManager
         {
           // AutomationElement.FromPoint只能获得到任务栏
           // 无法获得到任务栏的子元素，所以需要遍历
+          bool onTaskbar = element.Current.ClassName == "Shell_TrayWnd" ||
+                           element.Current.ClassName == "Shell_SecondaryTrayWnd";
           element = HandleTaskbarElement(
               element,
               cursorPos,
@@ -1530,24 +1547,6 @@ public class AutomationManager
               overlayForm.Show();
             }
             updateOverlayPosition(elementRect);
-
-            // 计算预览窗口位置
-            int previewX = elementRect.Right + 10;
-            int previewY = elementRect.Top;
-
-            // 确保预览窗口不会超出屏幕
-            Screen screen = Screen.FromPoint(new System.Drawing.Point(previewX, previewY));
-            if (previewX + previewForm.Width > screen.Bounds.Right)
-            {
-              previewX = elementRect.Left - previewForm.Width - 10;
-            }
-
-            if (previewY + previewForm.Height > screen.Bounds.Bottom)
-            {
-              previewY = screen.Bounds.Bottom - previewForm.Height;
-            }
-
-            updatePreviewPosition(previewX, previewY);
           }
           // 处理名称长度
           string elementName = element.Current.Name;
@@ -1555,12 +1554,21 @@ public class AutomationManager
           {
             elementName = elementName.Substring(0, 47) + "...";
           }
+          var role = element.Current.ControlType;
+          string hint = onTaskbar
+              ? "当前指向任务栏图标。拾取应用内控件请先打开应用窗口。"
+              : role == ControlType.Window || role == ControlType.Pane
+              ? "当前指向窗口或面板，拾取控件请移到具体按钮或输入框。"
+              : role == ControlType.Button
+              ? "当前指向按钮。若要拾取输入框，请移到可编辑区域。"
+              : "请核对控件类型后单击确认。";
           // 更新预览窗口内容
           previewLabel.Text = string.Format(
               "坐标: {0}, {1}\r\n" +
               "名称: {2}\r\n" +
               "大小: {3}x{4}\r\n" +
               "类型: {5}\r\n" +
+              "{6}\r\n" +
               "C：复制名称，X：复制名称并退出\r\n" +
               "ESC：退出",
               cursorPos.X,
@@ -1568,8 +1576,13 @@ public class AutomationManager
               elementName,
               elementRect.Width,
               elementRect.Height,
-              element.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""));
+              role.ProgrammaticName.Replace("ControlType.", ""),hint);
           previewForm.Show();
+          var area = Screen.FromPoint(new System.Drawing.Point(cursorPos.X, cursorPos.Y)).WorkingArea;
+          int x = cursorPos.X + 18, y = cursorPos.Y + 18;
+          if (x + previewForm.Width > area.Right) x = cursorPos.X - previewForm.Width - 18;
+          if (y + previewForm.Height > area.Bottom) y = cursorPos.Y - previewForm.Height - 18;
+          updatePreviewPosition(Math.Max(area.Left,x),Math.Max(area.Top,y));
         }
       }
       catch (Exception ex)
