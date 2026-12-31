@@ -34,7 +34,7 @@
             />
           </button>
           <EnvironmentStatus
-            v-if="category && g.label === '系统自动化'"
+            v-if="g.label === category"
             target="all"
           />
         </div>
@@ -174,6 +174,7 @@ function navigate(event) {
   }
   const items = matches.value;
   if (!items.length) return;
+  if (active.value >= items.length) active.value = 0;
   if (event.key === "Enter") {
     event.preventDefault();
     emit("insert", items[active.value].value);
@@ -267,7 +268,8 @@ const index = computed(() => searchEntries(categories.value));
 const matches = computed(() =>
   searchEntriesByQuery(index.value, word.value, window.pinyinMatch)
 );
-watch(matches, () => {
+// 插入节点也会刷新候选列表，仅在搜索词变化时回到顶部。
+watch(word, () => {
   active.value = 0;
   if (entries.value) entries.value.scrollTop = 0;
 });

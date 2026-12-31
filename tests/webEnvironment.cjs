@@ -30,7 +30,12 @@ module.exports = async function checkEnvironment(browser, origin) {
         };
         window.dispatchEvent(new Event("focus"));
       }, mac);
-      await page.locator(".environment-icon").first().click();
+      const menu = page.locator(".palette:not(.popup)");
+      const current = menu.locator(".category-row").filter({
+        hasText: mac ? "Mac自动化" : "Win自动化",
+      });
+      assert.equal(await menu.getByText("系统自动化", { exact: true }).count(), 0);
+      await current.locator(".environment-icon").click();
       const missing = mac ? "xcode-select --install" : ".NET Framework";
       await page
         .locator(".environment-details")

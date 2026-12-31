@@ -1,12 +1,12 @@
 export const userdataCommands = {
   label: "用户数据",
-  icon: "folder_shared",
+  icon: "storage",
   defaultOpened: false,
   commands: [
     {
       value: "quickcommand.userData.get",
       label: "获取用户数据",
-      icon: "database",
+      icon: "find_in_page",
       config: [
         {
           label: "数据标识",
@@ -23,7 +23,7 @@ export const userdataCommands = {
     {
       value: "quickcommand.userData.all",
       label: "获取所有用户数据",
-      icon: "database",
+      icon: "list_alt",
       outputs: {
         label: "所有用户数据",
         suggestName: "allUserData",
@@ -39,7 +39,7 @@ export const userdataCommands = {
     {
       value: "quickcommand.userData.put",
       label: "设置用户数据",
-      icon: "database",
+      icon: "save",
       config: [
         {
           label: "数据",
@@ -69,7 +69,7 @@ export const userdataCommands = {
     {
       value: "quickcommand.userData.del",
       label: "删除用户数据",
-      icon: "database",
+      icon: "delete_outline",
       config: [
         {
           label: "数据标识",

@@ -47,7 +47,25 @@ module.exports = async (browser, origin) => {
     await page.reload();
     await menu.waitFor();
     assert.deepEqual(await names(menu), expected);
-    console.log("常用节点双入口同步、置顶拖动、旧名搜索、插入和刷新恢复通过");
+    // 常用区新增一行会改变 scrollTop，用户看到的原节点应留在原位。
+    const images = menu.locator("section").filter({
+      has: page.locator(".category", { hasText: "图片处理" }),
+    });
+    await images.locator(".category").click();
+    const row = images.locator(".op").first();
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const top = async () => (await row.boundingBox()).y;
+    const before = await top();
+    const blocks = page.locator(".vue-flow__node-block");
+    const count = await blocks.count();
+    await row.dragTo(page.locator("section.field"), {
+      targetPosition: { x: 370, y: 325 },
+    });
+    await blocks.nth(count).waitFor();
+    assert.ok(Math.abs((await top()) - before) < 1, "拖入节点后侧栏发生跳动");
+    await menu.getByLabel("搜索节点").fill("图片");
+    assert.equal(await menu.locator(".entries").evaluate((el) => el.scrollTop), 0);
+    console.log("常用节点同步、置顶拖动、旧名搜索、刷新恢复和侧栏滚动位置通过");
   } finally {
     await page.close();
   }

@@ -68,7 +68,7 @@ export function menuCategories(platform) {
   add(browserCommands, "浏览器自动化");
   add(networkCommands, "网络请求");
   add(aiCommands, "AI");
-  if (current) add(current, "系统自动化");
+  if (current) add(current);
   add(systemCommands);
   add(statusCommands);
   add(utoolsCommands, "uTools");
