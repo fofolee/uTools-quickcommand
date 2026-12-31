@@ -39,7 +39,8 @@ interface quickcommandApi {
   ): Promise<string[]>;
 
   /**
-   * 显示一个支持搜索的且可以动态更新的选项列表，选项类型为文本或html时，返回选择的索引和文本，为对象时，返回选择的对象
+   * 显示一个支持搜索的且可以动态更新的选项列表
+   * 选项类型为文本或html时，返回选择的索引和文本，为对象时，返回选择的对象
    *
    * ```js
    * // plaintext
@@ -628,7 +629,8 @@ interface quickcommandApi {
   ): Promise<string | null>;
 
   /**
-   * 显示一个支持搜索的系统级选项列表，选项类型为文本时，返回选择的索引和文本，为对象时，返回选择的对象
+   * 显示一个支持搜索的系统级选项列表
+   * 选项类型为文本时，返回选择的索引和文本，为对象时，返回选择的对象
    *
    * ```js
    * // plaintext
@@ -734,8 +736,8 @@ interface quickcommandApi {
    */
   runCode(
     code: string,
-    options: {
-      language:
+    options?: {
+      language?:
         | "shell"
         | "applescript"
         | "cmd"
@@ -760,6 +762,54 @@ interface quickcommandApi {
       };
     }
   ): Promise<string>;
+
+  /**
+   * 启动脚本，按输出块实时回调
+   * 数据块可能跨行，脚本需及时刷新输出缓冲区。
+   * 默认 Windows 使用 cmd，其他平台使用 shell。不支持外部终端。
+   * 组件刷新、关闭时自动停止，页面销毁后不再调用回调。
+   *
+   * ```js
+   * const task = quickcommand.spawn("while true; do date; sleep 1; done", {
+   *   language: "shell",
+   *   onData: text => console.log(text),
+   *   onError: text => console.error(text),
+   *   onExit: (code, signal) => console.log(code, signal)
+   * })
+   * // 主动停止可调用 task.kill()，等待结束可用 await task.exited
+   * ```
+   */
+  spawn(
+    code: string,
+    options?: {
+      language?:
+        | "shell"
+        | "applescript"
+        | "cmd"
+        | "python"
+        | "powershell"
+        | "javascript"
+        | "ruby"
+        | "php"
+        | "lua"
+        | "perl"
+        | "csharp"
+        | "c";
+      args?: string[];
+      scriptCode?: string;
+      outputCode?: string;
+      signal?: AbortSignal;
+      /** 标准输出，按数据块返回 */
+      onData?: (text: string) => void;
+      /** 标准错误输出或启动错误，不表示进程一定已退出 */
+      onError?: (text: string) => void;
+      onExit?: (code: number | null, signal: string | null) => void;
+    }
+  ): {
+    readonly pid: number | undefined;
+    readonly exited: Promise<{ code: number | null; signal: string | null }>;
+    kill(): Promise<{ code: number | null; signal: string | null }>;
+  };
 
   /**
    * 显示一个带有暂停、恢复、关闭回调功能的进度条，支持动态更新进度

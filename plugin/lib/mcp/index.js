@@ -219,7 +219,7 @@ const handlers = {
   },
   qc_script_guide: (params, permissions) => ({
     ...(params.includeSchema === true ? environment(params, permissions) : {}),
-    scriptGuide: api.scriptGuide(),
+    scriptGuide: api.scriptGuide(params),
   }),
   read_canvas: (params) => canvasCall("read_canvas", params),
   query_nodes: (params) => canvasCall("query_nodes", params),

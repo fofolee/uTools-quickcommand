@@ -1,4 +1,6 @@
 import {
+  bindPageSpawn,
+  widgetComposer,
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,
 } from "../../plugin/lib/quickcommand/profile";
@@ -67,6 +69,8 @@ export async function runHtmlHeadless(
     "position:fixed;left:-9999px;top:-9999px;width:360px;height:240px;border:0;opacity:0;pointer-events:none;visibility:hidden;";
   document.body.appendChild(frame);
 
+  const lifetime = new AbortController();
+  let disposeSpawn;
   let loadTimer;
   let settleTimer;
   let hasActivity = false;
@@ -93,10 +97,16 @@ export async function runHtmlHeadless(
         )
       : window.lodashM.cloneDeep(baseQuickcommand);
 
+    disposeSpawn = bindPageSpawn(injectedQuickcommand);
     if (typeof injectedQuickcommand.runCode === "function") {
       const originalRunCode = injectedQuickcommand.runCode;
-      injectedQuickcommand.runCode = (...args) => {
-        const promise = Promise.resolve().then(() => originalRunCode(...args));
+      injectedQuickcommand.runCode = (code, options = {}) => {
+        const signal = options?.signal
+          ? AbortSignal.any?.([options.signal, lifetime.signal]) || options.signal
+          : lifetime.signal;
+        const promise = Promise.resolve().then(() =>
+          originalRunCode(code, { ...options, signal })
+        );
         pendingRuns.add(promise);
         const done = () => pendingRuns.delete(promise);
         promise.then(done, done);
@@ -106,6 +116,9 @@ export async function runHtmlHeadless(
 
     Object.assign(win, {
       quickcommand: injectedQuickcommand,
+      ...(isWidget && window.quickcomposer?.system?.os
+        ? { quickcomposer: widgetComposer(window.quickcomposer.system.os) }
+        : {}),
       utools: window.lodashM.cloneDeep(window.utools),
       parent: undefined,
       console: {
@@ -194,6 +207,8 @@ export async function runHtmlHeadless(
     }
     return { text, pending: pendingRuns.size };
   } finally {
+    lifetime.abort();
+    disposeSpawn?.();
     clearTimeout(loadTimer);
     clearTimeout(settleTimer);
     frame.remove();

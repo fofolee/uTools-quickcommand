@@ -177,7 +177,7 @@ async function test() {
   window.getuToolsLite = () => filterLite(window.utools);
   const mcpApi = require("../plugin/lib/mcp/api");
   window.quickcommand = { runCode: () => {} };
-  window.quickcomposer = {};
+  window.quickcomposer = {system:{os:require('../plugin/lib/quickcomposer/system/os')}};
   for (const key of restored)
     assert.equal(mcpApi.get({ name: "utools." + key }).available, true, key);
   assert.equal(mcpApi.get({ name: "quickcommand.runCode" }).available, true);
@@ -197,8 +197,49 @@ async function test() {
   assert.match(workflow, /uBrowser.*CDP/);
   assert(!workflow.includes("run_snippet"));
   assert.equal((await tools.qc_get_environment({ includeScriptGuide: true })).scriptGuide, undefined);
-  assert.ok(env.scriptGuide.signatures.includes(index["quickcommand.payload"].signatures[0]));
-  assert.ok(!env.scriptGuide.signatures.some((s) => s.includes("showInputBox")));
+  assert.match(env.scriptGuide.catalog, /\npayload 当前命令输入/);
+  assert.equal(env.scriptGuide.signatures, undefined);
+  assert.ok(!env.scriptGuide.catalog.includes("showInputBox"));
+  const editor = (await internal.call("qc_script_guide", {})).scriptGuide;
+  assert.deepEqual(editor.catalog, env.scriptGuide.catalog);
+  assert.ok(env.schema.includes(editor.widget));
+  assert.ok(env.schema.includes(editor.command));
+  assert.equal(env.scriptGuide.command, undefined);
+  assert.match(editor.command, /命中的关键词本身/);
+  assert.match(editor.command, /仅替换 {{input}}/);
+  for (const item of Object.values(require("../plugin/lib/command/specialVars")))
+    assert.ok(editor.command.includes(item.label), item.name);
+  const reverse = JSON.parse(env.schema.split("## 示例一：JavaScript 脚本命令")[1].split("## 示例二")[0]);
+  assert.deepEqual(reverse.features.cmds, [{ type: "over" }]);
+  assert.ok((await tools.qc_run_command({ command: reverse, validateOnly: true })).ok);
+  assert.match(editor.constraints, /quickcomposer\.system\.os/);
+  assert.match(editor.catalog, /quickcomposer\.system\.os\n[\s\S]*memory\(type\?\) 获取内存信息/);
+  assert.match(editor.catalog, /cpus\(format\?\)/);
+  const { scriptGuideOptions } = require("../src/js/ai/agentRun");
+  const { toolContent } = require("../plugin/lib/ai/agentContext");
+  const full = (await tools.qc_script_guide({detail:"full"})).scriptGuide;
+  assert.ok(full.signatures.includes(index["quickcommand.payload"].signatures[0]));
+  assert.ok(!full.catalog);
+  for (const entry of Object.values(index)) {
+    if (!entry.method) continue;
+    assert.ok(entry.docs[0] && entry.calls.length);
+    for (const sig of entry.signatures) assert.doesNotMatch(sig, /\/[*\/]/);
+  }
+  assert.match(mcpApi.get({ name: "quickcomposer.math.geometry.circle" }).documentation, /返回值.area 面积/);
+  const html = (await internal.call("qc_script_guide", scriptGuideOptions({}, "html"))).scriptGuide;
+  assert.ok(html.signatures.some(s => s.startsWith("quickcomposer.system.os.memory(")));
+  assert.ok(html.signatures.every(s => /^(quickcommand\.|utools\.|quickcomposer\.system\.os\.)/.test(s)));
+  assert.match(html.catalog, /memory 获取内存信息/);
+  full.signatures.push("x".repeat(20000));
+  assert.deepEqual(JSON.parse(toolContent("qc_script_guide", {scriptGuide:full})).scriptGuide, full);
+  const directory = "目录".repeat(9000);
+  const plan = JSON.parse(toolContent("read_canvas", {guide:directory, canvas:"x".repeat(25000)}));
+  assert.ok(plan.truncated && plan.guide === directory);
+  const small = mcpApi.scriptGuide(scriptGuideOptions({contextK:32}));
+  assert.match(small.catalog, /memory/);
+  assert.doesNotMatch(small.catalog, /获取内存信息/);
+  assert.doesNotMatch(mcpApi.scriptGuide(scriptGuideOptions({contextK:8})).catalog, /memory/);
+  assert.ok(!small.signatures && small.catalog.includes("quickcomposer.system.os"));
   const batch = await internal.call("qc_api", {
     names: ["quickcommand.runCode", "quickcommand.runCode", "utools.db.get"],
   });

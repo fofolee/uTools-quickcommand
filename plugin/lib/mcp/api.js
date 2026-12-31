@@ -1,47 +1,52 @@
-// 只探测类型索引中的已知路径，不调用 API，不向模型返回宿主对象或属性值。
-const guide =
-  "可按宿主支持情况使用 utools.getUser、getPluginLocalDataPath、getPluginTempPath、localEncrypt 和 localDecrypt。命令不可访问插件数据库、支付和会员管理接口，也不能管理动态功能、定时任务、宿主事件或注册 MCP 工具。优先用 quickcommand 做弹窗、解析和用户数据存储，用 utools 做系统交互、剪贴板和 ubrowser 自动化，用 quickcomposer 做数据转换、文件和编排操作。electron 仅支持宿主提供的部分模块。普通计算用 JS。脚本指南中已有的签名可直接使用。缺少接口才用 qc_api，合并关键词搜索或用 names 批量查询。以上指 program=quickcommand；普通 HTML iframe 注入 quickcommand 和精简版 utools；桌面组件 HTML 额外不包含主窗口弹窗（showInputBox/showButtonBox/showConfirmBox/showTextArea/showSelectList/updateSelectList/showWaitButton/closeWaitButton/listenKeydown/removeListener）、sleep 和 enterData/payload，如需弹窗请用 showSystem*Box 或 showProcessBar，执行系统命令可用 quickcommand.runCode，也保留 loadRemoteScript 与 userData；外部解释器没有这些全局对象。";
+const { WIDGET_BLOCKED_APIS } = require("../quickcommand/profile");
 
-// 这里只选高频入口，不复制签名。新增 API 请补充类型声明并运行
-// scripts/buildApiIndex.cjs；普通接口自动进入 qc_api，无需加入此列表。
-const commonApis = [
-  "quickcommand.runCode",
-  "quickcommand.downloadFile",
-  "quickcommand.showSelectList",
-  "quickcommand.payload",
-  "quickcommand.enterData",
-  "quickcommand.readClipboard",
-  "utools.copyText",
-  "utools.showNotification",
-  "quickcommand.userData.get",
-  "quickcommand.userData.put",
-  "quickcommand.userData.del",
-  "quickcommand.showInputBox",
-  "quickcommand.showButtonBox",
-  "quickcommand.showConfirmBox",
-  "quickcommand.asyncSleep",
-  "quickcommand.htmlParse",
-  "quickcommand.markdownParse",
-  "utools.getPath",
-  "utools.shellOpenExternal",
-  "utools.hideMainWindow",
-];
+const summary = (entry) => entry.docs[0]?.split("\n")[0];
 
-function scriptGuide() {
+// 只展示当前宿主可用的成员。默认按命名空间列调用形式，类型与示例按需查询。
+function scriptGuide({ includeSchema, detail = "catalog", language } = {}) {
   const root = runtime();
   const index = require("./apiIndex.json");
-  const signatures = commonApis
-    .filter((name) => index[name] && available(root, name, index[name]))
-    .flatMap((name) => index[name].signatures);
+  const signatures = [];
+  const groups = new Map();
+  for (const [name, entry] of Object.entries(index)) {
+    if (!entry.method && !["quickcommand.payload", "quickcommand.enterData"].includes(name)) continue;
+    if (language === "html" && !/^(quickcommand\.|utools\.|quickcomposer\.system\.os\.)/.test(name)) continue;
+    if (!available(root, name, entry)) continue;
+    const prefix = name.slice(0, name.lastIndexOf("."));
+    if (!groups.has(prefix)) groups.set(prefix, []);
+    const lines = groups.get(prefix);
+    if (detail === "full") {
+      signatures.push(...entry.signatures);
+      if (language === "html") lines.push(name.slice(prefix.length + 1) + " " + summary(entry));
+    } else if (detail === "names") {
+      lines.push(name.slice(prefix.length + 1));
+    } else if (detail !== "namespaces") {
+      lines.push(entry.calls.join(" / ") + " " + summary(entry));
+    }
+  }
+  const catalog = [...groups].map(([prefix, lines]) =>
+    detail === "namespaces" ? prefix :
+    detail === "names" ? prefix + " → " + lines.join(",") :
+    prefix + "\n" + lines.join("\n")
+  ).join("\n");
   return {
-    constraints: guide,
+    constraints: [
+      "优先使用当前环境的 API，尤其是 quickcomposer 的分类模块。目录按命名空间分组，? 表示可选参数。需要参数类型或返回值时用 qc_api({names:[完整名称]}) 批量查签名，示例和字段说明用 qc_api({name:完整名称})，搜索用 query。不可访问插件数据库、支付、会员、动态功能、定时任务、宿主事件和 MCP 注册接口。",
+      "program=quickcommand 使用完整目录，包括 quickcommand、精简 utools、quickcomposer、受支持的 electron 模块。可用 fs、path、os、axios、require，平台用 os.platform()，不要依赖 process。",
+      "program=html 直接写 HTML，output=html。页面可用 quickcommand 和精简 utools，没有 require、Node 全局对象、electron 或完整 quickcomposer。外部解释器脚本没有插件全局对象。",
+      "桌面组件是带 widget 配置的 HTML，额外可用 quickcomposer.system.os 下的只读接口。不可用的 quickcommand 成员为 " + WIDGET_BLOCKED_APIS.join("、") + "。弹窗用 showSystem*Box。",
+    ].join("\n"),
+    ...(!includeSchema && {
+      command: require("../ai/commandGuide").script,
+      widget: require("../ai/widgetGuide"),
+    }),
     usage: [
-      "仅适用于 program=quickcommand。以下签名已按当前宿主核实，直接使用，不要重复查询。普通 JS 运算无需查 API。",
-      "按触发规则读取 quickcommand.payload，先检查类型。异步代码用 (async () => { ... })() 作为最终表达式，await 异步接口；禁止顶层 await 和 return。可用 fs、path、os、axios、require；用 os.platform()、os.arch()，不要依赖 process。HTML 里没有 require，外部脚本请用 await quickcommand.runCode(code,{language:\"javascript\",args:[...]})。",
-      "用 console.log 输出结果。output 为 clip/send/notice 时宿主会处理输出，避免重复操作。额外系统通知用 utools.showNotification。",
-      "用户数据 put 的值在前、键在后，结构化数据用 JSON.stringify 写入，读取时处理空值。不要访问插件数据库。",
+      "QuickCommand 异步代码用 (async () => { ... })() 作为最终表达式，await 异步接口，禁止顶层 await 和 return。用 console.log 输出结果。",
+      "quickcommand.userData.put 的值在前、键在后，结构化数据用 JSON.stringify 写入，读取时处理空值。",
+      "持续采集优先用现有只读 API 或事件订阅。需要外部程序持续输出时，用 quickcommand.spawn(code,{language,onData,onError,onExit}) 启动一次，按块解码后自行处理跨块行。task.kill() 主动停止，组件刷新或关闭会自动清理。单次脚本用 await quickcommand.runCode(code,{language})，返回标准输出字符串。避免定时重复启动解释器。",
     ],
-    signatures,
+    ...(detail === "full" && { signatures }),
+    ...((detail !== "full" || language === "html") && { catalog }),
   };
 }
 
@@ -101,7 +106,7 @@ function search({ query, namespace, limit = 12 }) {
     if (score && available(root, name, entry))
       matches.push({
         name,
-        description: entry.docs[0]?.split("\n")[0] || entry.signatures[0],
+        description: summary(entry) || entry.signatures[0],
         score,
       });
   }

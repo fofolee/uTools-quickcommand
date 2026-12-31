@@ -26,7 +26,7 @@ export async function callCanvas(name, params) {
     return {
       draftId: key,
       guide:
-        workflowGuide({ external: true }) + "\n" + canvasGuide +
+        workflowGuide({ external: true }) + "\n" + (await canvasGuide()) +
         "\n后续调用携带 draftId，用 qc_create_flow_command 传 name 和 icon 保存。草稿闲置 30 分钟或插件退出后失效。",
       ...(await session.call(name, {})),
     };

@@ -32,7 +32,7 @@ function createRunContext(meta = {}, callbacks = {}) {
   const inputPreview = formatInputPreview(meta.inputPreview ?? meta.input);
 
   const controller = new AbortController();
-  const pids = new Set();
+  const pids = new Map();
   const timers = new Map();
   const pendingAsync = new Set();
   const disposers = new Set();
@@ -148,14 +148,15 @@ function createRunContext(meta = {}, callbacks = {}) {
     });
   };
 
-  const trackPid = (pid) => {
+  const trackPid = (pid, terminate) => {
     if (!Number.isInteger(pid) || pid <= 0) return;
     resume();
+    const stop = terminate || (() => killProcessTree(pid));
     if (controller.signal.aborted) {
-      killProcessTree(pid);
+      stop();
       return;
     }
-    pids.add(pid);
+    if (!pids.has(pid) || terminate) pids.set(pid, stop);
   };
 
   const scheduleIdleCheck = () => {
@@ -228,7 +229,9 @@ function createRunContext(meta = {}, callbacks = {}) {
         clearFn?.(id);
       } catch {}
     }
-    for (const pid of pids) killProcessTree(pid);
+    for (const stop of pids.values()) {
+      try { stop(); } catch {}
+    }
     pids.clear();
   };
 
@@ -362,7 +365,9 @@ function createRunContext(meta = {}, callbacks = {}) {
     trackDisposer,
     hasPendingWork,
     waitForIdle,
-    get activePids() { return [...pids]; },
+    // abort 后 waitForIdle 会立即拒绝，组件销毁前仍需等待进程关闭及临时文件清理。
+    drainTasks: () => Promise.allSettled([...pendingAsync]),
+    get activePids() { return [...pids.keys()]; },
     managedCompletion: !!meta.managedCompletion,
     resume,
     finishWhenIdle,

@@ -37,6 +37,55 @@ function registry(flows) {
   }
   return index;
 }
+// 仅在首次读取编排指南时加载表单。只缓存静态字段名，不带默认值或草稿内容。
+let directory;
+export function nodeDirectory(detail = "catalog") {
+  if (detail !== "catalog") {
+    const groups = new Map();
+    for (const { category, op, label } of registry([]).values()) {
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push(op + " " + label);
+    }
+    return detail === "namespaces" ? [...groups.keys()].join("、") : groupLines(groups);
+  }
+  return (directory ||= buildDirectory());
+}
+
+async function buildDirectory() {
+  const index = registry([]);
+  const groups = new Map();
+  const rows = await Promise.all([...index.values()].map(async ({ category, label, op }) => {
+    let params = "";
+    try {
+      const detail = await describeNode(index, op, []);
+      if (detail.kind === "task") {
+        const names = detail.args.map((f, i) =>
+          f.label || (f.type === "OptionEditor" ? "选项" : "参数" + (i + 1))
+        );
+        params = "(" + names.join(",") + ")";
+      } else if (detail.kind === "extension") {
+        params = "{" + Object.keys(detail.argvs || {}).join(",") + "}";
+      } else {
+        params = "[" + Object.keys(detail.template).join(",") + "]";
+      }
+    } catch {
+      // 单个表单加载失败时仍保留节点入口，可通过 query_nodes 重试。
+    }
+    return { category, text: op + params + " " + label };
+  }));
+  for (const { category, text } of rows) {
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(text);
+  }
+  return groupLines(groups);
+}
+
+function groupLines(groups) {
+  return [...groups].map(([category, items]) =>
+    category + " → " + items.join("、")
+  ).join("\n");
+}
+
 function fieldSpec(f) {
   return {
     label: f.label || f.placeholder,

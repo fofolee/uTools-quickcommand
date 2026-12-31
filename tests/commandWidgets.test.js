@@ -257,6 +257,11 @@ const windows = [];
 let cursor = { x: -400, y: 120 };
 ipcRenderer.sendTo = (id, channel, data) => {
   assert.equal(channel, "qc-widget-state");
+  if (data.dispose) {
+    assert.equal(windows[id - 1].closed, undefined);
+    ipcRenderer.emit("qc-widget", { senderId: id }, "disposed");
+    return;
+  }
   sentStates.push({ id, ...data });
 };
 const widgetDb = new Map();
@@ -311,6 +316,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve("../plugin/lib/host/windowRea
   require: (id) => id === "electron" ? {ipcRenderer} : require(id),
 });
 const widgetCtx = {
+  setTimeout, clearTimeout,
   require: (id) => {
     if (id === "electron") return { ipcRenderer };
     if (id === "./schema") return schema;
@@ -356,7 +362,11 @@ widgets.open(wCmd);
 assert.equal(windows.length, 1);
 ipcRenderer.emit("qc-window-ready1", {senderId: 2});
 assert.equal(windows[0].shown, undefined);
+// 模拟已经排队的多个 ready 回包，即使解除订阅也会调用同一个回调。
+const queuedReady = ipcRenderer.listeners("qc-window-ready1")[0];
 windows[0].ready();
+queuedReady({ senderId: 1 });
+assert.equal(sentStates.length, 1);
 windows[0].ready();
 assert.equal(sentStates.length, 1);
 assert.equal(windows[0].shown, "inactive");
@@ -457,6 +467,8 @@ console.log("桌面组件 schema、本机状态隔离、布局、规则配置与
 const { createUserData } = require("../plugin/lib/quickcommand/userData");
 const {
   WIDGET_BLOCKED_APIS,
+  bindPageSpawn,
+  widgetComposer,
   omitQuickcommandApis,
 } = require("../plugin/lib/quickcommand/profile");
 const { runCode } = require("../plugin/lib/run/runCodeFile");
@@ -512,6 +524,11 @@ assert.deepEqual(widgetQc.userData, udA);
   await assert.rejects(() => runCode("x", { language: "nope" }), /不支持的语言/);
   await assert.rejects(() => runCode("x", { language: "javascript", args: "bad" }), /Array/);
   if (process.platform !== "win32") {
+    const literalArg = "a'b \"$HOME\" $(echo expanded) 中文";
+    const literalOut = await runCode("console.log(process.argv[2])", {
+      language: "javascript", args: [literalArg],
+    });
+    assert.equal(literalOut.trim(), literalArg);
     const shellOut = await runCode("a=hello\r\necho \"$a\"\necho world", {
       language: "shell",
       scriptCode: "utf-8",
@@ -536,6 +553,100 @@ assert.deepEqual(widgetQc.userData, udA);
       ["组件一中文输出", "组件二中文输出"]
     );
   }
+
+  // 常驻任务按块解码，stderr 与退出状态独立。回调异常不能中断资源清理。
+  const { spawn } = require("../plugin/lib/run/runCodeFile");
+  const { createWidgetSession } = require("../plugin/lib/widget/session");
+  const api = { runCode, spawn };
+  const errors = [];
+  const first = createWidgetSession(api, { code: "first" }, msg => errors.push(msg));
+  const second = createWidgetSession(api, { code: "second" });
+  const output = [], stderr = [], exits = [];
+  const task = first.quickcommand.spawn(`
+    const data = Buffer.from(process.argv[2]);
+    process.stdout.write(data.subarray(0, 1));
+    setTimeout(() => {
+      process.stdout.write(data.subarray(1));
+      process.stderr.write("warning");
+      process.exitCode = 7;
+    }, 40);
+  `, {
+    language: "javascript",
+    args: ["中文输出"],
+    onData: text => output.push(text),
+    onError: text => stderr.push(text),
+    onExit(code, signal) {
+      exits.push({ code, signal });
+      throw new Error("测试回调异常");
+    },
+  });
+  assert.ok(task.pid > 0);
+  assert.deepEqual(await task.exited, { code: 7, signal: null });
+  assert.deepEqual(exits, [await task.kill()]);
+  assert.equal(output.join(""), "中文输出");
+  assert.equal(stderr.join(""), "warning");
+  assert.match(errors.join(""), /测试回调异常/);
+  assert.throws(() => spawn("x", { language: "nope" }), /不支持/);
+  assert.throws(() => spawn("x", { runInTerminal: true }), /外部终端/);
+
+  if (process.platform !== "win32") {
+    // 收到首块输出时子进程仍在运行，刷新页面要同时回收子孙进程和一次性脚本。
+    let ready;
+    const started = new Promise(resolve => { ready = resolve; });
+    let stale = false;
+    const monitor = first.quickcommand.spawn('sleep 10 & echo "$!"; wait', {
+      language: "shell",
+      onData: text => ready(Number(text.trim())),
+      onExit: () => { stale = true; },
+    });
+    const pending = first.quickcommand.runCode("sleep 10", { language: "shell" });
+    const childPid = await started;
+    const { isProcessAlive } = require("../plugin/lib/run/processKill");
+    assert.ok(isProcessAlive(childPid));
+    const survivor = second.quickcommand.spawn("sleep 10");
+    try {
+      await first.dispose();
+      await assert.rejects(pending, /卸载/);
+      await monitor.exited;
+      assert.equal(stale, false);
+      assert.equal(isProcessAlive(monitor.pid), false);
+      for (let i = 0; i < 30 && isProcessAlive(childPid); i++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal(isProcessAlive(childPid), false);
+      assert.ok(isProcessAlive(survivor.pid));
+      assert.throws(() => first.quickcommand.spawn("echo stale"), /卸载/);
+      await assert.rejects(first.quickcommand.runCode("echo stale"), /卸载/);
+      assert.equal(survivor.kill(), survivor.kill());
+      await survivor.exited;
+      assert.equal(isProcessAlive(survivor.pid), false);
+      // 后台进程忽略 TERM 并关闭管道后，shell 会先触发 close。
+      let notify;
+      const background = new Promise(resolve => { notify = resolve; });
+      const detachedOutput = second.quickcommand.spawn(
+        "trap '' TERM; sleep 12 </dev/null >/dev/null 2>&1 & echo $!; trap - TERM; wait",
+        { onData: text => notify(Number(text.trim())) }
+      );
+      const backgroundPid = await background;
+      assert.ok(isProcessAlive(backgroundPid));
+      try {
+        await detachedOutput.kill();
+        for (let i = 0; i < 50 && isProcessAlive(backgroundPid); i++)
+          await new Promise(resolve => setTimeout(resolve, 10));
+        assert.equal(isProcessAlive(backgroundPid), false);
+      } finally {
+        if (isProcessAlive(backgroundPid)) process.kill(backgroundPid, "SIGKILL");
+      }
+      const controller = new AbortController();
+      const aborted = second.quickcommand.spawn("sleep 10", { signal: controller.signal });
+      controller.abort();
+      await aborted.exited;
+      assert.equal(isProcessAlive(aborted.pid), false);
+    } finally {
+      await second.dispose();
+    }
+  }
+  await Promise.all([first.dispose(), second.dispose()]);
+  console.log("spawn 流式解码、主动停止、组件进程回收与隔离测试通过");
 
   // getQuickcommandTempFile 优先使用 utools.getPluginTempPath，缺失或异常时回退 os.tmpdir()
   const os = require("node:os");
@@ -599,11 +710,13 @@ assert.deepEqual(widgetQc.userData, udA);
     .replace("export async function runHtmlHeadless", "async function runHtmlHeadless");
   const listeners = new Map();
   let removed = false;
+  let pageSignal, stopped = false;
   const fakeWin = {
     document: {
       body: {
         innerText: "内存 65%",
         appendChild() {
+          fakeWin.quickcommand.spawn("monitor");
           fakeWin.quickcommand.runCode("demo").then((v) => fakeWin.console.log(v));
           listeners.get("load")?.();
         },
@@ -631,14 +744,25 @@ assert.deepEqual(widgetQc.userData, udA);
   };
   const runnerCtx = {
     document: fakeDoc,
+    AbortController, AbortSignal,
     window: {
       lodashM: { cloneDeep: (v) => ({ ...v }) },
       utools: {},
+      quickcomposer: { system: { os: require("../plugin/lib/quickcomposer/system/os") }, file: {} },
       quickcommand: {
-        runCode: () => new Promise((resolve) => setTimeout(() => resolve("async-ok"), 220)),
+        spawn: () => ({
+          exited: new Promise(() => {}),
+          kill() { stopped = true; },
+        }),
+        runCode: (code, options) => {
+          pageSignal = options.signal;
+          return new Promise((resolve) => setTimeout(() => resolve("async-ok"), 220));
+        },
       },
     },
     WIDGET_BLOCKED_APIS,
+    bindPageSpawn,
+    widgetComposer,
     omitQuickcommandApis,
     setTimeout,
     clearTimeout,
@@ -658,6 +782,10 @@ assert.deepEqual(widgetQc.userData, udA);
     },
   });
   assert.equal(removed, true);
+  assert.ok(stopped && pageSignal.aborted);
+  assert.equal(fakeWin.quickcomposer.file, undefined);
+  assert.equal(fakeWin.quickcomposer.system.os.memory("totalmem"), os.totalmem());
+  assert.ok(fakeWin.quickcomposer.system.os.cpus()[0].times);
   assert.deepEqual(captured, [["log", "async-ok"]]);
   console.log("桌面组件内置日志面板与离屏沙箱异步等待测试通过");
 })().catch((err) => {

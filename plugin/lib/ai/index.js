@@ -594,6 +594,13 @@ function mergeToolCall(target, incoming, fallbackIndex) {
   }
 }
 
+function requestAgentRound(messages, tools, config, signal, stream, target) {
+  const send = config.apiType === API_TYPES.OPENAI
+    ? requestOpenAIAgentRound
+    : requestOllamaAgentRound;
+  return send(messages, tools, config, signal, stream, target);
+}
+
 async function requestOpenAIAgentRound(
   messages,
   tools,
@@ -959,15 +966,16 @@ async function chatAgent(content, apiConfig, options = {}) {
     let failures = 0;
     const native = apiConfig.apiType === API_TYPES.UTOOLS;
     let includeUsage = !!runtime;
+    const request = options.requestAgentRound || requestAgentRound;
     async function requestRound(input, active, config, signal, stream, target) {
       const name = target ? "摘要" : "模型";
       if (config.apiType !== API_TYPES.OPENAI)
         return measured(name, () =>
-          requestOllamaAgentRound(input, active, config, signal, stream, target)
+          request(input, active, config, signal, stream, target)
         );
       const send = () =>
         measured(name, () =>
-          requestOpenAIAgentRound(
+          request(
             input,
             active,
             { ...config, includeUsage },
@@ -1318,6 +1326,7 @@ async function getModels(apiConfig) {
 module.exports = {
   chat,
   chatAgent,
+  requestAgentRound,
   getModels,
   parseToolArguments,
   mergeToolCall,

@@ -64,7 +64,10 @@ window.showUb = require("./lib/host/showDocs");
 window.getQuickcommandTempFile = getQuickcommandTempFile;
 window.getQuickcommandDataDir = getQuickcommandDataDir;
 window.qcRunManager = createRunManager();
-window.addEventListener?.("pagehide", () => window.qcRunManager.flush());
+window.addEventListener?.("pagehide", () => {
+  window.desktopWidgets.closeAll();
+  window.qcRunManager.flush();
+});
 
 window.getSharedQcById = async (id) => {
   const url = "https://qc.qaz.ink/home/quick/script/getScript";

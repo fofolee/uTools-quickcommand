@@ -17,7 +17,8 @@ module.exports = function webPreload(win, added) {
   const { ipcRenderer } = require("electron");
   return function forPage() {
     const children = new Map(),
-      watches = new Set();
+      watches = new Set(),
+      requests = new Set();
     function create(path, options, ready, receive) {
       const kind = /^lib\/(dock|widget)\/index\.html$/.exec(path)?.[1];
       if (
@@ -28,12 +29,18 @@ module.exports = function webPreload(win, added) {
       const channel = "qc-" + kind;
       const child = createBrowserWindow(path, options, () => ready());
       const id = child.webContents.id;
+      let closing;
       const onEvent = (event, action, data) => {
         if (event.senderId !== id) return;
+        if (closing) {
+          if (action === "disposed") destroy();
+          return;
+        }
         receive({ senderId: id }, action, data);
         if (action === "dispose") release();
       };
       function release() {
+        clearTimeout(closing);
         ipcRenderer.removeListener(channel, onEvent);
         children.delete(id);
       }
@@ -42,7 +49,17 @@ module.exports = function webPreload(win, added) {
         release();
         if (!child.isDestroyed()) child.destroy();
       }
-      children.set(id, { channel, child, destroy });
+      // 浏览器断开时已无法接收回调，由宿主等待组件清理子进程。
+      function disconnect() {
+        if (kind !== "widget" || child.isDestroyed()) return destroy();
+        closing = setTimeout(destroy, 3000);
+        try {
+          ipcRenderer.sendTo(id, "qc-widget-state", { dispose: true });
+        } catch {
+          destroy();
+        }
+      }
+      children.set(id, { channel, child, disconnect });
       // Keep the native instance and its methods on the plugin side.
       return {
         id: child.id,
@@ -89,14 +106,30 @@ module.exports = function webPreload(win, added) {
         stop();
       };
     }
+    // 在宿主执行已由工作台确认的试跑，浏览器只接收结果，不向不透明 iframe 转发权限。
+    async function runCommand(command, input, timeout, renderHtml) {
+      if (!win.qcBridge?.runCommand) throw Error("开发版运行器尚未就绪");
+      return win.qcBridge.runCommand(command, input, timeout, "mcp", renderHtml);
+    }
+    // 仅模型请求在宿主执行，工具调用、授权弹窗和编辑草稿仍属于发起请求的网页。
+    function agentRound(messages, tools, config, target) {
+      const controller = new AbortController();
+      requests.add(controller);
+      const stream = require("./agentStream")(
+        require("../ai").requestAgentRound, controller, messages, tools, config, target
+      );
+      stream.done.then(() => requests.delete(controller));
+      return stream.reader;
+    }
     function dispose() {
+      for (const controller of requests) controller.abort();
       for (const stop of watches) stop();
-      for (const child of children.values()) child.destroy();
+      for (const child of children.values()) child.disconnect();
     }
     return {
       api: {
         ...exported,
-        webNative: { create, sendTo, whenReady, watchForeground },
+        webNative: { create, sendTo, whenReady, watchForeground, runCommand, agentRound },
       },
       dispose,
     };

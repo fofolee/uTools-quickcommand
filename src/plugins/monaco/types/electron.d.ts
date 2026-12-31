@@ -3,20 +3,24 @@ interface Clipboard {
     // Docs: https://electronjs.org/docs/api/clipboard
 
     /**
+     * 列出剪贴板格式
      * An array of supported formats for the clipboard `type`.
      */
     availableFormats(type?: 'selection' | 'clipboard'): string[];
     /**
+     * 清空剪贴板
      * Clears the clipboard content.
      */
     clear(type?: 'selection' | 'clipboard'): void;
     /**
+     * 检查剪贴板格式
      * Whether the clipboard supports the specified `format`.
      *
      * @experimental
      */
     has(format: string, type?: 'selection' | 'clipboard'): boolean;
     /**
+     * 按格式读取剪贴板
      * Reads `format` type from the clipboard.
      *
      * `format` should contain valid ASCII characters and have `/` separator. `a/c`,
@@ -26,6 +30,7 @@ interface Clipboard {
      */
     read(format: string): string;
     /**
+     * 读取书签
      * * `title` string
      * * `url` string
      *
@@ -37,12 +42,14 @@ interface Clipboard {
      */
     readBookmark(): ReadBookmark;
     /**
+     * 读取剪贴板二进制数据
      * Reads `format` type from the clipboard.
      *
      * @experimental
      */
     readBuffer(format: string): Buffer;
     /**
+     * 读取查找文本
      * The text on the find pasteboard, which is the pasteboard that holds information
      * about the current state of the active application’s find panel.
      *
@@ -54,26 +61,32 @@ interface Clipboard {
      */
     readFindText(): string;
     /**
+     * 读取 HTML
      * The content in the clipboard as markup.
      */
     readHTML(type?: 'selection' | 'clipboard'): string;
     /**
+     * 读取图片
      * The image content in the clipboard.
      */
     readImage(type?: 'selection' | 'clipboard'): NativeImage;
     /**
+     * 读取富文本
      * The content in the clipboard as RTF.
      */
     readRTF(type?: 'selection' | 'clipboard'): string;
     /**
+     * 读取文本
      * The content in the clipboard as plain text.
      */
     readText(type?: 'selection' | 'clipboard'): string;
     /**
+     * 写入多种剪贴板格式
      * Writes `data` to the clipboard.
      */
     write(data: Data, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入书签
      * Writes the `title` (macOS only) and `url` into the clipboard as a bookmark.
      *
      * **Note:** Most apps on Windows don't support pasting bookmarks into them so you
@@ -84,12 +97,14 @@ interface Clipboard {
      */
     writeBookmark(title: string, url: string, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入二进制数据
      * Writes the `buffer` into the clipboard as `format`.
      *
      * @experimental
      */
     writeBuffer(format: string, buffer: Buffer, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入查找文本
      * Writes the `text` into the find pasteboard (the pasteboard that holds
      * information about the current state of the active application’s find panel) as
      * plain text. This method uses synchronous IPC when called from the renderer
@@ -99,18 +114,22 @@ interface Clipboard {
      */
     writeFindText(text: string): void;
     /**
+     * 写入 HTML
      * Writes `markup` to the clipboard.
      */
     writeHTML(markup: string, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入图片
      * Writes `image` to the clipboard.
      */
     writeImage(image: NativeImage, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入富文本
      * Writes the `text` into the clipboard in RTF.
      */
     writeRTF(text: string, type?: 'selection' | 'clipboard'): void;
     /**
+     * 写入文本
      * Writes the `text` into the clipboard as plain text.
      */
     writeText(text: string, type?: 'selection' | 'clipboard'): void;
@@ -119,6 +138,7 @@ interface ContextBridge {
 
     // Docs: https://electronjs.org/docs/api/context-bridge
 
+    /** 向主世界暴露接口 */
     exposeInMainWorld(apiKey: string, api: any): void;
 }
 interface CrashReporter {
@@ -126,6 +146,7 @@ interface CrashReporter {
     // Docs: https://electronjs.org/docs/api/crash-reporter
 
     /**
+     * 添加崩溃报告参数
      * Set an extra parameter to be sent with the crash report. The values specified
      * here will be sent in addition to any values set via the `extra` option when
      * `start` was called.
@@ -144,6 +165,7 @@ interface CrashReporter {
      */
     addExtraParameter(key: string, value: string): void;
     /**
+     * 获取最近的崩溃报告
      * The date and ID of the last crash report. Only crash reports that have been
      * uploaded will be returned; even if a crash report is present on disk it will not
      * be returned until it is uploaded. In the case that there are no uploaded
@@ -153,10 +175,12 @@ interface CrashReporter {
      */
     getLastCrashReport(): CrashReport;
     /**
+     * 获取崩溃报告参数
      * The current 'extra' parameters of the crash reporter.
      */
     getParameters(): Record<string, string>;
     /**
+     * 获取已上传的崩溃报告
      * Returns all uploaded crash reports. Each report contains the date and uploaded
      * ID.
      *
@@ -164,6 +188,7 @@ interface CrashReporter {
      */
     getUploadedReports(): CrashReport[];
     /**
+     * 检查是否上传崩溃报告
      * Whether reports should be submitted to the server. Set through the `start`
      * method or `setUploadToServer`.
      *
@@ -171,11 +196,13 @@ interface CrashReporter {
      */
     getUploadToServer(): boolean;
     /**
+     * 删除崩溃报告参数
      * Remove an extra parameter from the current set of parameters. Future crashes
      * will not include this parameter.
      */
     removeExtraParameter(key: string): void;
     /**
+     * 设置是否上传崩溃报告
      * This would normally be controlled by user preferences. This has no effect if
      * called before `start` is called.
      *
@@ -183,6 +210,7 @@ interface CrashReporter {
      */
     setUploadToServer(uploadToServer: boolean): void;
     /**
+     * 启动崩溃报告
      * This method must be called before using any other `crashReporter` APIs. Once
      * initialized this way, the crashpad handler collects crashes from all
      * subsequently created processes. The crash reporter cannot be disabled once
@@ -214,6 +242,7 @@ interface IpcRenderer extends NodeJS.EventEmitter {
     // Docs: https://electronjs.org/docs/api/ipc-renderer
 
     /**
+     * 调用主进程并等待结果
      * Resolves with the response from the main process.
      *
      * Send a message to the main process via `channel` and expect a result
@@ -241,16 +270,19 @@ interface IpcRenderer extends NodeJS.EventEmitter {
      */
     invoke(channel: string, ...args: any[]): Promise<any>;
     /**
+     * 监听消息
      * Listens to `channel`, when a new message arrives `listener` would be called with
      * `listener(event, args...)`.
      */
     on(channel: string, listener: (event: IpcRendererEvent, ...args: any[]) => void): this;
     /**
+     * 监听一次消息
      * Adds a one time `listener` function for the event. This `listener` is invoked
      * only the next time a message is sent to `channel`, after which it is removed.
      */
     once(channel: string, listener: (event: IpcRendererEvent, ...args: any[]) => void): this;
     /**
+     * 发送消息并转移端口
      * Send a message to the main process, optionally transferring ownership of zero or
      * more `MessagePort` objects.
      *
@@ -265,15 +297,18 @@ interface IpcRenderer extends NodeJS.EventEmitter {
      */
     postMessage(channel: string, message: any, transfer?: MessagePort[]): void;
     /**
+     * 移除频道的全部监听器
      * Removes all listeners, or those of the specified `channel`.
      */
     removeAllListeners(channel: string): this;
     /**
+     * 移除消息监听器
      * Removes the specified `listener` from the listener array for the specified
      * `channel`.
      */
     removeListener(channel: string, listener: (...args: any[]) => void): this;
     /**
+     * 异步发送消息
      * Send an asynchronous message to the main process via `channel`, along with
      * arguments. Arguments will be serialized with the Structured Clone Algorithm,
      * just like `window.postMessage`, so prototype chains will not be included.
@@ -299,6 +334,7 @@ interface IpcRenderer extends NodeJS.EventEmitter {
      */
     send(channel: string, ...args: any[]): void;
     /**
+     * 同步发送消息
      * The value sent back by the `ipcMain` handler.
      *
      * Send a message to the main process via `channel` and expect a result
@@ -324,10 +360,12 @@ interface IpcRenderer extends NodeJS.EventEmitter {
      */
     sendSync(channel: string, ...args: any[]): any;
     /**
+     * 发送消息到指定窗口
      * Sends a message to a window with `webContentsId` via `channel`.
      */
     sendTo(webContentsId: number, channel: string, ...args: any[]): void;
     /**
+     * 发送消息到宿主页
      * Like `ipcRenderer.send` but the event will be sent to the `<webview>` element in
      * the host page instead of the main process.
      */
@@ -518,15 +556,18 @@ interface Shell {
     // Docs: https://electronjs.org/docs/api/shell
 
     /**
+     * 播放提示音
      * Play the beep sound.
      */
     beep(): void;
     /**
+     * 用默认应用打开链接
      * Open the given external protocol URL in the desktop's default manner. (For
      * example, mailto: URLs in the user's default mail agent).
      */
     openExternal(url: string, options?: OpenExternalOptions): Promise<void>;
     /**
+     * 用默认应用打开路径
      * Resolves with a string containing the error message corresponding to the failure
      * if a failure occurred, otherwise "".
      *
@@ -534,6 +575,7 @@ interface Shell {
      */
     openPath(path: string): Promise<string>;
     /**
+     * 读取快捷方式
      * Resolves the shortcut link at `shortcutPath`.
      *
      * An exception will be thrown when any error happens.
@@ -542,10 +584,12 @@ interface Shell {
      */
     readShortcutLink(shortcutPath: string): ShortcutDetails;
     /**
+     * 在文件管理器中定位文件
      * Show the given file in a file manager. If possible, select the file.
      */
     showItemInFolder(fullPath: string): void;
     /**
+     * 移到回收站
      * Resolves when the operation has been completed. Rejects if there was an error
      * while deleting the requested item.
      *
@@ -554,6 +598,7 @@ interface Shell {
      */
     trashItem(path: string): Promise<void>;
     /**
+     * 写入快捷方式
      * Whether the shortcut was created successfully.
      *
      * Creates or updates a shortcut link at `shortcutPath`.
@@ -575,6 +620,7 @@ interface WebFrame extends NodeJS.EventEmitter {
     // Docs: https://electronjs.org/docs/api/web-frame
 
     /**
+     * 清理缓存
      * Attempts to free memory that is no longer being used (like images from a
      * previous navigation).
      *
@@ -586,6 +632,7 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     clearCache(): void;
     /**
+     * 执行 JavaScript
      * A promise that resolves with the result of the executed code or is rejected if
      * execution throws or results in a rejected promise.
      *
@@ -597,6 +644,7 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     executeJavaScript(code: string, userGesture?: boolean, callback?: (result: any, error: Error) => void): Promise<any>;
     /**
+     * 在隔离世界执行 JavaScript
      * A promise that resolves with the result of the executed code or is rejected if
      * execution could not start.
      *
@@ -608,21 +656,25 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     executeJavaScriptInIsolatedWorld(worldId: number, scripts: WebSource[], userGesture?: boolean, callback?: (result: any, error: Error) => void): Promise<any>;
     /**
+     * 按名称查找框架
      * A child of `webFrame` with the supplied `name`, `null` would be returned if
      * there's no such frame or if the frame is not in the current renderer process.
      */
     findFrameByName(name: string): WebFrame;
     /**
+     * 按路由 ID 查找框架
      * that has the supplied `routingId`, `null` if not found.
      */
     findFrameByRoutingId(routingId: number): WebFrame;
     /**
+     * 按选择器查找框架
      * The frame element in `webFrame's` document selected by `selector`, `null` would
      * be returned if `selector` does not select a frame or if the frame is not in the
      * current renderer process.
      */
     getFrameForSelector(selector: string): WebFrame;
     /**
+     * 获取资源使用情况
      * * `images` MemoryUsageDetails
      * * `scripts` MemoryUsageDetails
      * * `cssStyleSheets` MemoryUsageDetails
@@ -637,19 +689,23 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     getResourceUsage(): ResourceUsage;
     /**
+     * 获取拼写建议
      * A list of suggested words for a given word. If the word is spelled correctly,
      * the result will be empty.
      */
     getWordSuggestions(word: string): string[];
     /**
+     * 获取缩放比例
      * The current zoom factor.
      */
     getZoomFactor(): number;
     /**
+     * 获取缩放级别
      * The current zoom level.
      */
     getZoomLevel(): number;
     /**
+     * 插入 CSS
      * A key for the inserted CSS that can later be used to remove the CSS via
      * `webFrame.removeInsertedCSS(key)`.
      *
@@ -658,27 +714,33 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     insertCSS(css: string, options?: InsertCSSOptions): string;
     /**
+     * 插入文本
      * Inserts `text` to the focused element.
      */
     insertText(text: string): void;
     /**
+     * 检查拼写错误
      * True if the word is misspelled according to the built in spellchecker, false
      * otherwise. If no dictionary is loaded, always return false.
      */
     isWordMisspelled(word: string): boolean;
     /**
+     * 移除已插入的 CSS
      * Removes the inserted CSS from the current web page. The stylesheet is identified
      * by its key, which is returned from `webFrame.insertCSS(css)`.
      */
     removeInsertedCSS(key: string): void;
     /**
+     * 设置隔离世界信息
      * Set the security origin, content security policy and name of the isolated world.
      * Note: If the `csp` is specified, then the `securityOrigin` also has to be
      * specified.
      */
     setIsolatedWorldInfo(worldId: number, info: Info): void;
+    /** 设置拼写检查器 */
     setSpellCheckProvider(language: string, provider: Provider): void;
     /**
+     * 限制视觉缩放级别
      * Sets the maximum and minimum pinch-to-zoom level.
      *
      * > **NOTE**: Visual zoom is disabled by default in Electron. To re-enable it,
@@ -691,6 +753,7 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     setVisualZoomLevelLimits(minimumLevel: number, maximumLevel: number): void;
     /**
+     * 设置缩放比例
      * Changes the zoom factor to the specified factor. Zoom factor is zoom percent
      * divided by 100, so 300% = 3.0.
      *
@@ -698,6 +761,7 @@ interface WebFrame extends NodeJS.EventEmitter {
      */
     setZoomFactor(factor: number): void;
     /**
+     * 设置缩放级别
      * Changes the zoom level to the specified level. The original size is 0 and each
      * increment above or below represents zooming 20% larger or smaller to default
      * limits of 300% and 50% of original size, respectively.

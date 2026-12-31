@@ -75,6 +75,8 @@ function observeNativeChildren(load) {
 function trackChild(child, ctx) {
   if (!Number.isInteger(child?.pid) || observed.has(child)) return child;
   observed.add(child);
+  // runCodeFile 已按进程组跟踪到 close，不能让通用监听在 shell exit 时提前解绑。
+  if (ctx.activePids.includes(child.pid)) return child;
   ctx.trackPid(child.pid);
   if (ctx.isAborted) return child;
   ctx.appendLog({ level: "system", stream: "system", text: "子进程已启动 · PID " + child.pid });
@@ -322,6 +324,13 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
           ? { ...options, runContext }
           : { runContext };
       return runContext.trackPromise(baseQuickcommand.runCode(code, opts));
+    };
+  }
+
+  if (typeof baseQuickcommand.spawn === "function") {
+    cloned.spawn = (code, options) => {
+      checkStopped(runContext);
+      return baseQuickcommand.spawn(code, { ...options, runContext });
     };
   }
 

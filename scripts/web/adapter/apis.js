@@ -1,3 +1,4 @@
+import { hostAgentRound } from "./native";
 import { browserAgentFiles } from "./agentFiles";
 import { clipboardContent } from "../../../plugin/lib/quickcommand/clipboard";
 import { installFiles } from "./files";
@@ -64,7 +65,10 @@ export function installApis(api, preload) {
   Object.assign(window, {
     qcAgentFiles: browserAgentFiles(),
     getModelsFromAiApi: getModels,
-    askAIAgent: (content, c, options) => chatAgent(content, config(c), options),
+    askAIAgent: (content, c, options) => chatAgent(content, config(c), {
+      ...options,
+      requestAgentRound: hostAgentRound(preload?.webNative),
+    }),
     quickcommand,
     quickcomposer: {
       data,

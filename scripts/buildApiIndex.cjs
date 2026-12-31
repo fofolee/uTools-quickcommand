@@ -3,6 +3,61 @@ const fs = require("fs");
 const path = require("path");
 const ts = require("typescript");
 
+// 在合并空白前按 TypeScript 词法去掉注释，保留字符串里的 //、空格等。
+function declaration(node) {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    node.getText()
+  );
+  let text = "";
+  let space = false;
+  for (
+    let token = scanner.scan();
+    token !== ts.SyntaxKind.EndOfFileToken;
+    token = scanner.scan()
+  ) {
+    if (token <= ts.SyntaxKind.LastTriviaToken) {
+      space = true;
+    } else {
+      if (space && text) text += " ";
+      text += scanner.getTokenText();
+      space = false;
+    }
+  }
+  return text.replace(/^readonly /, "").replace(/;$/, "");
+}
+
+function callPattern(node, method) {
+  if (!method) return node.name.getText();
+  const params = (node.parameters || node.type.parameters).map(
+    (p) =>
+      (p.dotDotDotToken ? "..." : "") +
+      p.name.getText() +
+      (p.questionToken ? "?" : "")
+  );
+  return node.name.getText() + "(" + params.join(",") + ")";
+}
+
+// 字段注释保留给 Monaco，单项查询时按参数或返回值路径附上。
+function fieldDocs(node) {
+  const docs = [];
+  function visit(child, path) {
+    if (ts.isParameter(child)) path = child.name.getText();
+    if (ts.isPropertySignature(child)) {
+      path += "." + child.name.getText();
+      for (const doc of child.jsDoc || []) {
+        const description = ts.getTextOfJSDocComment(doc.comment);
+        if (description) docs.push(path + " " + description);
+      }
+    }
+    child.forEachChild((next) => visit(next, path));
+  }
+  node.forEachChild((child) => visit(child, "返回值"));
+  return docs;
+}
+
 function buildApiIndex() {
   const index = {};
   for (const file of [
@@ -39,16 +94,8 @@ function buildApiIndex() {
           !method &&
           node.name.text !== "enterData" &&
           members(node.type).length > 0;
-        const signature = nested
-          ? name
-          : prefix +
-            "." +
-            node
-              .getText()
-              .replace(/^readonly /, "")
-              .replace(/\s+/g, " ")
-              .replace(/;$/, "");
-        const doc = (node.jsDoc || [])
+        const signature = nested ? name : prefix + "." + declaration(node);
+        const header = (node.jsDoc || [])
           .map((d) =>
             d
               .getText()
@@ -57,7 +104,17 @@ function buildApiIndex() {
               .trim()
           )
           .join("\n");
-        const entry = (index[name] ||= { signatures: [], docs: [], method });
+        const doc = [header, ...(method ? fieldDocs(node) : [])]
+          .filter(Boolean)
+          .join("\n");
+        const entry = (index[name] ||= {
+          signatures: [],
+          calls: [],
+          docs: [],
+          method,
+        });
+        const call = callPattern(node, method);
+        if (!entry.calls.includes(call)) entry.calls.push(call);
         if (!entry.signatures.includes(signature))
           entry.signatures.push(signature);
         if (doc && !entry.docs.includes(doc)) entry.docs.push(doc);

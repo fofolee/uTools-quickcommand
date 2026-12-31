@@ -63,4 +63,12 @@ async function agentCall(mcp, name, args, approve, onStart) {
   return result;
 }
 
-module.exports = { withSnippet, agentCall, runGuide };
+// 首页和编辑器共用宿主生成的目录，小上下文按预算降级。
+function scriptGuideOptions(config, language) {
+  const size = Number(config?.contextK) || 256;
+  const html = language === "html";
+  const detail = size < 16 ? "namespaces" : size < 64 ? "names" : html ? "full" : "catalog";
+  return html ? { language, detail } : { detail };
+}
+
+module.exports = { withSnippet, agentCall, runGuide, scriptGuideOptions };

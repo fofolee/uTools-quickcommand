@@ -1197,6 +1197,38 @@ async function runAll() {
     }
   });
 
+  test("WebProxy 传递流式内容、工具结果、重试信息和取消信号", async () => {
+    const { hostAgentRound } = await import("../scripts/web/adapter/native.js");
+    const agentStream = require("../plugin/lib/webBridge/agentStream");
+    const round = (send) => hostAgentRound({
+      agentRound: (...args) => agentStream(send, new AbortController(), ...args).reader,
+    });
+    const abort = new AbortController();
+    let text = "";
+    const args = [[], [], {}, abort.signal, chunk => { text += chunk; }];
+    const result = await round(async (_, tools, config, signal, push) => {
+      push("一");
+      await new Promise(resolve => setImmediate(resolve));
+      push("二");
+      return { toolCalls: [{ id: "test" }] };
+    })(...args);
+    assert.strictEqual(text, "一二");
+    assert.strictEqual(result.toolCalls[0].id, "test");
+    await assert.rejects(round(async () => {
+      throw Object.assign(Error("limit"), { retryMs: 500 });
+    })(...args), { message: "limit", retryMs: 500 });
+    let stopped = false;
+    const pending = round((_, tools, config, signal) => new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => {
+        stopped = true;
+        reject(signal.reason);
+      });
+    }))(...args);
+    abort.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+    assert(stopped);
+  });
+
   for (const { name, run } of tests) {
     try {
       await run();

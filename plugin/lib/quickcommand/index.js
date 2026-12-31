@@ -8,7 +8,7 @@ const path = require("path");
 const axios = require("axios");
 const marked = require("marked");
 const { chat, chatAgent, getModels } = require("../ai");
-const { ensureShellPath, runCode } = require("../run/runCodeFile");
+const { ensureShellPath, runCode, spawn } = require("../run/runCodeFile");
 const { clipboardContent } = require("./clipboard");
 const { createUserData } = require("./userData");
 
@@ -189,6 +189,7 @@ const quickcommand = {
   },
 
   runCode,
+  spawn,
 
   userData: createUserData(utools),
 

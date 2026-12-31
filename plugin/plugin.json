@@ -112,7 +112,7 @@
       }
     },
     "qc_create_command": {
-      "description": "新建命令并注册到 uTools。QuickCommand 脚本先调用 qc_script_guide(includeSchema=true)，用 qc_run_command(validateOnly=true) 校验后再创建。可视化编排用 read_canvas。",
+      "description": "新建命令并注册到 uTools。所有脚本（含 HTML 和桌面组件）先调用 qc_script_guide(includeSchema=true)，用 qc_run_command(validateOnly=true) 校验后再创建。可视化编排用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -129,7 +129,7 @@
           },
           "command": {
             "type": "object",
-            "description": "完整命令对象，至少包含 program、features.explain 和脚本 cmd（编排传 flows），其余字段参考 qc_get_environment(includeSchema=true)",
+            "description": "完整命令对象，至少包含 program、features.explain 和脚本 cmd（编排传 flows），其余字段参考 qc_script_guide(includeSchema=true)",
             "properties": {
               "program": { "type": "string", "description": "执行方式，如 quickcommand、shell、python" },
               "features": {
@@ -180,7 +180,7 @@
             "required":["type"]
           },
           "code": {"type": "string", "description": "已保存的命令 code"},
-          "command": {"type": "object", "description": "修改后的完整命令对象，字段说明见 qc_get_environment(includeSchema=true)"},
+          "command": {"type": "object", "description": "修改后的完整命令对象，字段说明见 qc_script_guide(includeSchema=true)"},
           "revision": {"type": "string", "description": "qc_get_command 返回的 revision，传入后检查冲突"},
           "patch": {"type": "object", "description": "例如 {\"features\":{\"explain\":\"新名称\"}}"},
           "oldText": {"type": "string", "description": "唯一原文"},
@@ -208,16 +208,16 @@
         "additionalProperties": false,
         "properties": {
           "code": {"type": "string", "description": "要运行的命令的 code"},
-          "input": {"type": "string", "description": "quickcommand 脚本优先通过 quickcommand.payload 读取；兼容 {{input}} 源码替换，请勿将不可信数据拼入源码"},
+          "input": {"type": "string", "description": "临时模拟输入，QuickCommand 可用 quickcommand.payload 读取，兼容 {{input}} 替换。不会设置真实触发规则，请勿将不可信数据拼入源码"},
           "renderHtml": {"type":"boolean","description":"仅调试可信的 HTML 输出时开启，在隐藏沙箱执行生成页的内嵌脚本并返回诊断，可能产生副作用。默认只检查生成页语法。"},
           "timeout": {"type": "number", "description": "等待输出的毫秒数，默认 60000"},
-          "command": {"type": "object", "description": "完整草稿，包含 program、features.explain 和 cmd（编排用 flows），详见 qc_get_environment(includeSchema=true)"},
+          "command": {"type": "object", "description": "完整草稿，包含 program、features.explain 和 cmd（编排用 flows），详见 qc_script_guide(includeSchema=true)"},
           "validateOnly": {"type": "boolean", "description": "仅校验草稿配置和支持的脚本语法，不需要运行权限"}
         }
       }
     },
     "qc_get_environment": {
-      "description": "获取平台、脚本解释器、PATH 配置来源和权限。includeSchema=true 附带命令格式。QuickCommand 脚本用 qc_script_guide，编排用 read_canvas。",
+      "description": "获取平台、脚本解释器、PATH 配置来源和权限。includeSchema=true 附带命令格式。编写脚本用 qc_script_guide，编排用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -241,12 +241,14 @@
       }
     },
     "qc_script_guide": {
-      "description": "编写 QuickCommand 脚本时读取写法和可用 API 签名。新建脚本传 includeSchema=true 同时获取环境、权限和格式。可视化编排请调用 read_canvas。",
+      "description": "编写或修改脚本（含 HTML 和桌面组件）时先读取共享指南及宿主可用 API 目录（参数名及用途）。新建脚本传 includeSchema=true 同时获取环境、权限和格式。可视化编排请调用 read_canvas。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "includeSchema": {"type":"boolean"}
+          "includeSchema": {"type":"boolean"},
+          "detail": {"type":"string","enum":["catalog","full","names","namespaces"],"description":"默认 catalog。full 返回完整签名，names 只列成员名，namespaces 只列命名空间。"},
+          "language": {"type":"string","enum":["html"],"description":"仅需 HTML 和桌面组件相关接口时指定 html。"}
         }
       }
     },
@@ -385,6 +387,7 @@
             "description": "read_canvas 返回的临时草稿 ID"
           },
           "name": {"type":"string"},
+          "main_push": {"type":"boolean", "description":"在搜索面板直接推送纯文本结果"},
           "match_rules": {
             "type": "array",
             "items": {
@@ -409,7 +412,7 @@
       }
     },
     "qc_api": {
-      "description": "仅查询脚本指南未覆盖的接口。query 合并关键词搜索可用签名，names 批量查签名，name 查单个完整文档。三选一。",
+      "description": "查询脚本 API 的类型、返回值和示例。query 合并关键词搜索可用签名，names 批量查签名，name 查单个完整文档。三选一。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

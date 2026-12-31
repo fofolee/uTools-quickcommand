@@ -57,6 +57,20 @@ const testWindow = {
 };
 const exportsForPage = exportsOf(testWindow, ["newPluginMethod"]);
 assert.equal("existingBrowserMethod" in exportsForPage, false);
+exportsForPage.webNative = {
+  agentRound(messages, tools, config, target) {
+    return require("../plugin/lib/webBridge/agentStream")(
+      async (_, __, model, signal, push) => {
+        push("宿主");
+        return { content: "宿主", toolCalls: [], usage: { prompt_tokens: 4 } };
+      },
+      new AbortController(), messages, tools, config, target
+    ).reader;
+  },
+  async runCommand(command) {
+    return { ok: true, output: [command.program] };
+  },
+};
 const registry = new Map(
   require("../plugin/lib/webBridge/objects")(roots, () => ({
     api: exportsForPage,
@@ -290,12 +304,13 @@ async function checkStartPage(browser) {
   assert.equal(await page.locator(".footer-bar").isVisible(), false);
   await checkWelcomeLayout(page, start, "header", ".path");
   await start.getByText("今天想创造什么？").waitFor();
-  await start.locator(".quickcommand .next").click();
+  await start.locator(".quickcommand .caption").click();
+  assert.deepEqual(await start.locator(".path").evaluateAll(paths =>
+    paths.map(path => path.querySelectorAll(".link").length)
+  ), [3, 3, 3]);
+  await start.locator(".ai .caption").click();
+  assert.equal(await start.locator(".link").count(), 3);
   const menu = page.locator(".home-results");
-  await menu.waitFor();
-  assert.equal(await menu.locator(".q-item").count(), 5);
-  await page.keyboard.press("Escape");
-  await menu.waitFor({ state: "hidden" });
   const modifier = await page.evaluate(() => utools.isMacOS() ? "Meta" : "Control");
   await page.keyboard.press(modifier + "+k");
   const field = start.locator(".find input");
@@ -541,8 +556,8 @@ async function checkStartPage(browser) {
   const flow = start.locator(".quickcomposer");
   await flow.getByText("first", { exact: true }).waitFor();
   assert.equal(await flow.locator(".link .q-icon svg").first().innerHTML(), createIcons[1]);
-  await flow.locator(".next").click();
-  await page.locator(".q-menu").getByText("second", { exact: true }).click();
+  await flow.locator(".caption").click();
+  await flow.getByText("second", { exact: true }).click();
   await page.waitForSelector(".composer-canvas.editor");
   await page.getByLabel("返回", { exact: true }).first().click();
   await page
@@ -616,6 +631,18 @@ async function main() {
     );
     await page.waitForSelector(".web-bar", { timeout: 8000 });
     assert.equal(await page.evaluate(() => window.newPluginMethod(41)), 42);
+    const native = await page.evaluate(async () => {
+      let text = "";
+      const reply = await window.askAIAgent(
+        { prompt: "测试", context: [], tools: [] },
+        { apiType: "openai", apiUrl: "https://example.invalid/v1", model: "test" },
+        { onStream: chunk => { text += chunk; } }
+      );
+      const run = await window.qcBridge.runCommand({ program: "html", cmd: "" });
+      return [reply.success, reply.result, text, run.output];
+    });
+    assert.deepEqual(native, [true, "宿主", "宿主", ["html"]]);
+    console.log("WebProxy 模型流和 HTML 试跑转交宿主通过");
     const settings = await page.evaluate(() => {
       const app = document.querySelector("#q-app").__vue_app__._instance.proxy;
       const store = app.utools.dbStorage;

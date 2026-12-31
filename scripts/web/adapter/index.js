@@ -19,7 +19,7 @@ export async function install() {
         Authorization: "Bearer " + binding,
       },
       body: JSON.stringify({ method, args }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(method === "objects.wait" ? 310000 : 30000),
       keepalive: method === "objects.close",
     });
     const data = await response.json();
@@ -139,6 +139,14 @@ export async function install() {
         Object.defineProperty(target, key, desc);
       }
     }
+  }
+  // 在一次宿主调用内核实整个 API 目录，避免逐个属性跨窗口同步查询。
+  if (remote?.preload?.qcMcp) {
+    const local = window.qcMcp.call;
+    window.qcMcp.call = (name, ...args) =>
+      name === "qc_script_guide" || name === "qc_api"
+        ? remote.preload.qcMcp.call(name, args[0])
+        : local(name, ...args);
   }
   installPreload(remote?.preload);
   if (!window.openCommandDock)

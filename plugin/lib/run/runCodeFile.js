@@ -5,7 +5,7 @@ const iconv = require("iconv-lite");
 const createTerminalCommand = require("./createTerminalCommand");
 const { getQuickcommandTempFile } = require("../files/paths");
 const programs = require("./programs");
-const { killProcessTree } = require("./processKill");
+const { createTerminator } = require("./processKill");
 
 function ensureShellPath(host = global.utools) {
   const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";
@@ -78,6 +78,7 @@ const handleProcessOutput = (
   hooks = {}
 ) => {
   const { runContext, onExit, onError, ownsContext = false } = hooks;
+  const logger = runContext?.trigger === "widget" ? null : runContext;
   const chunks = [];
   const errChunks = [];
   const stdoutDecoder = realTime ? createStreamDecoder(charset.outputCode) : null;
@@ -120,7 +121,7 @@ const handleProcessOutput = (
   };
 
   if (child.pid && runContext) {
-    runContext.trackPid(child.pid);
+    runContext.trackPid(child.pid, child.terminate);
   }
 
   child.stdout?.on("data", (chunk) => {
@@ -128,7 +129,7 @@ const handleProcessOutput = (
     if (realTime) {
       const text = stdoutDecoder.write(buf);
       if (text) {
-        runContext?.appendLog({ level: "log", stream: "stdout", text });
+        logger?.appendLog({ level: "log", stream: "stdout", text });
         callback?.(text, null);
       }
     } else {
@@ -141,7 +142,7 @@ const handleProcessOutput = (
     if (realTime) {
       const text = stderrDecoder.write(buf);
       if (text) {
-        runContext?.appendLog({ level: "error", stream: "stderr", text });
+        logger?.appendLog({ level: "error", stream: "stderr", text });
         callback?.(null, text);
       }
     } else {
@@ -171,11 +172,11 @@ const handleProcessOutput = (
       const tailOut = stdoutDecoder.end();
       const tailErr = stderrDecoder.end();
       if (tailOut) {
-        runContext?.appendLog({ level: "log", stream: "stdout", text: tailOut });
+        logger?.appendLog({ level: "log", stream: "stdout", text: tailOut });
         callback?.(tailOut, null);
       }
       if (tailErr) {
-        runContext?.appendLog({ level: "error", stream: "stderr", text: tailErr });
+        logger?.appendLog({ level: "error", stream: "stderr", text: tailErr });
         callback?.(null, tailErr);
       }
       cleanup?.();
@@ -183,10 +184,10 @@ const handleProcessOutput = (
       const stdout = decodeBuffer(chunks);
       const stderr = decodeBuffer(errChunks);
       if (stdout) {
-        runContext?.appendLog({ level: "log", stream: "stdout", text: stdout });
+        logger?.appendLog({ level: "log", stream: "stdout", text: stdout });
       }
       if (stderr) {
-        runContext?.appendLog({ level: "error", stream: "stderr", text: stderr });
+        logger?.appendLog({ level: "error", stream: "stderr", text: stderr });
       }
       finalizeCallback(stdout, stderr);
     }
@@ -234,13 +235,16 @@ function runCodeFile(
     cmdline = createTerminalCommand(cmdline, terminalOptions);
   }
 
+  // 监控脚本可能包含多级管道。独立进程组允许窗口卸载时同步通知所有成员。
+  const grouped = !isWin && !terminalOptions && hooks.processGroup;
   const child = child_process.spawn(cmdline, {
+    detached: !!grouped,
     encoding: "buffer",
     shell: true,
     env: processEnv,
   });
 
-  child.terminate = (opts) => killProcessTree(child.pid, opts);
+  child.terminate = createTerminator(child, grouped);
 
   console.log("Running: " + bin);
   const cleanup = terminalOptions
@@ -250,35 +254,71 @@ function runCodeFile(
   return child;
 }
 
+function startScript(code, options, callback, streaming, hooks) {
+  const host = typeof window !== "undefined" ? window.utools : global.utools;
+  const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";
+  const opts = options && typeof options === "object" ? { ...options } : {};
+  const {
+    language = isWin ? "cmd" : "shell",
+    args = [],
+    runInTerminal,
+    runContext,
+    signal,
+  } = opts;
+  if (runContext?.isAborted) throw runContext.signal.reason;
+  if (signal?.aborted) throw signal.reason;
+
+  const scriptCode =
+    opts.scriptCode ||
+    (["cmd", "powershell"].includes(language) ? "gbk" : "utf-8");
+  const outputCode = opts.outputCode || (isWin ? "gbk" : "utf-8");
+  const runInTerminalOptions = runInTerminal === true ? {} : runInTerminal;
+  const unescapeAndQuote = (str) => `"${String(str).replace(/\\"/g, '"')}"`;
+
+  if (!programs[language]) {
+    throw new Error(`不支持的语言: ${language}`);
+  }
+  if (!Array.isArray(args)) {
+    throw new TypeError(`args 应为 Array, 而非 ${typeof args}`);
+  }
+  // POSIX shell 在双引号内仍会展开变量和命令替换。参数按原文传给脚本。
+  const quote = isWin
+    ? unescapeAndQuote
+    : (value) => "'" + String(value).replace(/'/g, "'\\''") + "'";
+  const argsStr = args.map(quote).join(" ");
+
+  if (streaming && (runInTerminal || !programs[language].ext)) {
+    throw new Error("spawn 需要可直接运行的脚本语言，不支持外部终端");
+  }
+  const child = runCodeFile(
+    code,
+    {
+      ...programs[language],
+      ...localEnvironment(host),
+      charset: { scriptCode, outputCode },
+      scptarg: argsStr,
+    },
+    runInTerminalOptions,
+    callback,
+    streaming,
+    {
+      ...hooks,
+      runContext,
+      processGroup: streaming || runContext?.trigger === "widget",
+    }
+  );
+  if (signal?.addEventListener) {
+    const abort = () => child.terminate();
+    signal.addEventListener("abort", abort, { once: true });
+    child.once("close", () => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+  }
+  return child;
+}
+
 function runCode(code, options = {}) {
   return new Promise((resolve, reject) => {
-    const host = typeof window !== "undefined" ? window.utools : global.utools;
-    const isWin = host?.isWindows ? host.isWindows() : process.platform === "win32";
-    const opts = options && typeof options === "object" ? { ...options } : {};
-    const {
-      language = isWin ? "cmd" : "shell",
-      args = [],
-      runInTerminal,
-      runContext,
-      signal,
-    } = opts;
-    if (signal?.aborted) return reject(signal.reason);
-
-    const scriptCode =
-      opts.scriptCode ||
-      (["cmd", "powershell"].includes(language) ? "gbk" : "utf-8");
-    const outputCode = opts.outputCode || (isWin ? "gbk" : "utf-8");
-    const runInTerminalOptions = runInTerminal === true ? {} : runInTerminal;
-    const unescapeAndQuote = (str) => `"${String(str).replace(/\\"/g, '"')}"`;
-
-    if (!programs[language]) {
-      return reject(new Error(`不支持的语言: ${language}`));
-    }
-    if (!Array.isArray(args)) {
-      return reject(new TypeError(`args 应为 Array, 而非 ${typeof args}`));
-    }
-    const argsStr = args.map(unescapeAndQuote).join(" ");
-
+    const { signal, runContext } = options || {};
     let stdoutBuf = "";
     let stderrBuf = "";
     let settled = false;
@@ -288,25 +328,18 @@ function runCode(code, options = {}) {
       fn(value);
     };
 
-    const child = runCodeFile(
+    startScript(
       code,
-      {
-        ...programs[language],
-        ...localEnvironment(host),
-        charset: { scriptCode, outputCode },
-        scptarg: argsStr,
-      },
-      runInTerminalOptions,
+      options,
       (result, err) => {
         if (result) stdoutBuf = result;
         if (err) stderrBuf = err;
       },
       false,
       {
-        runContext,
-        ownsContext: false,
         onError: (err) => settle(reject, err?.message || String(err)),
         onExit: (exitCode) => {
+          if (runContext?.isAborted) return settle(reject, runContext.signal.reason);
           if (signal?.aborted) return settle(reject, signal.reason);
           if (stderrBuf) return settle(reject, stderrBuf);
           if (exitCode !== null && exitCode !== 0) {
@@ -316,21 +349,60 @@ function runCode(code, options = {}) {
         },
       }
     );
-
-    // HTML 页面可以单独停止一次调用，保留页面以便再次运行。
-    if (signal?.addEventListener) {
-      const abort = () => {
-        if (child.exitCode === null && child.signalCode === null) child.terminate();
-      };
-      signal.addEventListener("abort", abort, { once: true });
-      child.once("close", () => signal.removeEventListener("abort", abort));
-      if (signal.aborted) abort();
-    }
   });
+}
+
+// 按数据块回调，不缓存整个输出。只向页面暴露该任务的控制句柄。
+function spawn(code, options = {}) {
+  const { runContext, onData, onError, onExit } = options;
+  let resolveExit;
+  const exited = new Promise((resolve) => { resolveExit = resolve; });
+  const report = (err) => {
+    if (runContext?.isAborted) return;
+    if (runContext) runContext.recordError(err);
+    else console.error(err);
+  };
+  const emit = (fn, ...args) => {
+    if (runContext?.isAborted || typeof fn !== "function") return;
+    try {
+      const result = fn(...args);
+      if (result?.then) Promise.resolve(result).catch(report);
+    } catch (err) {
+      report(err);
+    }
+  };
+  const child = startScript(
+    code, options,
+    (stdout, stderr) => {
+      if (stdout) emit(onData, stdout);
+      if (stderr) {
+        if (!onError && runContext?.trigger === "widget")
+          runContext.appendLog({ level: "error", stream: "stderr", text: stderr });
+        else emit(onError, stderr);
+      }
+    },
+    true,
+    {
+      onExit(code, signal) {
+        resolveExit({ code, signal });
+        emit(onExit, code, signal);
+      },
+    }
+  );
+  runContext?.trackPromise(exited);
+  return {
+    pid: child.pid,
+    exited,
+    kill() {
+      child.terminate();
+      return exited;
+    },
+  };
 }
 
 module.exports = {
   ensureShellPath,
   runCodeFile,
   runCode,
+  spawn,
 };

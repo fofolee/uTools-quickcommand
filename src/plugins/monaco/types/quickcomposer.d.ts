@@ -150,10 +150,13 @@ interface quickcomposerApi {
       ): string;
     };
     object: {
+      /** 按字段映射提取对象数据 */
       project(item: object, fields: FieldMapping): unknown;
     };
     array: {
+      /** 按索引获取数组元素 */
       at<T>(items: T[], index?: number): T | undefined;
+      /** 将树形数据展平为数组 */
       tree<T>(
         roots: T[] | Record<string, T>,
         children?: string,
@@ -643,7 +646,7 @@ interface quickcomposerApi {
        * 获取内存信息
        * @param type 内存类型：totalmem-总内存，freemem-空闲内存
        */
-      memory(type: "totalmem" | "freemem"): number;
+      memory(type?: "totalmem" | "freemem"): number;
 
       /**
        * 获取网络信息
@@ -651,25 +654,25 @@ interface quickcomposerApi {
        * @param includeInternal 是否包含内部接口
        */
       network(
-        type: "hostname" | "networkInterfaces",
+        type?: "hostname" | "networkInterfaces",
         includeInternal?: boolean
       ): string | Record<string, any>;
 
       /**
        * 获取平台信息
-       * @param type 平台信息类型
+       * @param type 平台信息类型，platform 为操作系统名称、type 为操作系统类型、release 为操作系统版本、arch 为操作系统架构、endianness 为CPU字节序、tmpdir 为系统临时目录、homedir 为主目录、uptime 为系统正常运行时间、userInfo 为用户信息
        */
       platform(
-        type:
-          | "platform" // 操作系统名称
-          | "type" // 操作系统类型
-          | "release" // 操作系统版本
-          | "arch" // 操作系统架构
-          | "endianness" // CPU字节序
-          | "tmpdir" // 系统临时目录
-          | "homedir" // 主目录
-          | "uptime" // 系统正常运行时间
-          | "userInfo" // 用户信息
+        type?:
+          | "platform"
+          | "type"
+          | "release"
+          | "arch"
+          | "endianness"
+          | "tmpdir"
+          | "homedir"
+          | "uptime"
+          | "userInfo"
       ): string | number | Record<string, any>;
     };
 
@@ -713,6 +716,7 @@ interface quickcomposerApi {
        * @param path 路径
        */
       extname(path: string): string;
+      /** 设置文件扩展名 */
       withExtension(file: string, extension: string): string;
 
       /**
@@ -1010,6 +1014,7 @@ interface quickcomposerApi {
      * @param config.iv IV配置(ECB模式不需要)
      * @param config.iv.value IV值
      * @param config.iv.codec IV编码：Utf8, Base64, Hex
+     * @returns GCM 模式返回包含 tag 的对象
      */
     symmetricCrypto(config: {
       text: string;
@@ -1035,7 +1040,7 @@ interface quickcomposerApi {
         value: string;
         codec: "Utf8" | "Base64" | "Hex";
       };
-    }): string | { enc: string; tag: string }; // GCM模式返回包含tag的对象
+    }): string | { enc: string; tag: string };
 
     /**
      * 非对称加密
@@ -1224,9 +1229,12 @@ interface quickcomposerApi {
        * @param radius 半径
        */
       circle(radius: number): {
-        area: number; // 面积
-        perimeter: number; // 周长
-        diameter: number; // 直径
+        /** 面积 */
+        area: number;
+        /** 周长 */
+        perimeter: number;
+        /** 直径 */
+        diameter: number;
       };
 
       /**
@@ -1238,9 +1246,12 @@ interface quickcomposerApi {
         width: number,
         height: number
       ): {
-        area: number; // 面积
-        perimeter: number; // 周长
-        diagonal: number; // 对角线长度
+        /** 面积 */
+        area: number;
+        /** 周长 */
+        perimeter: number;
+        /** 对角线长度 */
+        diagonal: number;
       };
 
       /**
@@ -1254,17 +1265,22 @@ interface quickcomposerApi {
         b: number,
         c: number
       ): {
-        area: number; // 面积
-        perimeter: number; // 周长
+        /** 面积 */
+        area: number;
+        /** 周长 */
+        perimeter: number;
+        /** 三个角的度数 */
         angles: {
-          // 三个角的度数
           A: number;
           B: number;
           C: number;
         };
-        type: string; // 三角形类型
-        inradius: number; // 内切圆半径
-        circumradius: number; // 外接圆半径
+        /** 三角形类型 */
+        type: string;
+        /** 内切圆半径 */
+        inradius: number;
+        /** 外接圆半径 */
+        circumradius: number;
       };
     };
 
@@ -1471,10 +1487,14 @@ interface quickcomposerApi {
        * @param file 音频文件路径
        */
       analyze(file: string): Promise<{
-        duration: number; // 时长(秒)
-        sampleRate: number; // 采样率
-        channels: number; // 声道数
-        format: string; // 格式
+        /** 时长(秒) */
+        duration: number;
+        /** 采样率 */
+        sampleRate: number;
+        /** 声道数 */
+        channels: number;
+        /** 格式 */
+        format: string;
       }>;
     };
 
@@ -1492,16 +1512,24 @@ interface quickcomposerApi {
      * @param file 图片文件路径
      */
     analyze(file: string): Promise<{
-      width: number; // 宽度(像素)
-      height: number; // 高度(像素)
-      format: string; // 图片格式
-      size: number; // 文件大小(字节)
+      /** 宽度(像素) */
+      width: number;
+      /** 高度(像素) */
+      height: number;
+      /** 图片格式 */
+      format: string;
+      /** 文件大小(字节) */
+      size: number;
+      /** EXIF信息(仅JPEG格式) */
       exif?: {
-        // EXIF信息(仅JPEG格式)
-        image?: any; // 图像信息
-        thumbnail?: any; // 缩略图信息
-        exif?: any; // EXIF信息
-        gps?: any; // GPS信息
+        /** 图像信息 */
+        image?: any;
+        /** 缩略图信息 */
+        thumbnail?: any;
+        /** EXIF信息 */
+        exif?: any;
+        /** GPS信息 */
+        gps?: any;
       };
     }>;
 
@@ -1627,18 +1655,30 @@ interface quickcomposerApi {
         window?: string
       ): Promise<
         {
-          handle: string; // 窗口句柄
-          title: string; // 窗口标题
-          className: string; // 窗口类名
-          processId: number; // 进程ID
-          processName: string; // 进程名称
-          x: number; // 窗口X坐标
-          y: number; // 窗口Y坐标
-          width: number; // 窗口宽度
-          height: number; // 窗口高度
-          isVisible: boolean; // 是否可见
-          isMinimized: boolean; // 是否最小化
-          isMaximized: boolean; // 是否最大化
+          /** 窗口句柄 */
+          handle: string;
+          /** 窗口标题 */
+          title: string;
+          /** 窗口类名 */
+          className: string;
+          /** 进程ID */
+          processId: number;
+          /** 进程名称 */
+          processName: string;
+          /** 窗口X坐标 */
+          x: number;
+          /** 窗口Y坐标 */
+          y: number;
+          /** 窗口宽度 */
+          width: number;
+          /** 窗口高度 */
+          height: number;
+          /** 是否可见 */
+          isVisible: boolean;
+          /** 是否最小化 */
+          isMinimized: boolean;
+          /** 是否最大化 */
+          isMaximized: boolean;
         }[]
       >;
 
@@ -1735,10 +1775,14 @@ interface quickcomposerApi {
        */
       list(): Promise<
         {
-          handle: number; // 窗口句柄
-          title: string; // 窗口标题
-          path: string; // 当前路径
-          class: string; // 窗口类名
+          /** 窗口句柄 */
+          handle: number;
+          /** 窗口标题 */
+          title: string;
+          /** 当前路径 */
+          path: string;
+          /** 窗口类名 */
+          class: string;
         }[]
       >;
 
@@ -1760,14 +1804,22 @@ interface quickcomposerApi {
        */
       listProcesses(): Promise<
         {
-          pid: number; // 进程ID
-          name: string; // 进程名称
-          title: string; // 进程标题
-          path: string; // 进程路径
-          memory: number; // 内存使用(字节)
-          cpu: number; // CPU使用率
-          threads: number; // 线程数
-          handles: number; // 句柄数
+          /** 进程ID */
+          pid: number;
+          /** 进程名称 */
+          name: string;
+          /** 进程标题 */
+          title: string;
+          /** 进程路径 */
+          path: string;
+          /** 内存使用(字节) */
+          memory: number;
+          /** CPU使用率 */
+          cpu: number;
+          /** 线程数 */
+          threads: number;
+          /** 句柄数 */
+          handles: number;
         }[]
       >;
 
@@ -1832,14 +1884,22 @@ interface quickcomposerApi {
        */
       listServices(): Promise<
         {
-          name: string; // 服务名称
-          displayName: string; // 显示名称
-          description: string; // 服务描述
-          status: string; // 服务状态
-          startType: string; // 启动类型
-          account: string; // 登录账户
-          canStop: boolean; // 是否可停止
-          canPause: boolean; // 是否可暂停
+          /** 服务名称 */
+          name: string;
+          /** 显示名称 */
+          displayName: string;
+          /** 服务描述 */
+          description: string;
+          /** 服务状态 */
+          status: string;
+          /** 启动类型 */
+          startType: string;
+          /** 登录账户 */
+          account: string;
+          /** 是否可停止 */
+          canStop: boolean;
+          /** 是否可暂停 */
+          canPause: boolean;
         }[]
       >;
 
@@ -1871,12 +1931,18 @@ interface quickcomposerApi {
        */
       listSoftware(): Promise<
         {
-          name: string; // 软件名称
-          version: string; // 软件版本
-          publisher: string; // 发布者
-          installDate: string; // 安装日期
-          installLocation: string; // 安装位置
-          uninstallString: string; // 卸载命令
+          /** 软件名称 */
+          name: string;
+          /** 软件版本 */
+          version: string;
+          /** 发布者 */
+          publisher: string;
+          /** 安装日期 */
+          installDate: string;
+          /** 安装位置 */
+          installLocation: string;
+          /** 卸载命令 */
+          uninstallString: string;
         }[]
       >;
 
@@ -1919,10 +1985,14 @@ interface quickcomposerApi {
       configureNetwork(
         adapter: string,
         config: {
-          ip: string; // IP地址
-          subnet: string; // 子网掩码
-          gateway?: string; // 默认网关
-          dns?: string | string[]; // DNS服务器
+          /** IP地址 */
+          ip: string;
+          /** 子网掩码 */
+          subnet: string;
+          /** 默认网关 */
+          gateway?: string;
+          /** DNS服务器 */
+          dns?: string | string[];
         }
       ): Promise<boolean>;
 
@@ -1960,23 +2030,38 @@ interface quickcomposerApi {
        * 获取前台应用信息
        */
       getFrontmost(): Promise<{
-        name: string; // 应用名称
-        displayedName: string; // 显示名称
-        path: string; // 应用路径
-        version: string; // 应用版本
-        pid: number; // 进程ID
-        backgroundOnly: boolean; // 是否后台运行
-        visible: boolean; // 是否可见
-        frontmost: boolean; // 是否前台
+        /** 应用名称 */
+        name: string;
+        /** 显示名称 */
+        displayedName: string;
+        /** 应用路径 */
+        path: string;
+        /** 应用版本 */
+        version: string;
+        /** 进程ID */
+        pid: number;
+        /** 是否后台运行 */
+        backgroundOnly: boolean;
+        /** 是否可见 */
+        visible: boolean;
+        /** 是否前台 */
+        frontmost: boolean;
+        /** 窗口信息 */
         window?: {
-          // 窗口信息
-          name: string; // 窗口名称
-          title: string; // 窗口标题
-          index: number; // 窗口索引
-          position: [number, number]; // 窗口位置
-          size: [number, number]; // 窗口大小
-          minimized: boolean; // 是否最小化
-          fullscreen: boolean; // 是否全屏
+          /** 窗口名称 */
+          name: string;
+          /** 窗口标题 */
+          title: string;
+          /** 窗口索引 */
+          index: number;
+          /** 窗口位置 */
+          position: [number, number];
+          /** 窗口大小 */
+          size: [number, number];
+          /** 是否最小化 */
+          minimized: boolean;
+          /** 是否全屏 */
+          fullscreen: boolean;
         };
       }>;
 
@@ -1985,14 +2070,22 @@ interface quickcomposerApi {
        */
       getRunningApps(): Promise<
         {
-          name: string; // 应用名称
-          displayedName: string; // 显示名称
-          path: string; // // 应用路径
-          version: string; // 应用版本
-          pid: number; // 进程ID
-          backgroundOnly: boolean; // 是否后台运行
-          visible: boolean; // 是否可见
-          frontmost: boolean; // 是否前台
+          /** 应用名称 */
+          name: string;
+          /** 显示名称 */
+          displayedName: string;
+          /** 应用路径 */
+          path: string;
+          /** 应用版本 */
+          version: string;
+          /** 进程ID */
+          pid: number;
+          /** 是否后台运行 */
+          backgroundOnly: boolean;
+          /** 是否可见 */
+          visible: boolean;
+          /** 是否前台 */
+          frontmost: boolean;
         }[]
       >;
 
@@ -2038,13 +2131,20 @@ interface quickcomposerApi {
        */
       getWindows(appName: string): Promise<
         {
-          name: string; // 窗口名称
-          title: string; // 窗口标题
-          index: number; // 窗口索引
-          position: [number, number]; // 窗口位置
-          size: [number, number]; // 窗口大小
-          minimized: boolean; // 是否最小化
-          fullscreen: boolean; // 是否全屏
+          /** 窗口名称 */
+          name: string;
+          /** 窗口标题 */
+          title: string;
+          /** 窗口索引 */
+          index: number;
+          /** 窗口位置 */
+          position: [number, number];
+          /** 窗口大小 */
+          size: [number, number];
+          /** 是否最小化 */
+          minimized: boolean;
+          /** 是否全屏 */
+          fullscreen: boolean;
         }[]
       >;
 
@@ -2054,35 +2154,53 @@ interface quickcomposerApi {
        */
       getScriptDictionary(appName: string): Promise<{
         commands: {
-          name: string; // 命令名称
-          description: string; // 命令描述
+          /** 命令名称 */
+          name: string;
+          /** 命令描述 */
+          description: string;
+          /** 参数列表 */
           parameters: {
-            // 参数列表
-            name: string; // 参数名称
-            description: string; // 参数描述
-            type: string; // 参数类型
-            optional: boolean; // 是否可选
+            /** 参数名称 */
+            name: string;
+            /** 参数描述 */
+            description: string;
+            /** 参数类型 */
+            type: string;
+            /** 是否可选 */
+            optional: boolean;
           }[];
+          /** 返回值 */
           result?: {
-            // 返回值
-            type: string; // 返回类型
-            description: string; // 返回值描述
+            /** 返回类型 */
+            type: string;
+            /** 返回值描述 */
+            description: string;
           };
-          usage: string; // 使用示例
+          /** 使用示例 */
+          usage: string;
         }[];
         properties: {
-          name: string; // 属性名称
-          description: string; // 属性描述
-          access: string; // 访问权限
-          type: string; // 属性类型
-          usage: string; // 使用示例
+          /** 属性名称 */
+          name: string;
+          /** 属性描述 */
+          description: string;
+          /** 访问权限 */
+          access: string;
+          /** 属性类型 */
+          type: string;
+          /** 使用示例 */
+          usage: string;
         }[];
         summary: {
-          totalCommands: number; // 命令总数
-          totalProperties: number; // 属性总数
-          hasScriptingSupport: boolean; // 是否支持脚本
+          /** 命令总数 */
+          totalCommands: number;
+          /** 属性总数 */
+          totalProperties: number;
+          /** 是否支持脚本 */
+          hasScriptingSupport: boolean;
         };
-        error?: string; // 错误信息
+        /** 错误信息 */
+        error?: string;
       }>;
     };
 
@@ -2146,12 +2264,18 @@ interface quickcomposerApi {
        */
       getSelection(): Promise<
         {
-          name: string; // 文件名
-          path: string; // 文件路径
-          kind: string; // 文件类型
-          size: number; // 文件大小
-          created: string; // 创建时间
-          modified: string; // 修改时间
+          /** 文件名 */
+          name: string;
+          /** 文件路径 */
+          path: string;
+          /** 文件类型 */
+          kind: string;
+          /** 文件大小 */
+          size: number;
+          /** 创建时间 */
+          created: string;
+          /** 修改时间 */
+          modified: string;
         }[]
       >;
 
@@ -2159,11 +2283,16 @@ interface quickcomposerApi {
        * 获取当前文件夹
        */
       getCurrentFolder(): Promise<{
-        name: string; // 文件夹名
-        path: string; // 文件夹路径
-        kind: string; // 类型
-        created: string; // 创建时间
-        modified: string; // 修改时间
+        /** 文件夹名 */
+        name: string;
+        /** 文件夹路径 */
+        path: string;
+        /** 类型 */
+        kind: string;
+        /** 创建时间 */
+        created: string;
+        /** 修改时间 */
+        modified: string;
       }>;
 
       /**
@@ -2177,10 +2306,14 @@ interface quickcomposerApi {
        */
       getWindows(): Promise<
         {
-          name: string; // 窗口名称
-          index: number; // 窗口索引
-          bounds: string; // 窗口边界
-          target: string; // 目标路径
+          /** 窗口名称 */
+          name: string;
+          /** 窗口索引 */
+          index: number;
+          /** 窗口边界 */
+          bounds: string;
+          /** 目标路径 */
+          target: string;
         }[]
       >;
 
@@ -2201,12 +2334,18 @@ interface quickcomposerApi {
      * 获取选中的图片
      */
     getSelectedImage(): Promise<{
-      path: string; // 图片路径
-      base64: string; // Base64编码
-      width: number; // 宽度
-      height: number; // 高度
-      size: number; // 文件大小
-      format: string; // 图片格式
+      /** 图片路径 */
+      path: string;
+      /** Base64编码 */
+      base64: string;
+      /** 宽度 */
+      width: number;
+      /** 高度 */
+      height: number;
+      /** 文件大小 */
+      size: number;
+      /** 图片格式 */
+      format: string;
     }>;
 
     /**
@@ -2214,13 +2353,20 @@ interface quickcomposerApi {
      */
     getSelectedFiles(): Promise<
       {
-        name: string; // 文件名
-        path: string; // 文件路径
-        type: string; // 文件类型
-        size: number; // 文件大小
-        created: string; // 创建时间
-        modified: string; // 修改时间
-        isDirectory: boolean; // 是否是目录
+        /** 文件名 */
+        name: string;
+        /** 文件路径 */
+        path: string;
+        /** 文件类型 */
+        type: string;
+        /** 文件大小 */
+        size: number;
+        /** 创建时间 */
+        created: string;
+        /** 修改时间 */
+        modified: string;
+        /** 是否是目录 */
+        isDirectory: boolean;
       }[]
     >;
   };
@@ -2229,10 +2375,14 @@ interface quickcomposerApi {
      * 浏览器实例管理
      */
     startClient(options: {
-      browserType?: "msedge" | "chrome"; // 浏览器类型
-      useSingleUserDataDir?: boolean; // 是否使用单独的用户数据目录
-      headless?: boolean; // 是否使用无头模式
-      incognito?: boolean; // 是否使用隐身模式
+      /** 浏览器类型 */
+      browserType?: "msedge" | "chrome";
+      /** 是否使用单独的用户数据目录 */
+      useSingleUserDataDir?: boolean;
+      /** 是否使用无头模式 */
+      headless?: boolean;
+      /** 是否使用隐身模式 */
+      incognito?: boolean;
     }): Promise<void>;
 
     /**
@@ -2262,9 +2412,12 @@ interface quickcomposerApi {
      */
     getTabs(): Promise<
       {
-        url: string; // 标签页URL
-        title: string; // 标签页标题
-        id: string; // 标签页ID
+        /** 标签页URL */
+        url: string;
+        /** 标签页标题 */
+        title: string;
+        /** 标签页ID */
+        id: string;
       }[]
     >;
 
@@ -2273,17 +2426,22 @@ interface quickcomposerApi {
      * @param tab 标签页配置
      */
     activateTab(tab: {
-      by?: "active" | "url" | "title" | "id"; // 查找方式
-      searchValue?: string; // 查找值
+      /** 查找方式 */
+      by?: "active" | "url" | "title" | "id";
+      /** 查找值 */
+      searchValue?: string;
     }): Promise<void>;
 
     /**
      * 获取当前标签页
      */
     getCurrentTab(): Promise<{
-      url: string; // 标签页URL
-      title: string; // 标签页标题
-      id: string; // 标签页ID
+      /** 标签页URL */
+      url: string;
+      /** 标签页标题 */
+      title: string;
+      /** 标签页ID */
+      id: string;
     }>;
 
     /**
@@ -2291,9 +2449,12 @@ interface quickcomposerApi {
      * @param url 要打开的URL
      */
     createNewTab(url?: string): Promise<{
-      url: string; // 标签页URL
-      title: string; // 标签页标题
-      id: string; // 标签页ID
+      /** 标签页URL */
+      url: string;
+      /** 标签页标题 */
+      title: string;
+      /** 标签页ID */
+      id: string;
     }>;
 
     /**
@@ -2301,8 +2462,10 @@ interface quickcomposerApi {
      * @param tab 标签页配置
      */
     closeTab(tab: {
-      by?: "active" | "url" | "title" | "id"; // 查找方式
-      searchValue?: string; // 查找值
+      /** 查找方式 */
+      by?: "active" | "url" | "title" | "id";
+      /** 查找值 */
+      searchValue?: string;
     }): Promise<void>;
 
     /**
@@ -2333,11 +2496,16 @@ interface quickcomposerApi {
           searchValue?: string;
         },
         config: {
-          width: number; // 设备宽度
-          height: number; // 设备高度
-          deviceScaleFactor: number; // 设备缩放比例
-          mobile: boolean; // 是否为移动设备
-          userAgent?: string; // User-Agent
+          /** 设备宽度 */
+          width: number;
+          /** 设备高度 */
+          height: number;
+          /** 设备缩放比例 */
+          deviceScaleFactor: number;
+          /** 是否为移动设备 */
+          mobile: boolean;
+          /** User-Agent */
+          userAgent?: string;
         }
       ): Promise<void>;
 
@@ -2366,10 +2534,14 @@ interface quickcomposerApi {
           searchValue?: string;
         },
         rules: {
-          url: string; // 要拦截的URL
-          headers?: Record<string, string>; // 要修改的请求头
-          method?: string; // 要修改的请求方法
-          postData?: string; // 要修改的请求体
+          /** 要拦截的URL */
+          url: string;
+          /** 要修改的请求头 */
+          headers?: Record<string, string>;
+          /** 要修改的请求方法 */
+          method?: string;
+          /** 要修改的请求体 */
+          postData?: string;
         }[]
       ): Promise<void>;
 
@@ -2384,10 +2556,14 @@ interface quickcomposerApi {
           searchValue?: string;
         },
         rules: {
-          url: string; // 要拦截的URL
-          statusCode?: number; // 要修改的状态码
-          pattern?: string; // 要修改的响应内容
-          replacement?: string; // 替换内容
+          /** 要拦截的URL */
+          url: string;
+          /** 要修改的状态码 */
+          statusCode?: number;
+          /** 要修改的响应内容 */
+          pattern?: string;
+          /** 替换内容 */
+          replacement?: string;
         }[]
       ): Promise<void>;
 

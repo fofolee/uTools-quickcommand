@@ -12,12 +12,15 @@ function whenReady(win, start, failed) {
   const id = win.webContents.id;
   const name = channel + id;
   const deadline = Date.now() + 10000;
+  // 已排队的就绪回包可能在解除订阅之后送达。
+  let settled = false;
   function cancel() {
+    settled = true;
     timers.clearInterval(timer);
     ipc.removeListener(name, ready);
   }
   function ready(event) {
-    if (event.senderId !== id) return;
+    if (settled || event.senderId !== id) return;
     cancel();
     try {
       if (win.isDestroyed()) throw Error("窗口已关闭");
@@ -28,6 +31,7 @@ function whenReady(win, start, failed) {
   }
   ipc.on(name, ready);
   const timer = timers.setInterval(() => {
+    if (settled) return;
     try {
       if (win.isDestroyed() || Date.now() >= deadline)
         throw Error("窗口加载失败");

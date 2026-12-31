@@ -295,12 +295,6 @@ interface UToolsApi {
    */
   subInputBlur(): boolean;
   /**
-   * 创建独立窗口
-   * @param url 相对路径 html 文件
-   * @param options 参考 https://www.electronjs.org/docs/api/browser-window#new-browserwindowoptions
-   * @param callback url 加载完成时的回调
-   */
-  /**
    * 隐藏插件应用到后台
    * @param {boolean|undefined} isKill 设置为 `true` 时，会将插件进程杀死
    */
@@ -322,7 +316,8 @@ interface UToolsApi {
    */
   getIdleUBrowsers(): { id: number; title: string; url: string }[];
   /**
-   * 设置 ubrowser 代理 https://www.electronjs.org/docs/api/session#sessetproxyconfig
+   * 设置 ubrowser 代理
+   * https://www.electronjs.org/docs/api/session#sessetproxyconfig
    */
   setUBrowserProxy(config: {
     pacScript?: string;
@@ -510,19 +505,19 @@ interface UToolsApi {
    * 播放哔哔声
    */
   shellBeep(): void;
-  /*
+  /**
    * 键入字符串
    */
   hideMainWindowTypeString(str: string): void;
-  /*
+  /**
    * 粘贴文件
    */
   hideMainWindowPasteFile(file: string | string[]): void;
-  /*
+  /**
    * 粘贴图像
    */
   hideMainWindowPasteImage(img: string | Uint8Array): void;
-  /*
+  /**
    * 粘贴文本
    */
   hideMainWindowPasteText(text: string): void;
@@ -801,6 +796,7 @@ interface UBrowser {
   ): this;
   /** false 表示元素不存在时执行。 */
   when(selector: string, result: boolean): this;
+  /** 结束 when 条件分支 */
   endWhen(): this;
 }
 

@@ -149,6 +149,12 @@ export function createMcpBridge(app) {
       renderHtml = false,
       onStart
     ) {
+      // 保留画布本地的逐节点回调。脚本试跑使用与桌面相同的解释器和 HTML 沙箱。
+      const native = window.qcWeb?.remote?.preload?.webNative;
+      if (native && trigger === "mcp" && command.program !== "quickcomposer") {
+        if (!native.runCommand) throw Error("请重新打开开发版插件并刷新网页，以加载宿主试跑接口");
+        return native.runCommand(command, input, timeout, renderHtml);
+      }
       const start = Date.now();
       const trace =
         command.program === "quickcomposer" && trigger === "mcp"

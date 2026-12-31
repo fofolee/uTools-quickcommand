@@ -12,6 +12,7 @@ const { clampSize, placeWidget, fitDrag, fitResize } = require("./layout");
 const host = utools;
 const PREVIEW_KEY = "__widget_preview__";
 const windows = new Map();
+const closing = new Map();
 let hooks = {};
 let darkOverride = null;
 
@@ -142,6 +143,10 @@ function handleMessage(entry, action, value) {
 }
 
 ipcRenderer.on("qc-widget", (event, action, value) => {
+  if (action === "disposed") {
+    closing.get(event.senderId)?.();
+    return;
+  }
   const entry = findEntryBySender(event.senderId);
   if (!entry) return;
   handleMessage(entry, action, value);
@@ -152,7 +157,25 @@ function close(key) {
   if (!entry) return;
   entry.cancelReady?.();
   windows.delete(key);
-  if (!entry.win.isDestroyed()) entry.win.destroy();
+  const { win } = entry;
+  if (win.isDestroyed()) return;
+  if (!entry.ready) return win.destroy();
+
+  // destroy 不保证触发页面卸载。按窗口 ID 等待清理，不影响同一命令重新开窗。
+  const id = win.webContents.id;
+  const destroy = () => {
+    clearTimeout(timer);
+    closing.delete(id);
+    if (!win.isDestroyed()) win.destroy();
+  };
+  const timer = setTimeout(destroy, 3000);
+  closing.set(id, destroy);
+  try {
+    win.hide?.();
+    ipcRenderer.sendTo(id, "qc-widget-state", { dispose: true });
+  } catch {
+    destroy();
+  }
 }
 
 function closePreview() {
@@ -287,7 +310,7 @@ function open(command, options = {}) {
   entry.cancelReady = whenReady(
     win,
     () => {
-      if (windows.get(key) !== entry) return;
+      if (windows.get(key) !== entry || entry.ready) return;
       entry.ready = true;
       sendState(entry, { reload: true });
       if (focus) focusWindow(win);

@@ -433,3 +433,39 @@ test("stop only signals the progress bar belonging to that run", async () => {
   assert.equal(b.ctx.status, "success");
   assert.equal(signals[1].aborted, false);
 });
+
+test("quickcommand.spawn 跟随脚本运行上下文终止", async () => {
+  const { spawn } = require("../plugin/lib/run/runCodeFile");
+  const { isProcessAlive } = require("../plugin/lib/run/processKill");
+  const f = fixture({ api: { spawn } });
+  f.run('quickcommand.spawn("setTimeout(() => {}, 8000)", { language: "javascript" }); void 0');
+  await delay(50);
+  const [pid] = f.ctx.activePids;
+  assert.ok(isProcessAlive(pid));
+  assert.ok(f.manager.stopRun(f.ctx.runId));
+  await f.ctx.drainTasks();
+  assert.equal(isProcessAlive(pid), false);
+});
+
+test("shell 先退出后，脚本停止仍能回收持有输出管道的子进程", {
+  skip: process.platform === "win32",
+}, async () => {
+  const { spawn } = require("../plugin/lib/run/runCodeFile");
+  const { isProcessAlive } = require("../plugin/lib/run/processKill");
+  const f = fixture({ api: { spawn } });
+  f.run(`quickcommand.spawn('sleep 6 & echo "$!"', {
+    onData: text => console.log(text.trim())
+  }); void 0`);
+  for (let i = 0; !f.output.length && i < 100; i++) await delay(10);
+  const pid = Number(f.output[0]);
+  assert.ok(isProcessAlive(pid));
+  try {
+    await delay(100);
+    f.manager.stopRun(f.ctx.runId);
+    for (let i = 0; i < 50 && isProcessAlive(pid); i++) await delay(10);
+    assert.equal(isProcessAlive(pid), false);
+  } finally {
+    if (isProcessAlive(pid)) process.kill(pid, "SIGKILL");
+    await f.ctx.drainTasks();
+  }
+});

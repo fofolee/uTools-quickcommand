@@ -11,6 +11,8 @@
 </template>
 
 <script>
+import { bindPageSpawn } from "../../plugin/lib/quickcommand/profile";
+
 const frameStyle = `<style>
 ::-webkit-scrollbar {
   width: 6px;
@@ -127,6 +129,7 @@ export default {
     }
     const win = frame.contentWindow;
     const context = createContext(this.runContext);
+    this.disposeSpawn = bindPageSpawn(context.quickcommand, this.runContext);
     Object.assign(win, context);
 
     this.rejectionHandler = (event) => {
@@ -150,6 +153,7 @@ export default {
     win.document.body.appendChild(script);
   },
   beforeUnmount() {
+    this.disposeSpawn?.();
     const win = this.$refs.frame?.contentWindow;
     if (win && this.rejectionHandler) {
       try {
@@ -165,6 +169,7 @@ export default {
   },
   methods: {
     stopDocument() {
+      this.disposeSpawn?.();
       this.observer?.disconnect();
       if (this.$refs.frame) this.$refs.frame.srcdoc = "";
     },

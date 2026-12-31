@@ -48,6 +48,12 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     });
     const guide = await page.evaluate(() => window.systemGuide);
     assert.match(guide, /run_snippet/);
+    if (await page.evaluate(() => window.toolNames.includes("edit_canvas"))) {
+      assert.match(guide, /quickcomposer\.system\.os\.memory\(内存类型\)/);
+      assert.match(guide, /@log 输出最终结果.*@return/);
+      assert.match(guide, /axios\{url,method,/);
+      assert.match(guide, /@code\[input,script\]/);
+    }
     assert.match(guide, /AppleScript.*UIA/);
     assert.match(guide, /uBrowser.*CDP/);
     assert.doesNotMatch(guide, /新建流程直接 edit_canvas/);
@@ -298,7 +304,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   await page.close();
   page = await offlinePage();
   await page.goto(origin + "/?offline");
-  await page.getByText("做一个网络测速工具").first().click();
+  await page.getByRole("button", { name: "打开 AI 工作台", exact: true }).click();
   await page
     .locator(".workbench-dialog:not(.workbench-enter-active)")
     .waitFor();
@@ -332,14 +338,14 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const call = window.callTool;
     if (window.toolNames.includes("edit_canvas")) throw Error("首页预加载了编辑工具");
     const opened = await call("read_canvas", {});
-    if (!opened.guide?.includes("@repeat")) throw Error("编排指南未按需加载");
+    if (!opened.guide?.includes("@repeat") || !opened.guide.includes("quickcomposer.system.os.memory")) throw Error("编排指南未按需加载");
     const restored = opened.canvas[0].nodes[0];
     if (!restored || (await call("read_canvas",{id:restored.id})).canvas.input!=="跨轮恢复")
       throw Error("首页草稿未恢复");
     await call("edit_canvas", {
       changes: [{ action: "update", id:restored.id, node: { input: "测试" } }],
     });
-    const params = { name: "测试编排", icon: { type: "default" } };
+    const params = { name: "测试编排", icon: { type: "default" }, match_rules: [{ type: "over" }], main_push: true, output: "text" };
     const key = "cfg_web-local_profile";
     localStorage.setItem(
       "qc:doc:" + key,
@@ -356,6 +362,8 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const preview = await call("run_canvas", {});
     if (preview.output?.[0] !== "测试") throw Error("首页运行草稿失败");
     const { command } = await call("qc_create_flow_command", params);
+    if (!command.features.mainPush || command.features.cmds[0].type !== "over" || command.output !== "text")
+      throw Error("编排触发方式或推送设置丢失");
     let blocked = false;
     try {
       await call("qc_create_command", { command, icon: params.icon });
@@ -379,7 +387,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
     const call = window.qcMcp.call;
     const a = await call("read_canvas", {});
     const b = await call("read_canvas", {});
-    if (!a.guide?.includes("AppleScript") || !a.guide.includes("qc_run_command") ||
+    if (!a.guide?.includes("quickcomposer.system.os.memory") || !a.guide.includes("AppleScript") || !a.guide.includes("qc_run_command") ||
         a.guide.includes("run_snippet")) throw Error("外部编排指南工具不匹配");
     if (!a.draftId || !b.draftId || a.draftId === b.draftId)
       throw Error("MCP 草稿未隔离");
@@ -412,6 +420,7 @@ module.exports = async function checkCanvasAgent(browser, origin) {
   await page.close();
   page = await offlinePage();
   await page.goto(origin + "/?offline#/code");
+  await page.getByRole("button", {name:"AI 助手",exact:true}).first().click();
   await install();
   assert(await page.evaluate(() => window.toolNames.includes("write_code")));
   assert.deepEqual(errors, []);

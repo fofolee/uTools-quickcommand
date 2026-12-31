@@ -1,5 +1,7 @@
 const { ipcRenderer } = require("electron");
+const { createWidgetSession } = require("./session");
 const {
+  widgetComposer,
   WIDGET_BLOCKED_APIS,
   omitQuickcommandApis,
 } = require("../quickcommand/profile");
@@ -33,6 +35,9 @@ const MAX_LOGS = 200;
 let parentId = null;
 let state = null;
 let currentFrame = null;
+let session = null;
+let closing = false;
+let generation = 0;
 let dragOffset = null;
 let resizing = false;
 let logOpen = false;
@@ -118,7 +123,7 @@ function setLogOpen(open) {
   if (logOpen) renderLogs();
 }
 
-function createContext() {
+function createContext(quickcommand) {
   const emit = (level) => (...args) => {
     try {
       (console[level] || console.log)("[widget]", ...args);
@@ -126,7 +131,8 @@ function createContext() {
     pushLog(level, args);
   };
   return {
-    quickcommand: window.lodashM.cloneDeep(widgetQuickcommand),
+    quickcommand,
+    quickcomposer: widgetComposer(require('../quickcomposer/system/os')),
     utools: window.lodashM.cloneDeep(safeUtools),
     parent: undefined,
     console: {
@@ -151,7 +157,22 @@ function applyThemeToFrame() {
   }
 }
 
-function renderHtml(html) {
+async function renderHtml(html) {
+  const request = ++generation;
+  if (session) {
+    const drained = session.dispose();
+    currentFrame?.remove();
+    let timeout;
+    await Promise.race([drained, new Promise(resolve => {
+      timeout = setTimeout(resolve, 2500);
+    })]);
+    clearTimeout(timeout);
+    if (closing || request !== generation) return;
+  }
+  session = createWidgetSession(
+    window.lodashM.cloneDeep(widgetQuickcommand), state,
+    (message) => pushLog("error", [message])
+  );
   clearLogs();
   const stage = el("stage");
   const frame = document.createElement("iframe");
@@ -167,7 +188,7 @@ function renderHtml(html) {
       frame.srcdoc = baseStyle + html;
       return;
     }
-    Object.assign(win, createContext());
+    Object.assign(win, createContext(session.quickcommand));
     win.addEventListener("unhandledrejection", (event) => {
       const reason = event?.reason;
       try {
@@ -185,6 +206,9 @@ function renderHtml(html) {
       document.close();
     })();`;
     win.document.body.appendChild(script);
+    // document.open 会重置事件监听器，写入页面后再绑定。
+    const owner = session;
+    win.addEventListener("pagehide", () => owner.dispose(), { once: true });
   } catch (err) {
     pushLog("error", [err]);
   }
@@ -247,7 +271,11 @@ function bind() {
   el("edit").onclick = () => send("edit");
   el("close").onclick = () => send("disable");
   renderLogs();
-  window.addEventListener("pagehide", () => send("dispose"));
+  window.addEventListener("pagehide", () => {
+    closing = true;
+    session?.dispose();
+    send("dispose");
+  });
 }
 
 ipcRenderer.on("qc-widget-state", (event, next) => {
@@ -255,6 +283,17 @@ ipcRenderer.on("qc-widget-state", (event, next) => {
   if (parentId == null) {
     parentId = event.senderId;
     bind();
+  }
+  if (closing) return;
+  if (next.dispose) {
+    closing = true;
+    const drained = session?.dispose();
+    currentFrame?.remove();
+    Promise.resolve(drained).then(() => {
+      send("disposed");
+      window.close();
+    });
+    return;
   }
   const prevHtml = state?.html;
   state = next;

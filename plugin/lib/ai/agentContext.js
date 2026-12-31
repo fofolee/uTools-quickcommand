@@ -24,6 +24,12 @@ function toolContent(name, result, store) {
   if (data.output?.length && Array.isArray(data.logs))
     data.logs = data.logs.filter((entry) => entry.level !== "log");
   const text = JSON.stringify(data);
+  // 指南来自内置注册表。保留完整目录，仍对用户脚本、画布内容和运行日志执行常规限制。
+  if (name === "qc_script_guide" && data.scriptGuide) return text;
+  if (name === "read_canvas" && data.guide) {
+    const { guide, ...rest } = data;
+    return JSON.stringify({ guide, ...JSON.parse(toolContent(name, rest, store)) });
+  }
   const limit = name === "read_code" || name === "query_nodes" ? 16000 : 12000;
   if (text.length <= limit) return text;
   const ref = store?.(name, text);

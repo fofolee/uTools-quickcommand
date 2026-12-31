@@ -60,7 +60,7 @@ module.exports = async function testScriptDraft(page, origin) {
       await input.press("Enter");
     }
     await page.goto(origin + "/?offline");
-    await page.getByText("做一个网络测速工具").first().click();
+    await page.getByRole("button", { name: "打开 AI 工作台", exact: true }).click();
     await page
       .locator(".workbench-dialog:not(.workbench-enter-active)")
       .waitFor();
