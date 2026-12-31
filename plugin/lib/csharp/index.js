@@ -40,14 +40,31 @@ const getAssemblyPath = (assembly) => {
     ),
 
     // v3.0/v3.5 路径
+    ...[process.env["ProgramFiles(x86)"], process.env.ProgramFiles]
+      .filter(Boolean)
+      .map((dir) =>
+        path.join(
+          dir,
+          "Reference Assemblies",
+          "Microsoft",
+          "Framework",
+          "v3.0",
+          assembly + ".dll"
+        )
+      ),
     path.join(
-      process.arch === "x64"
-        ? process.env.ProgramFiles
-        : process.env["ProgramFiles(x86)"],
-      "Reference Assemblies",
-      "Microsoft",
-      "Framework",
+      process.env.WINDIR,
+      "Microsoft.NET",
+      is64bit ? "Framework64" : "Framework",
       "v3.0",
+      "WPF",
+      assembly + ".dll"
+    ),
+    path.join(
+      process.env.WINDIR,
+      "Microsoft.NET",
+      is64bit ? "Framework64" : "Framework",
+      "v2.0.50727",
       assembly + ".dll"
     ),
     path.join(
@@ -62,8 +79,8 @@ const getAssemblyPath = (assembly) => {
 
   // 根据csc版本筛选合适的路径
   const filteredPaths = paths.filter((p) => {
-    if (version === "v4.0") return true; // v4.0可以使用所有版本
-    return !p.includes("v4.0"); // v3.5只使用v3.0及以下版本
+    if (version === "v4.0") return !p.includes("v2.0.50727");
+    return !p.includes("v4.0"); // v3.5 的 WinForms 和 Drawing 来自 CLR 2.0
   });
 
   for (const p of filteredPaths) {

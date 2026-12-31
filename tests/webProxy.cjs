@@ -258,7 +258,7 @@ async function checkExamples(browser) {
     await tree.locator(".node").nth(6).getByLabel("删除节点").click();
     assert.equal(await tree.locator(".row-name").count(), 7);
     await tree.locator(".row-name").first().click();
-    await page.locator(".config .monaco-editor").waitFor();
+    await page.locator(".config .monaco-editor[data-uri]").waitFor();
     await tree.getByLabel("返回画布").click();
     await page.locator(".loop-frame").waitFor();
     await page.locator(".config .monaco-editor .view-line").nth(5).waitFor();
@@ -285,6 +285,7 @@ async function checkExamples(browser) {
             { id: 3, parent: 1, kind: "AXTextField", name: "", input: true, index: 1, inputIndex: 2 },
             { id: 4, parent: 0, kind: "AXButton", name: "保存", index: 1 },
             { id: 5, parent: 1, kind: "AXButton", name: "取消", index: 1 },
+            { id: 6, parent: 1, kind: "AXTextArea", name: "动态建议", input: true, inputIndex: 3, locator: "@dom:search", inputLocatorIndex: 1 },
           ],
         } } };
       });
@@ -319,9 +320,45 @@ async function checkExamples(browser) {
       await config.getByText(/已拾取/).waitFor();
       await config.getByText("高级设置", {exact:false}).first().click();
       assert.equal(await config.getByLabel("匹配序号", { exact: true }).inputValue(), "2");
-      console.log("应用选取、控件下钻、搜索和无名称输入框回填通过");
+      await config.getByText("浏览窗口元素", { exact: true }).click();
+      await config.getByLabel("搜索窗口控件").fill("@dom:search");
+      await config.locator(".element").click();
+      await config.getByText(/已拾取.*@dom:search/).waitFor();
+      assert.equal(await config.getByLabel("输入框名称", { exact: true }).inputValue(), "@dom:search");
+      assert.equal(await config.getByLabel("匹配序号", { exact: true }).inputValue(), "1");
+      console.log("应用选取、控件下钻、搜索、无名称输入框及网页 ID 回填通过");
     }
     console.log("示例拖动、悬浮操作、积木视图定位、JSON 编辑和 HTTP 对齐通过");
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkMissingText(browser) {
+  const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+  try {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "platform", { value: "MacIntel" })
+    );
+    await page.goto(origin + "/?offline&canvas");
+    await page.waitForSelector(".examples");
+    await page.evaluate(() => {
+      window.workflowRecorder = {
+        start(fn, end) {
+          fn({ kind: "text", app: "fixture", selector: "field1", value: "", missing: true });
+          return () => end();
+        },
+      };
+    });
+    await page.locator(".canvas-action[aria-pressed]").click();
+    await page.getByText("开始录制").click();
+    await page.getByText("停止录制", { exact: true }).click();
+    await page.getByText(/有 1 处文字未读到/).waitFor();
+    await page.getByText("回放", { exact: true }).click();
+    await page.getByText(/请填写输入文字/).waitFor();
+    await page.getByText("追加到当前流程").click();
+    await page.locator(".vue-flow__node-block").getByText("待补填 · 输入文字").first().waitFor();
+    console.log("未读到的输入保留空节点、回放前提示及追加画布通过");
   } finally {
     await page.close();
   }
@@ -657,6 +694,7 @@ async function checkStartPage(browser) {
       const color = () => record.evaluate((el) => getComputedStyle(el).color);
       const idle = await color();
       await record.click();
+      await page.getByText(/请放慢操作节奏/).waitFor();
       await page.getByText("开始录制").click();
       assert.notEqual(await color(), idle);
       await page.getByText("停止录制", { exact: true }).click();
@@ -664,7 +702,7 @@ async function checkStartPage(browser) {
       await page.getByText("回放", { exact: true }).click();
       await page.getByText("回放完成").waitFor();
       assert.deepEqual(await page.evaluate(() => window.replayed), [
-        ["fixture", "42"],
+        ["fixture"],
         ["fixture", "confirm", false, true],
       ]);
       assert.equal(await page.locator(".vue-flow__node-block").count(), 0);
@@ -946,6 +984,7 @@ async function main() {
     await require("./webCommon.cjs")(browser, origin);
     await require("./webAITools.cjs")(browser, origin);
     await checkExamples(browser);
+    await checkMissingText(browser);
     await checkNotes(browser);
     await checkCanvas(browser);
     await require("./webRecorder.cjs")(browser);

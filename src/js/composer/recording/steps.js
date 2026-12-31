@@ -4,10 +4,44 @@ import { newVarInputVal as input } from "../varInputValManager.js";
 
 export function appendAction(events, e) {
   const action = { time: Date.now(), ...e };
+  // 输入通知可能晚于按键，也可能隔着滚轮事件才到达。
+  const resolved =
+    action.kind === "manual"
+      ? action.replaces
+      : action.kind === "text" && action.app && action.selector;
+  if (resolved) {
+    const at = events.findLastIndex(
+      (item) => item.missing && item.selector === resolved
+    );
+    if (at >= 0) {
+      if (action.missing) {
+        // Keep the original time and position even if the user scrolled while typing.
+        events[at].typingCount = action.typingCount;
+        return;
+      }
+      action.time = events[at].time;
+      events.splice(at, 1, action);
+      if (action.target && events[at - 1]?.inputTarget)
+        events.splice(at - 1, 1);
+      return;
+    }
+  }
   const prev = events.at(-1);
   if (action.kind === "text" && action.target && prev?.inputTarget)
     events.pop();
   if (prev?.kind === action.kind) {
+    if (
+      action.kind === "wheel" &&
+      prev.app === action.app &&
+      action.time - prev.time < 320 &&
+      Math.hypot(action.x - prev.x, action.y - prev.y) < 25 &&
+      action.dx * prev.dx >= 0 &&
+      action.dy * prev.dy >= 0
+    ) {
+      action.dx += prev.dx;
+      action.dy += prev.dy;
+      events.pop();
+    }
     if (
       action.kind === "scroll" &&
       action.selector === prev.selector &&
@@ -31,7 +65,8 @@ export function appendAction(events, e) {
       action.button = "DoubleClick";
     }
   }
-  if (action.kind !== "text" || action.value) events.push(action);
+  if (action.kind !== "text" || action.value || action.missing)
+    events.push(action);
 }
 
 export function buildSteps(events, url, flow, find, generateBrowser) {
@@ -152,7 +187,12 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       if (t.op === "pressButton") {
         mac(
           t.op,
-          [app, t.name, next?.windowTitle === t.name && next.id === t.id],
+          [
+            app,
+            t.name,
+            !t.byId && next?.windowTitle === t.name && next.id === t.id,
+            !!t.byId,
+          ],
           t.name
         );
       } else if (t.op === "clickElement") {
@@ -162,7 +202,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       } else if (t.op === "fillInput") {
         const value = parameter(e);
         search = { value, target: t, source: e.selector };
-        mac(t.op, [...win, t.name, value, t.index], t.name);
+        mac(t.op, [...win, t.name, value, t.index, true], t.name);
       } else if (t.op === "clickRow") {
         if (
           t.filtered &&
@@ -193,6 +233,29 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
         "quickcommand.asyncSleep(" + gap + ")",
         String(gap)
       );
+    if (e.kind === "wheel") {
+      mac(
+        "wheel",
+        [e.app, e.x, e.y, Math.round(e.dx), Math.round(e.dy)],
+        "滚动鼠标滚轮"
+      );
+      continue;
+    }
+    if (e.kind === "drag") {
+      mac("drag", [e.app, input("str", JSON.stringify(e.path))], "拖拽鼠标");
+      continue;
+    }
+    if (e.kind === "text" && e.app && window.processPlatform === "darwin") {
+      if (e.missing && !e.value) {
+        mac(
+          "typeText",
+          [e.app, input("str", "")],
+          "录制时未能读取文字，请补填「输入内容」后再运行。"
+        );
+        commands.at(-1).label = "待补填 · 输入文字";
+      } else mac("typeText", [e.app, parameter(e)], "在焦点处输入文字");
+      continue;
+    }
     if (e.kind === "text" || e.kind === "manual") {
       const value = parameter(e);
       add(
@@ -211,8 +274,7 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
       const note = focus ? e.app : e.selector;
       switch (window.processPlatform) {
         case "darwin":
-          if (focus)
-            system("quickcomposer.macos.app.launch", [e.app, windowId], note);
+          if (focus) system("quickcomposer.macos.app.launch", [e.app], note);
           else mac("pressButton", [e.app, e.selector, false, true], note);
           break;
         case "win32":
@@ -314,7 +376,7 @@ export async function suggest(events, ask) {
   );
   if (!Array.isArray(plan.remove)) throw Error("AI 返回格式无效");
   return events.map((e, i) => {
-    if (e.kind === "manual") return { ...e };
+    if (e.kind === "manual" || (e.missing && !e.value)) return { ...e };
     const next = { ...e, skip: !!e.skip || plan.remove.includes(i) };
     if (
       !["value", "click", "check", "scroll"].includes(e.kind) &&

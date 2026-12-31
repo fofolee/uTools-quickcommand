@@ -47,7 +47,7 @@
         v-model.trim="query"
         type="search"
         aria-label="搜索窗口控件"
-        placeholder="搜索控件名称、类型或无名称"
+        placeholder="搜索控件名称、类型或标识"
       />
       <small
         >{{
@@ -68,6 +68,7 @@
           >
             <span>{{ item.name || "（无名称）" }}</span>
             <small>{{ item.kind }} · 第 {{ sequence(item) }} 个</small>
+            <small v-if="useLocator(item)">{{ item.locator }}</small>
             <small v-if="item.location">{{ item.location }}</small>
           </button>
           <button
@@ -147,7 +148,10 @@ const visible = computed(() => {
   if (!query.value) return rows;
   const term = query.value.toLowerCase();
   return rows.filter((item) =>
-    ((item.name || "（无名称）") + " " + item.kind).toLowerCase().includes(term)
+    [item.name || "（无名称）", item.kind, item.locator]
+      .join(" ")
+      .toLowerCase()
+      .includes(term)
   );
 });
 function drill(id) {
@@ -182,7 +186,14 @@ const help =
     : mode === "application"
     ? "只回填所属应用。"
     : "请先切到目标应用。");
+function useLocator(item) {
+  return (
+    item.locator && ["clickElement", "waitElement", "fillInput"].includes(mode)
+  );
+}
 function sequence(item) {
+  if (useLocator(item))
+    return mode === "fillInput" ? item.inputLocatorIndex : item.locatorIndex;
   return mode === "fillInput" ? item.inputIndex ?? item.index : item.index;
 }
 function supported(item) {
@@ -222,7 +233,7 @@ async function enumerate() {
       const role = mode === "clickRow" ? "AXRow" : "AXButton";
       if (rows.some((i) => i.kind === role)) type.value = role;
     }
-    message.value = "点击控件回填名称和序号，灰色项不适用于当前操作。";
+    message.value = "点击控件回填标识或名称及序号，灰色项不适用于当前操作。";
   } catch (e) {
     error.value = e.message;
   } finally {
@@ -230,7 +241,7 @@ async function enumerate() {
   }
 }
 function fromList(item, filter) {
-  const name = item.name || "（无名称）";
+  const name = useLocator(item) ? item.locator : item.name || "（无名称）";
   const result = {
     app: app.value,
     windowTitle: title.value,

@@ -32,11 +32,33 @@ module.exports = {
       index,
       disappear: condition === "disappear",
     }),
-  fillInput: (app, windowTitle, name, value, index) =>
+  wheel: (app, x, y, dx, dy) => {
+    const coords = [x, y, dx, dy].map(Number);
+    if (!coords.every((v) => Number.isFinite(v) && Math.abs(v) <= 1000000))
+      throw Error("滚动坐标或距离无效");
+    return invoke("wheel", {
+      app,
+      x: coords[0],
+      y: coords[1],
+      dx: coords[2],
+      dy: coords[3],
+    });
+  },
+  drag: (app, path) =>
+    invoke("drag", {
+      app,
+      path: typeof path === "string" ? JSON.parse(path) : path,
+    }),
+  async typeText(app, value) {
+    if (value == null || value === "") throw Error("请补填输入内容后再运行");
+    return invoke("typeText", { app, value: String(value) });
+  },
+  fillInput: (app, windowTitle, name, value, index, keyboard = false) =>
     controlRequest("fill", app, {
       windowTitle,
       name,
       kind: "input",
+      keyboard,
       index,
       value: String(value ?? ""),
     }),

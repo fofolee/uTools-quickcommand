@@ -57,6 +57,32 @@ if (require.main === module && process.argv[2] === "worker") {
     .getCsharpFeatureExe("window")
     .then((file) => process.stdout.write(file));
 } else {
+  require("node:test").test("录制器兼容仅安装 .NET 3.5 的系统", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qc-net35-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const framework = path.join(dir, "Microsoft.NET", "Framework64");
+    for (const name of [
+      "v3.5/csc.exe",
+      "v2.0.50727/System.Drawing.dll",
+      "v2.0.50727/System.Windows.Forms.dll",
+      "v3.0/WPF/UIAutomationClient.dll",
+      "v3.0/WPF/UIAutomationTypes.dll",
+      "v3.0/WPF/WindowsBase.dll",
+    ]) {
+      const file = path.join(framework, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "");
+    }
+    fs.copyFileSync(
+      path.join(path.dirname(script), "recorder.cs"),
+      path.join(dir, "recorder.cs")
+    );
+    const { inspect, getCsharpFeatureExe } = adapter(dir);
+    assert.equal(inspect().compiler, "v3.5");
+    assert.equal(inspect().features.recorder.issue, "");
+    await getCsharpFeatureExe("recorder");
+    assert.equal(inspect().features.recorder.cached, true);
+  });
   require("node:test").test(
     "C# 分模块缓存、开发模式复用、并发编译、更新和失败清理",
     async (t) => {

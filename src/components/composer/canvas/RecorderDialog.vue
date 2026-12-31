@@ -89,7 +89,7 @@
               <div>
                 <b>先分离插件窗口，再切换到目标应用</b>
                 <p v-if="platform === 'darwin'">
-                  录制文字请先点击空输入框。
+                  录制文字请先点击空输入框。无法读取文字时，按 ⌃⌥T 打开文字面板。
                   <br />
                   <q-checkbox
                     dense
@@ -130,6 +130,10 @@
               </div>
             </div>
           </template>
+          <div class="guide">
+            <q-icon name="schedule" size="18px" />
+            请放慢操作节奏，等页面加载或输入框获得焦点后再输入，文字显示完整后再点击或按回车。
+          </div>
           <div class="privacy">
             <q-icon
               name="privacy_tip"
@@ -144,7 +148,9 @@
               ? "正在准备本机自动化工具，请等到出现「正在录制」再操作。"
               : mode === "web"
               ? "在网页右下角或这里停止录制。"
-              : "操作完成后，回到此窗口停止录制。"
+              : platform === "darwin"
+              ? "等文字显示完整再继续。无法识别输入框时，按 ⌃⌥T 打开文字面板。"
+              : "请放慢操作节奏，等文字显示完整再继续。完成后回到此窗口停止录制。"
           }}
         </div>
         <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
@@ -188,7 +194,13 @@
                 dense
                 class="q-mr-sm"
               />
-              <div class="col ellipsis" :class="{ 'text-strike': e.skip }">
+              <div
+                class="col ellipsis"
+                :class="{
+                  'text-strike': e.skip,
+                  'text-warning': e.missing && !e.value && !e.skip,
+                }"
+              >
                 {{ describe(e) }}<q-tooltip>{{ describe(e) }}</q-tooltip>
               </div>
               <q-checkbox
@@ -220,7 +232,7 @@
                   v-model="e.value"
                   dense
                   outlined
-                  label="填入值"
+                  :label="e.missing && !e.value ? '待补填' : '填入值'"
                   style="width: 145px"
                   :disable="thinking"
                 />
@@ -247,6 +259,13 @@
             </div>
           </div>
           <div class="text-caption q-mt-sm" v-if="!busy">
+            <div v-if="unfilled" class="text-warning">
+              有
+              {{
+                unfilled
+              }}
+              处文字未读到，可留空追加到流程。回放前请补填或取消勾选，请勿填写密码。
+            </div>
             <div
               v-if="events.some((e) => !e.skip && e.kind === 'manual')"
               class="text-primary"
@@ -350,7 +369,10 @@ const modes = [
     id: "desktop",
     name: "桌面操作",
     icon: "desktop_mac",
-    hint: "切换窗口、点击、快捷键",
+    hint:
+      platform === "darwin"
+        ? "点击、输入、滚动、拖拽"
+        : "切换窗口、点击、快捷键",
   },
   {
     id: "web",
@@ -366,6 +388,8 @@ const icons = {
   control: "touch_app",
   click: "touch_app",
   scroll: "swap_vert",
+  wheel: "swap_vert",
+  drag: "open_with",
   manual: "lock_outline",
   text: "text_fields",
   value: "edit",
@@ -409,10 +433,17 @@ const lastLink = computed(() => {
     : null;
 });
 const count = computed(() => events.value.filter((e) => !e.skip).length);
+const unfilled = computed(
+  () => events.value.filter((e) => e.missing && !e.skip && !e.value).length
+);
 let cancel,
   timer,
   epoch = 0;
 function describe(e) {
+  if (e.missing && !e.value) {
+    const hint = e.typingCount ? `输入按键 ${e.typingCount} 次` : "输入";
+    return hint + (busy.value ? " · 等待读取文字" : " · 未读到文字");
+  }
   if (e.kind === "manual")
     return "密码变量" + (e.selector ? " " + e.selector : "");
   if (e.target) {
@@ -432,6 +463,15 @@ function describe(e) {
     );
   }
   if (e.kind === "text") return "输入文字";
+  if (e.kind === "wheel")
+    return `滚轮 (${e.x}, ${e.y}) · 水平 ${Math.round(e.dx)}，垂直 ${Math.round(
+      e.dy
+    )} 像素`;
+  if (e.kind === "drag")
+    return `拖拽 (${e.path[0].slice(0, 2).join(", ")}) → (${e.path
+      .at(-1)
+      .slice(0, 2)
+      .join(", ")})`;
   if (e.kind === "scroll")
     return `${e.selector || "页面"}滚动到 (${e.x}, ${e.y})`;
   if (e.kind === "control") return "点击控件 " + e.selector;
@@ -466,6 +506,10 @@ function start() {
   error.value = "";
   function append(event) {
     if (epoch !== token || !busy.value) return;
+    if (event.kind === "notice") {
+      error.value = event.message;
+      return;
+    }
     ready();
     appendAction(events.value, {
       ...event,
@@ -473,7 +517,10 @@ function start() {
       ...(event.kind === "manual" ? { slot: id() } : {}),
       skip: false,
       skipWait: false,
-      parameter: ["value", "text"].includes(event.kind) ? "inputText" : "",
+      parameter:
+        !event.missing && ["value", "text"].includes(event.kind)
+          ? "inputText"
+          : "",
     });
     nextTick(() => {
       if (review.value) review.value.scrollTop = review.value.scrollHeight;
@@ -543,8 +590,13 @@ async function clean() {
     thinking.value = false;
   }
 }
-function plan() {
-  if (events.value.some((e) => !e.skip && e.kind === "text" && !e.value))
+function plan(allowMissing = false) {
+  if (
+    events.value.some(
+      (e) =>
+        !e.skip && e.kind === "text" && !e.value && !(allowMissing && e.missing)
+    )
+  )
     throw Error("请填写输入文字，或取消勾选空白的输入步骤");
   const result = buildSteps(
     events.value,
@@ -565,15 +617,16 @@ function stopReplay() {
 }
 async function replay() {
   if (playback.value || !count.value || thinking.value) return;
-  const clicks = events.value.filter((e) => !e.skip && e.kind === "mouse");
+  const coordinates = events.value.filter(
+    (e) => !e.skip && ["mouse", "drag", "wheel"].includes(e.kind)
+  );
   if (
     platform === "darwin" &&
-    elements.value &&
-    clicks.length &&
+    coordinates.length &&
     !window.confirm(
       "选中动作包含 " +
-        clicks.length +
-        " 次坐标点击，窗口移动可能导致误操作。已核对并继续回放？"
+        coordinates.length +
+        " 次按坐标操作，窗口移动可能导致误操作。已核对并继续回放？"
     )
   )
     return;
@@ -625,7 +678,7 @@ async function replay() {
 }
 function apply() {
   try {
-    const { result, changes } = plan();
+    const { result, changes } = plan(true);
     savePasswords(changes);
     status.value = "";
     passwords.value = {};

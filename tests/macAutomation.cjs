@@ -89,14 +89,24 @@ async function check(dir) {
     await until((e) => e.kind === "focus", "未录制测试窗口");
     await mac.tools.clickElement(id, "", "AXTextField", input.name, 1, true);
     await until((e) => e.inputTarget, "未识别输入框点击");
-    await mac.tools.fillInput(id, "", input.name, "中文 Swift Test", 1);
+    await mac.tools.typeText(id, "中文 Swift Test");
     await until(
       (e) => e.kind === "text" && e.value === "中文 Swift Test",
       "未录制中文填写"
     );
     await mac.tools.clickElement(id, "", "AXButton", "验证", 1, true);
     await until((e) => e.target?.op === "pressButton", "未识别按钮点击");
+    const completed = events.length;
+    assert.equal(events.filter(e => e.missing).length, 0);
+    await delay(3100);
+    await mac.tools.typeText(id, "abcde");
+    await until((e) => e.missing, "不可读控件没有保留空白输入");
+    await delay(250);
     stop();
+    const pending = events.splice(completed);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].kind, "text");
+    assert.equal(pending[0].value, "");
     const { macosCommands } = await import(
       "../src/js/composer/commands/macosCommands.js"
     );
@@ -133,7 +143,11 @@ async function check(dir) {
       ]
     );
     assert.ok(flows[0].nodes.every((n) => n.inputs[0].value === id));
-    await mac.tools.fillInput(id, "", input.name, "", 1);
+    assert.equal(input.locator, "@ax:test-field");
+    assert.equal(flows[0].nodes[1].inputs[2].value, input.locator);
+    assert.equal(flows[0].nodes[2].inputs[3].value, true);
+    assert.equal(flows[0].nodes[1].inputs[5].value, true);
+    await mac.tools.fillInput(id, "", input.locator, "", 1, true);
     await mac.tools.pressButton(id, "verify", false, true);
     await mac.tools.waitElement(id, "", "AXStaticText", "验证失败", 1);
     await vm.runInNewContext(compile(flows), { quickcomposer: { macos: mac } });

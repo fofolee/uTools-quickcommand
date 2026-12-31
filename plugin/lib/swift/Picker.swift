@@ -6,6 +6,17 @@ let supported = [
   "AXCheckBox", "AXRadioButton", "AXLink", "AXPopUpButton", "AXStaticText",
 ]
 func candidate(_ mode: String, _ hit: AX, _ point: CGPoint) -> AX? {
+  // 内嵌网页有时命中的是覆盖在输入框上的容器。
+  if mode == "fillInput", ["AXGroup", "AXWebArea"].contains(hit.role),
+    let web = hit.chain().first(where: { $0.role == "AXWebArea" }),
+    let field = try? walk(
+      web, nil,
+      { el, _, _ in
+        el.input && !el.flag("AXHidden") && el.frame?.contains(point) == true
+      })
+  {
+    return field
+  }
   // Chromium toolbars can expose an empty group over the actual button.
   if mode == "pressButton", hit.role == "AXGroup", let win = hit.element("AXWindow"),
     let items = try? buttons(win)
@@ -103,6 +114,15 @@ func picked(_ app: App, _ el: AX, _ mode: String, _ filter: String) throws -> Di
   }
   var result: Dict = ["app": app.name, "id": app.id, "kind": el.kind]
   if mode == "pressButton" {
+    let identifier = el.buttonLabel(true)
+    if !identifier.isEmpty {
+      let ids = try buttons(focused, byId: true).filter { $0.1 == identifier }
+      if ids.count == 1 && CFEqual(el, ids[0].0) {
+        result["name"] = identifier
+        result["byId"] = true
+        return result
+      }
+    }
     let name = el.buttonLabel(false)
     let hits = try buttons(focused).filter { $0.1 == name }
     guard hits.count == 1, CFEqual(el, hits[0].0) else {
@@ -115,7 +135,7 @@ func picked(_ app: App, _ el: AX, _ mode: String, _ filter: String) throws -> Di
   let title =
     CFEqual(focused, win) && win.text("AXSubrole") == "AXStandardWindow" ? "" : win.text("AXTitle")
   guard let scope = try window(app, title), CFEqual(scope, win) else { throw Failure("请先激活目标窗口") }
-  let name = mode == "clickRow" ? filter : (el.label.isEmpty ? unnamed : el.label)
+  let name = mode == "clickRow" ? filter : el.locator ?? (el.label.isEmpty ? unnamed : el.label)
   let (found, index) = try locate(
     app, win, mode == "fillInput" ? "input" : el.kind, name, 1, until: el)
   guard found != nil else {
@@ -126,12 +146,22 @@ func picked(_ app: App, _ el: AX, _ mode: String, _ filter: String) throws -> Di
   result["index"] = index
   return result
 }
-func inspect(_ app: App, _ point: CGPoint, _ query: String) -> Dict? {
+func inspect(_ app: App, _ point: CGPoint, _ query: String, hovering: Bool = false) -> Dict? {
   guard let el = hit(point), owns(app, el) else { return nil }
+  // 悬停时不遍历整页，容器内的输入框留到点击时解析。
+  if hovering && ["AXGroup", "AXWebArea"].contains(el.role)
+    && el.chain().contains(where: { $0.role == "AXWebArea" })
+  {
+    return nil
+  }
   for mode in ["fillInput", "clickRow", "clickElement", "pressButton"] {
     guard let item = candidate(mode, el, point), item.kind != "AXStaticText" else { continue }
+    // 整个网页区域不代表用户点击的具体控件，保留真实落点。
+    if item.kind == "AXWebArea" { return nil }
     let filter = mode == "clickRow" && item.label.contains(query) ? query : ""
-    if item.kind == "AXButton", var fields = try? picked(app, item, "pressButton", "") {
+    if item.kind == "AXButton", item.text("AXDOMIdentifier").isEmpty,
+      var fields = try? picked(app, item, "pressButton", "")
+    {
       fields["op"] = "pressButton"
       return fields
     }

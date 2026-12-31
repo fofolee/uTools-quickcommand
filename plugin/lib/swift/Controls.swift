@@ -12,6 +12,7 @@ func control(_ action: String, _ data: Dict) throws -> Any {
     }
   }
   if !["menus", "buttons", "waitElement", "readPage"].contains(action) { try app.bringForward() }
+  if ["typeText", "wheel", "drag"].contains(action) { return try gesture(app, action, data) }
   if action == "readPage" { return try readPage(app, data.str("expected")) }
   if action == "menus" || action == "clickMenu" {
     let parts =
@@ -41,7 +42,8 @@ func control(_ action: String, _ data: Dict) throws -> Any {
     let query = data.str("name")
     return try wait("元素仍然存在：" + query) {
       guard let win = try window(app, title) else { return query }
-      return try locate(app, win, data.str("kind"), query, data["index"] as? Int ?? 1).0 == nil ? query : nil
+      return try locate(app, win, data.str("kind"), query, data["index"] as? Int ?? 1).0 == nil
+        ? query : nil
     }
   }
   let win = try wait("找不到目标窗口：" + title) { try window(app, title) }
@@ -97,7 +99,12 @@ func control(_ action: String, _ data: Dict) throws -> Any {
     if !input.flag("AXFocused") { try input.set("AXFocused", kCFBooleanTrue) }
     try app.ensureFront()
     let value = data.str("value")
-    try input.set("AXValue", value as CFString)
+    if data.yes("keyboard") {
+      _ = try wait("输入框未获得焦点") { input.flag("AXFocused") ? true : nil }
+      try typeInApp(app, value, replacing: input)
+    } else {
+      try input.set("AXValue", value as CFString)
+    }
     return try wait("输入后内容不匹配") { input.text("AXValue") == value ? true : nil }
   case "clickElement": try click(app, el, mouse: data.yes("mouse"), move: data.yes("moveOnly"))
   case "waitElement": break

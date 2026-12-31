@@ -19,11 +19,11 @@ module.exports = async function checkEnvironment(browser, origin) {
       await page.evaluate((mac) => {
         window.probe = {
           platform: mac ? "darwin" : "win32",
-          compiler: false,
+          compiler: mac ? true : "test",
           features: mac
-            ? { swift: { cached: false } }
-            : { recorder: { cached: false }, window: { cached: false } },
-          permissions: { accessibility: false, screen: false, input: false },
+            ? { swift: { cached: true } }
+            : { recorder: { cached: true }, window: { cached: true } },
+          permissions: { accessibility: true, screen: true, input: true },
         };
         window.quickcomposer.environment = {
           check: async () => structuredClone(window.probe),
@@ -35,8 +35,23 @@ module.exports = async function checkEnvironment(browser, origin) {
         hasText: mac ? "Mac自动化" : "Win自动化",
       });
       assert.equal(await menu.getByText("系统自动化", { exact: true }).count(), 0);
-      await current.locator(".environment-icon").click();
       const missing = mac ? "xcode-select --install" : ".NET Framework";
+      const status = current.locator(".environment-icon");
+      await status.locator(".ok").waitFor();
+      await status.hover();
+      const tooltip = page.locator(".q-tooltip");
+      await tooltip.waitFor();
+      assert.match(await tooltip.innerText(), /已就绪/);
+      await page.evaluate(() => {
+        window.probe.compiler = false;
+        window.probe.permissions = { accessibility: false, screen: false, input: false };
+        for (const item of Object.values(window.probe.features))
+          item.cached = false;
+        window.dispatchEvent(new Event("focus"));
+      });
+      await status.locator(".warn").waitFor();
+      assert.ok((await tooltip.innerText()).includes(missing));
+      await status.click();
       await page
         .locator(".environment-details")
         .filter({ hasText: missing })

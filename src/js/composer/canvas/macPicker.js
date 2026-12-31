@@ -19,6 +19,9 @@ const modes = {
   "tools.clickElement": "clickElement",
   "tools.clickRow": "clickRow",
   "tools.pressButton": "pressButton",
+  "tools.typeText": "application",
+  "tools.wheel": "application",
+  "tools.drag": "application",
   "tools.fillInput": "fillInput",
 };
 export function macPickerMode(op) {
@@ -49,7 +52,7 @@ export function pickedFields(op, mode, result) {
     case "finderWindow":
       return { 0: Number(index) };
     case "pressButton":
-      return { 0: app, 1: name, 3: false };
+      return { 0: app, 1: name, 3: !!result.byId };
     case "clickRow":
       return { 0: app, 1: windowTitle, 3: index };
     case "fillInput":

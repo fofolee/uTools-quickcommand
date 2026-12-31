@@ -39,6 +39,29 @@ extension AXUIElement {
     }
     return role == "AXStaticText" ? text("AXValue").clean : ""
   }
+  // 保留原有名称参数和序号，只有显式标记的查询才按属性匹配。
+  var locator: String? {
+    if secure { return nil }
+    for (key, prefix) in [("AXDOMIdentifier", "@dom:"), ("AXIdentifier", "@ax:")] {
+      let id = text(key).clean
+      if !id.isEmpty { return prefix + id }
+    }
+    // 网页的 placeholder 经常变化。限定在网页内，避免匹配到地址栏。
+    if input && chain().contains(where: { $0.role == "AXWebArea" }) { return "@web:" + kind }
+    return nil
+  }
+  func matchesLocator(_ query: String) -> Bool? {
+    if query.hasPrefix("@dom:") {
+      return query.count > 5 && text("AXDOMIdentifier").clean == String(query.dropFirst(5))
+    }
+    if query.hasPrefix("@ax:") {
+      return query.count > 4 && text("AXIdentifier").clean == String(query.dropFirst(4))
+    }
+    if query.hasPrefix("@web:") {
+      return input && query == "@web:" + kind && chain().contains(where: { $0.role == "AXWebArea" })
+    }
+    return nil
+  }
   var frame: CGRect? {
     guard let pos = attr("AXPosition"), let size = attr("AXSize"),
       CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
@@ -144,6 +167,11 @@ func listElements(_ app: App, _ win: AX) throws -> [Dict] {
       "id": id, "parent": parent, "name": name, "kind": kind, "index": counts.next(kind, name),
       "input": el.input,
     ]
+    if let locator = el.locator {
+      item["locator"] = locator
+      item["locatorIndex"] = counts.next("locator:" + kind, locator)
+      if el.input { item["inputLocatorIndex"] = counts.next("inputLocator", locator) }
+    }
     if el.input {
       item["inputIndex"] = counts.next("input", name.compact)
       if let pt = el.frame?.origin, let origin = origin {
@@ -167,7 +195,9 @@ func locate(
 ) throws -> (AX?, Int) {
   var count = 0
   let found = try walk(win, app) { el, _, _ in
-    guard kind == "input" ? el.input : el.kind == kind, matches(kind, name, el.label) else {
+    guard kind == "input" ? el.input : el.kind == kind else { return false }
+    let propertyMatch = kind == "AXRow" ? nil : el.matchesLocator(name)
+    guard propertyMatch ?? matches(kind, name, el.label) else {
       return false
     }
     count += 1

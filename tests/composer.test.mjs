@@ -1244,6 +1244,7 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   assert.equal(n[1].inputs[0].value, win.id);
   assert.equal(n[1].inputs[2].value, true);
   assert.equal(n[4].inputs[3].source, flows[0].locals[0].id);
+  assert.equal(n[4].inputs[5].value, true);
   assert.equal(n[5].inputs[2].source, n[4].inputs[3].source);
   assert.equal(n[6].inputs[1].source, n[5].output.id);
   assert.equal(n[7].input.source, n[6].output.id);
@@ -1261,7 +1262,7 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const control = { kind: "control", app: "fixture", selector: "ok", time: 2 };
   for (const [platform, expected] of Object.entries({
     darwin: [
-      ["macos.app.launch", "fixture", "42"],
+      ["macos.app.launch", "fixture"],
       ["macos.tools.pressButton", "fixture", "ok", false, true],
     ],
     win32: [
@@ -1290,5 +1291,55 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     await new AsyncFunction("quickcomposer", generateFlowsCode(flows).replace(/main\(\);$/, "return main();"))(api);
     assert.deepEqual(calls, expected);
   }
+  window.processPlatform = oldPlatform;
+}
+
+{
+  const oldPlatform = window.processPlatform;
+  window.processPlatform = "darwin";
+  const events = [];
+  const app = "com.example.browser";
+  const missing = { kind: "text", app, selector: "field1", missing: true, value: "" };
+  const editing = [];
+  appendAction(editing, missing);
+  const blank = buildSteps(editing, "", recordingContext, find);
+  const [pending] = upgrade([{ commands: blank.commands }], find)[0].nodes;
+  assert.equal(pending.op, "quickcomposer.macos.tools.typeText");
+  assert.equal(pending.inputs[1].value, "");
+  assert.match(pending.label, /待补填/);
+  assert.equal(blank.variables.length, 0);
+  appendAction(editing, { kind: "wheel", app, x: 1, y: 2, dx: 0, dy: 10 });
+  const originalTime = editing[0].time;
+  appendAction(editing, { ...missing, typingCount: 4, time: originalTime + 1000 });
+  assert.equal(editing.length, 2);
+  assert.equal(editing[0].typingCount, 4);
+  assert.equal(editing[0].time, originalTime);
+  appendAction(editing, { kind: "text", app, selector: "field1", value: "已读到" });
+  assert.equal(editing[0].typingCount, undefined);
+  assert.equal(editing.length, 2);
+  assert.equal(editing[0].value, "已读到");
+  assert.ok(!editing[0].missing);
+  const secret = [missing];
+  appendAction(secret, { kind: "manual", replaces: "field1" });
+  assert.deepEqual(secret.map(e => e.kind), ["manual"]);
+  const path = [[100, 20, 0], [125, 60, 120], [300, 60, 260]];
+  for (const dy of [-20, -60, 30])
+    appendAction(events, { kind: "wheel", app, x: 23, y: 42, dx: 0, dy });
+  appendAction(events, { kind: "drag", app, path });
+  appendAction(events, { kind: "text", app, value: "测试" });
+  const { commands } = buildSteps(events, "", recordingContext, find);
+  const calls = [];
+  const tools = Object.fromEntries(["wheel", "drag", "typeText"].map(
+    name => [name, (...args) => calls.push([name, ...args])]
+  ));
+  const code = generateFlowsCode(upgrade([{ commands }], find));
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  await new AsyncFunction("quickcomposer", code.replace(/main\(\);$/, "return main();"))({ macos: { tools } });
+  assert.deepEqual(calls, [
+    ["wheel", app, 23, 42, 0, -80],
+    ["wheel", app, 23, 42, 0, 30],
+    ["drag", app, JSON.stringify(path)],
+    ["typeText", app, "测试"],
+  ]);
   window.processPlatform = oldPlatform;
 }

@@ -567,7 +567,7 @@ const tools = [
     "等待窗口元素",
     "hourglass_empty",
     "等待控件 查找元素 等待选项卡",
-    "按控件名称精确匹配。可填写浮窗标题，最多等待 5 秒。",
+    "支持名称、@dom:网页ID、@ax:控件ID。最多等待 5 秒。",
     "匹配元素名称",
     ...elementFields(),
     {
@@ -585,7 +585,7 @@ const tools = [
     "点击窗口元素",
     "ads_click",
     "点击控件 点击选项卡 标签页 复选框 链接",
-    "拾取目标后优先使用系统点击，不支持时再模拟鼠标。识别不到控件可改用「按屏幕文字（OCR）」。",
+    "可按名称、@dom:网页ID 或 @ax:控件ID 定位。优先使用系统点击，不支持时再模拟鼠标。",
     "已点击的元素名称",
     ...elementFields(),
     {
@@ -604,12 +604,52 @@ const tools = [
     "填写窗口输入框",
     "keyboard",
     "输入文本 搜索框 填写文本 设置值 写入文本",
-    "按名称定位输入框或组合框，替换原内容后核对。仅用于普通文本。",
+    "拾取时优先使用 @dom:网页ID 或 @ax:控件ID。无标识的网页输入框可按 @web:类型和序号定位。仍支持名称，仅用于普通文本。",
     "写入成功",
     ...windowFields(),
     textField("输入框名称"),
     textField("输入内容"),
-    indexField()
+    indexField(),
+    { label: "模拟键盘输入", component: "CheckButton", defaultValue: false }
+  ),
+  macTool(
+    "typeText",
+    "在焦点处输入文字",
+    "keyboard",
+    "模拟键盘 文本",
+    "先点击普通输入区域，再将文字发送到目标应用的当前焦点。请勿输入密码。",
+    "输入完成",
+    appField(),
+    textField("输入内容")
+  ),
+  macTool(
+    "wheel",
+    "滚动鼠标滚轮",
+    "swap_vert",
+    "触控板 滚动",
+    "在指定屏幕坐标滚动。单位为像素，正值向上或向左，负值向下或向右。",
+    "滚动完成",
+    appField(),
+    ...["屏幕 X", "屏幕 Y", "水平距离", "垂直距离"].map((label, i) => ({
+      label,
+      component: "NumberInput",
+      min: -1000000,
+      max: 1000000,
+      defaultValue: i === 3 ? -300 : 0,
+    }))
+  ),
+  macTool(
+    "drag",
+    "拖拽鼠标",
+    "open_with",
+    "拖动 路径 拖放",
+    "按住左键沿路径拖动。每个点依次填写屏幕 X、Y 和从开始累计的毫秒数。",
+    "拖拽完成",
+    appField(),
+    {
+      ...textField("拖拽路径（JSON）"),
+      placeholder: "[[100,100,0],[300,200,500]]",
+    }
   ),
   macTool(
     "clickRow",
@@ -705,6 +745,9 @@ export const macosCommands = {
       "clickText:按屏幕文字（OCR）"
     ),
     group("界面操作", "填写输入框", "fillInput"),
+    group("界面操作", "在焦点处输入文字", "typeText"),
+    group("界面操作", "滚动鼠标滚轮", "wheel"),
+    group("界面操作", "拖拽鼠标", "drag"),
     group("界面操作", "点击菜单", "clickMenu", "listMenus"),
     group("界面操作", "等待元素", "waitElement"),
     group(

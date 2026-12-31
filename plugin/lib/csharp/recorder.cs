@@ -14,6 +14,14 @@ class Recorder
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(Keys key);
+    [StructLayout(LayoutKind.Sequential)]
+    struct LastInput { public uint Size, Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
+    // Console.IsOutputRedirected is unavailable on .NET 3.5/4.0.
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int handle);
+    [DllImport("kernel32.dll")] static extern uint GetFileType(IntPtr handle);
+    const int StdOutput = -11;
+    const uint FileTypePipe = 3;
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 
     static string Owner(IntPtr window, out int pid)
@@ -27,9 +35,8 @@ class Recorder
 
     static void Emit(object action) { Console.WriteLine(Json.Serialize(action)); }
 
-    static void Click(bool right, string app, int pid)
+    static void Click(bool right, string app, int pid, System.Drawing.Point p)
     {
-        var p = Cursor.Position;
         if (!right)
         {
             try
@@ -62,12 +69,14 @@ class Recorder
 
     static bool Down(Keys key) { return GetAsyncKeyState(key) < 0; }
 
-    static AutomationElement TextField(int pid, out string text)
+    static AutomationElement TextField(int pid, AutomationElement expected, System.Drawing.Point? point, out string text)
     {
         text = null;
         var el = AutomationElement.FocusedElement;
         if (el == null || el.Current.ProcessId != pid ||
             el.Current.ControlType != ControlType.Edit || !el.Current.HasKeyboardFocus) return null;
+        if (expected != null && !Automation.Compare(expected, el)) return null;
+        if (point.HasValue && !el.Current.BoundingRectangle.Contains(point.Value.X, point.Value.Y)) return null;
         if (el.Current.IsPassword || System.Text.RegularExpressions.Regex.IsMatch(el.Current.Name + " " + el.Current.AutomationId,
             "password|passcode|otp|token|secret|credit.card|验证码|密码", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return el; // null text marks a protected field.
         object pattern;
@@ -76,6 +85,108 @@ class Recorder
         if (value.IsReadOnly) return null;
         text = value.Value;
         return text != null && text.Length <= 4096 ? el : null;
+    }
+
+    // Only observe the selected edit control. UIA callbacks can arrive on another
+    // thread, so they only request a read; never use the event's raw value.
+    sealed class TextTracker
+    {
+        AutomationElement field;
+        System.Drawing.Point? point;
+        readonly AutomationPropertyChangedEventHandler changed;
+        bool subscribed, waitingForClear;
+        int dirty, fieldId;
+        string previous = "";
+        long armUntil, nextRead, activeUntil, lostAt = -1;
+        LastInput input = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
+
+        public TextTracker()
+        {
+            changed = delegate { Interlocked.Exchange(ref dirty, 1); };
+        }
+
+        public bool Tracking { get { return field != null; } }
+
+        public void Reset()
+        {
+            if (subscribed)
+            {
+                try { Automation.RemoveAutomationPropertyChangedEventHandler(field, changed); }
+                catch (Exception) { } // The window may already have closed.
+                subscribed = false;
+            }
+            field = null;
+            point = null;
+            previous = "";
+            armUntil = nextRead = activeUntil = 0;
+            lostAt = -1;
+            Interlocked.Exchange(ref dirty, 0);
+        }
+
+        public void Arm(long now, System.Drawing.Point? click)
+        {
+            point = click;
+            armUntil = now + 3000;
+            nextRead = now + (click.HasValue ? 0 : 45);
+        }
+
+        public void Sample(IntPtr window, int pid, long now, bool flush)
+        {
+            if (field == null && (now >= armUntil || flush)) return;
+            // Any input activity (including normal keys, paste and modifiers)
+            // accelerates sampling without storing individual keystrokes.
+            uint last = input.Time;
+            if (GetLastInputInfo(ref input) && last != input.Time)
+            {
+                activeUntil = now + 250;
+                if (field != null) nextRead = Math.Min(nextRead, now + 12);
+            }
+            bool notified = Interlocked.Exchange(ref dirty, 0) != 0;
+            if (!flush && now < nextRead && !notified) return;
+            nextRead = now + (field == null || now < activeUntil ? 35 : 150);
+            try
+            {
+                string value;
+                var focused = TextField(pid, field, point, out value);
+                if (GetForegroundWindow() != window) { Reset(); return; }
+                if (focused == null)
+                {
+                    if (lostAt < 0) lostAt = now;
+                    if (field != null && now - lostAt > 500) Reset();
+                    return;
+                }
+                lostAt = -1;
+                if (value == null)
+                {
+                    Reset();
+                    Emit(new { kind = "manual" });
+                    return;
+                }
+                if (field == null)
+                {
+                    field = focused;
+                    point = null;
+                    armUntil = 0;
+                    fieldId++;
+                    waitingForClear = value.Length != 0;
+                    try
+                    {
+                        Automation.AddAutomationPropertyChangedEventHandler(field, TreeScope.Element,
+                            changed, ValuePattern.ValueProperty, AutomationElement.HasKeyboardFocusProperty);
+                        subscribed = true;
+                    }
+                    catch (Exception) { } // Some providers only support polling.
+                    return;
+                }
+                if (waitingForClear) { waitingForClear = value.Length != 0; return; }
+                if (previous == value) return;
+                previous = value;
+                Emit(new { kind = "text", selector = "field" + fieldId, value });
+            }
+            catch (ElementNotAvailableException) { Reset(); }
+            catch (InvalidOperationException) { Reset(); }
+            catch (COMException) { Reset(); }
+        }
     }
 
     static void Record(Process parent, bool textEnabled)
@@ -94,16 +205,13 @@ class Recorder
         IntPtr last = IntPtr.Zero;
         string app = "";
         int pid = 0;
-        AutomationElement field = null;
-        string previousText = "";
-        int fieldId = 0;
-        long armUntil = 0, nextRead = 0;
+        var tracker = new TextTracker();
         while (!parent.HasExited)
         {
             var handle = GetForegroundWindow();
             bool changed = handle != last;
             last = handle;
-            if (changed) { app = Owner(handle, out pid); field = null; armUntil = 0; }
+            if (changed) { tracker.Reset(); app = Owner(handle, out pid); }
             bool skip = app.Length == 0 || app.IndexOf("utools", StringComparison.OrdinalIgnoreCase) >= 0;
             if (changed && !skip) Emit(new { kind = "focus", app, windowId = handle.ToInt64() });
             current.Clear();
@@ -114,40 +222,16 @@ class Recorder
             foreach (var key in buttons)
                 if (Pressed(key, previous, current) && !skip)
                 {
-                    field = null;
-                    armUntil = textEnabled && key == Keys.LButton ? time.ElapsedMilliseconds + 600 : 0;
-                    nextRead = time.ElapsedMilliseconds + 45;
-                    Click(key == Keys.RButton, app, pid);
-                }
-            if (!skip)
-            {
-                long now = time.ElapsedMilliseconds;
-                if ((field != null || now < armUntil) && now >= nextRead)
-                {
-                    nextRead = now + 70;
-                    try
+                    var point = Cursor.Position;
+                    tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
+                    tracker.Reset();
+                    if (textEnabled && key == Keys.LButton)
                     {
-                        string text;
-                        var focused = TextField(pid, out text);
-                        if (field != null)
-                        {
-                            if (focused == null || text == null || !Automation.Compare(field, focused)) field = null;
-                            else if (previousText != text)
-                            {
-                                previousText = text;
-                                Emit(new { kind = "text", selector = "field" + fieldId, value = text });
-                            }
-                        }
-                        else if (focused != null)
-                        {
-                            armUntil = 0;
-                            if (text == null) Emit(new { kind = "manual" });
-                            else if (text == "") { field = focused; fieldId++; previousText = ""; }
-                        }
+                        tracker.Arm(time.ElapsedMilliseconds, point);
                     }
-                    catch (Exception) { field = null; armUntil = 0; }
+                    Click(key == Keys.RButton, app, pid, point);
                 }
-            }
+            if (!skip) tracker.Sample(handle, pid, time.ElapsedMilliseconds, false);
             // Drain skipped events too so a shortcut in uTools cannot leak into the next window.
             foreach (var key in allowed)
             {
@@ -156,14 +240,15 @@ class Recorder
                 {
                     if (key == Keys.Tab || key == Keys.Enter || key == Keys.Escape)
                     {
-                        field = null;
-                        armUntil = textEnabled && key == Keys.Tab ? now + 600 : 0;
-                        nextRead = now + 60;
+                        tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
+                        tracker.Reset();
+                        if (textEnabled && key == Keys.Tab) tracker.Arm(time.ElapsedMilliseconds, null);
                     }
-                    else if (field != null)
+                    else if (tracker.Tracking)
                     {
                         if (!mods.Contains("control") || (key != Keys.C && key != Keys.F && key != Keys.S)) continue;
-                        field = null;
+                        tracker.Sample(handle, pid, time.ElapsedMilliseconds, true);
+                        tracker.Reset();
                     }
                     Emit(new { kind = "key", key = key == Keys.Enter ? "enter" : key.ToString().ToLowerInvariant(), mods });
                 }
@@ -173,6 +258,7 @@ class Recorder
             current = swap;
             Thread.Sleep(skip ? 20 : 8);
         }
+        tracker.Reset();
     }
 
     static int Main(string[] args)
@@ -180,7 +266,8 @@ class Recorder
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
-            if ((args.Length == 2 || args.Length == 3) && args[0] == "record" && Console.IsOutputRedirected)
+            if ((args.Length == 2 || args.Length == 3) && args[0] == "record" &&
+                GetFileType(GetStdHandle(StdOutput)) == FileTypePipe)
                 using (var parent = Process.GetProcessById(Int32.Parse(args[1]))) Record(parent, args.Length == 3 && args[2] == "text");
             else return 1;
             return 0;

@@ -139,7 +139,7 @@ const level = computed(() =>
 const summary = computed(() =>
   checking.value
     ? "正在检测环境"
-    : preparing
+    : preparing.value
     ? "正在编译"
     : warnings.value.length
     ? warnings.value.map((r) => r.title + " · " + r.message).join(" ")
