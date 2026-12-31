@@ -353,7 +353,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import coding from "../plugin/lib/quickcomposer/coding/hash.js";
 import { createRunContext } from "../plugin/lib/run/runContext.js";
-import { examples } from "../src/js/composer/examples.js";
+import { examples, examplesFor } from "../src/js/composer/examples.js";
 import stringOps from "../plugin/lib/quickcomposer/data/string.js";
 
 {
@@ -392,22 +392,117 @@ import stringOps from "../plugin/lib/quickcomposer/data/string.js";
       },
     };
     await vm.runInNewContext(code, {
-      quickcomposer: { data, invoke: options.invoke },
-      utools: { ubrowser: options.browser },
+      quickcomposer: { data, invoke: options.invoke, ...options.composer },
+      quickcommand: options.command,
+      utools: { ubrowser: options.browser, ...options.utools },
       axios,
       console: { log: (v) => messages.push(structuredClone(v)) },
     });
     return messages;
   }
-  assert.deepEqual(await runExample("循环与条件分支"), [
-    "通过",
-    "继续练习",
-    "通过",
-    [85, 48, 98],
+  for (const platform of ["macOS", "Windows", "Linux"]) {
+    const groups = examplesFor(platform);
+    const items = groups.flatMap((group) => group.items);
+    assert.deepEqual(
+      items.filter((item) => item.platform).map((item) => item.platform),
+      platform === "macOS" ? [platform, platform] : [platform]
+    );
+    for (const item of items) {
+      const main = doc.flow();
+      const { nodes, child } = item.build([main]);
+      main.nodes = nodes;
+      const flows = child ? [main, child] : [main];
+      flows.forEach(doc.namePorts);
+      new vm.Script(generateFlowsCode(flows));
+      assert.notEqual(item.build().nodes[0].id, nodes[0].id);
+    }
+  }
+  assert.deepEqual(await runExample("逻辑控制"), [
+    [
+      "85 分 · 通过",
+      "格式错误，请检查本行 JSON",
+      "48 分 · 继续练习",
+      "60 分 · 通过",
+    ],
   ]);
-  assert.deepEqual(await runExample("调用子流程"), ["编号 AB-01、CD-02"]);
-  const first = gallery.get("调用子流程")([]);
-  const second = gallery.get("调用子流程")([first.child]);
+  for (const [comments, consent] of [
+    ["", false],
+    ["不错", false],
+    ["不错", true],
+  ]) {
+    let focused = false;
+    let asked = false;
+    let sent = false;
+    const messages = await runExample("B 站视频评论 AI 分析（CDP）", {
+      composer: {
+        coding: { urlEncode: encodeURIComponent },
+        browser: {
+          startClient(options) {
+            assert.equal(options.useSingleUserDataDir, true);
+          },
+          createNewTab(url) {
+            assert.equal(
+              url,
+              "https://search.bilibili.com/video?keyword=utools"
+            );
+          },
+          waitForElement() {},
+          executeScript(tab, script, args) {
+            assert.equal(tab.by, "active");
+            new vm.Script("(async () => {" + script + "})");
+            if (args.selector) {
+              assert.match(script, /link.click/);
+              return;
+            }
+            return comments;
+          },
+        },
+      },
+      command: {
+        asyncSleep() {},
+        focusPlugin() {
+          focused = true;
+        },
+        showSystemConfirmBox() {
+          assert.ok(focused);
+          asked = true;
+          return consent;
+        },
+        askAI({ prompt }) {
+          sent = true;
+          assert.equal(prompt, comments);
+          return { success: true, result: "<think>内部内容</think>  分析完成" };
+        },
+      },
+    });
+    assert.ok(focused);
+    assert.equal(asked, !!comments);
+    assert.equal(sent, consent);
+    if (consent) assert.equal(messages.at(-1), "分析完成");
+  }
+  const moves = [];
+  const input = await runExample("模拟键盘鼠标操作", {
+    command: {
+      asyncSleep() {},
+      showSystemInputBox(fields, title, keys) {
+        assert.equal(fields[0].label, "观察自动输入，也可以修改后点确定");
+        assert.equal(title, "键盘练习");
+        return [keys];
+      },
+    },
+    utools: {
+      getPrimaryDisplay: () => ({ bounds: {x:0,y:0,width:1200,height:900} }),
+      getCursorScreenPoint: () => ({ x:10,y:20 }),
+      simulateMouseMove: (x,y) => moves.push([x,y]),
+    },
+  });
+  assert.equal(moves.length,74);
+  assert.deepEqual(moves[0],[780,450]);
+  assert.deepEqual(moves[72],moves[0]);
+  assert.deepEqual(moves.at(-1),[10,20]);
+  assert.deepEqual(input,["123"]);
+  const first = gallery.get("调用子流程与快捷命令")([]);
+  const second = gallery.get("调用子流程与快捷命令")([first.child]);
   assert.notEqual(first.child.name, second.child.name);
   assert.notEqual(first.child.id, second.child.id);
   assert.deepEqual(await runExample("网页爬虫"), [["示例书"]]);
@@ -464,15 +559,15 @@ import stringOps from "../plugin/lib/quickcomposer/data/string.js";
     });
     return output;
   }
-  assert.deepEqual(await runExample("调用已有命令", { invoke }), [
-    "你好，QUICKCOMMAND 2026！",
+  assert.deepEqual(await runExample("调用子流程与快捷命令", { invoke }), [
+    "编号 AB-01、CD-02",
   ]);
-  assert.deepEqual(copies, ["你好，QUICKCOMMAND 2026！"]);
+  assert.deepEqual(copies, ["编号 AB-01、CD-02"]);
   assert.deepEqual(
-    await runExample("调用已有命令", { invoke: async () => [] }),
+    await runExample("调用子流程与快捷命令", { invoke: async () => [] }),
     ["未选择处理结果"]
   );
-  assert.deepEqual(await runExample("标签去重"), ["设计、开发、测试"]);
+  assert(!gallery.has("标签去重"));
   console.log("画布案例、子流程重名和离线样本测试通过");
 }
 
@@ -1019,22 +1114,42 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const normal = layout(items).nodes;
   for (const vertical of [true, false]) {
     const clean = items.map(({id}) => ({id}));
-    const wrapped = layout(clean, vertical, 5, false);
-    const auto = layout(items, vertical, 5, false, true);
+    const wrapped = layout(clean, vertical, 5);
+    const auto = layout(items, vertical, 5);
     assert.deepEqual(auto.nodes.map(n => n.position), wrapped.nodes.map(n => n.position));
-    assert.equal(auto.nodes[1].draggable, false);
+    assert.equal(auto.nodes[1].draggable, true);
     assert.equal(normal[1].draggable, true);
     assert.equal(wrapped.nodes[4].data.outlet, vertical ? "right" : "bottom");
-    assert.equal(wrapped.nodes[6].data.outlet, vertical ? "top" : "left");
-    assert.equal(wrapped.nodes[6].data.reversed, true);
-    const compact = layout(items, vertical, 5);
-    assert.equal(compact.edges.length, 18);
-    assert.equal(
-      new Set(compact.nodes.map((n) => JSON.stringify(n.position))).size,
-      19
-    );
-    assert.equal(compact.nodes[4].data.outlet, vertical ? "right" : "bottom");
-    assert.equal(compact.nodes[5].data.inlet, vertical ? "left" : "top");
+    const axis = vertical ? "y" : "x";
+    assert(wrapped.nodes[5].position[axis] < wrapped.nodes[6].position[axis]);
+    assert.equal(auto.edges.length, 18);
+    assert.equal(auto.nodes[5].data.inlet, vertical ? "left" : "top");
+    const loop = doc.control("repeat");
+    const inner = doc.control("repeat");
+    const guard = doc.control("guard");
+    loop.sections[0].nodes.push(guard);
+    guard.sections[0].nodes.push(inner);
+    inner.sections[0].nodes.push(...clean);
+    const adjusted = new Map([[loop.id, {x: 27, y: -50}], [clean[2].id, {x: -120, y: 40}]]);
+    const graph = layout([loop], vertical, 4, adjusted);
+    const byId = new Map(graph.nodes.map(n => [n.id, n]));
+    const frame = byId.get("frame:" + loop.id);
+    const nested = byId.get("frame:" + inner.id);
+    assert.ok(frame && nested);
+    for (const item of clean) {
+      const {x,y} = byId.get(item.id).position;
+      for (const box of [frame,nested]) {
+        assert(x >= box.position.x && y >= box.position.y);
+        assert(x + 242 <= box.position.x + box.data.width);
+        assert(y + 170 <= box.position.y + box.data.height);
+      }
+    }
+    const [attempt, caught, last] = guard.sections.map(s => byId.get(s.id));
+    const cross = vertical ? "x" : "y";
+    assert(attempt.position[cross] < caught.position[cross]);
+    assert(graph.edges.some(e => e.source === "join:" + guard.id && e.target === last.id));
+    inner.folded = true;
+    assert.equal(layout([loop], vertical, 4).nodes.filter(n => n.type === "frame").length, 1);
   }
   assert.deepEqual(layout(items).nodes, normal);
 }

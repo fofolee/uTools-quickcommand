@@ -37,7 +37,7 @@ export function overview(flows, original = flows) {
       return targets;
     }
     info.flow.locals.forEach(scripts);
-    function sequence(nodes, depth, muted) {
+    function sequence(nodes, depth, muted, path = []) {
       for (const n of nodes) {
         const disabled = muted || !!n.disabled;
         const callback = n.wait === "callback";
@@ -50,6 +50,7 @@ export function overview(flows, original = flows) {
         info.outputs += ports.length;
         info.rows.push({
           id: n.id,
+          path,
           n,
           depth,
           disabled,
@@ -58,13 +59,15 @@ export function overview(flows, original = flows) {
           number: ++info.count,
         });
         for (const section of n.sections || []) {
+          const route = [...path, { node: n.id, section: section.id }];
           info.rows.push({
             id: section.id,
+            path: route,
             section,
             depth: depth + 1,
             disabled,
           });
-          sequence(section.nodes, depth + 1, disabled);
+          sequence(section.nodes, depth + 1, disabled, route);
         }
       }
     }

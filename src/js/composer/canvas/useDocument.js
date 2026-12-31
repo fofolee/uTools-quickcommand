@@ -159,7 +159,10 @@ export function useDocument(props, emit) {
     if (position) {
       const base = layout(
         current.value.nodes,
-        vertical.value
+        vertical.value,
+        0,
+        undefined,
+        view.dense
       ).nodes.find((n) => n.id === item.id).position;
       item[vertical.value ? "verticalOffset" : "offset"] = {
         x: position.x - base.x,
@@ -183,6 +186,44 @@ export function useDocument(props, emit) {
       delete n.verticalOffset;
     });
     chosen.value = to;
+  }
+  function reorder(source, after, route) {
+    const findList = (steps) =>
+      steps.reduce(
+        (items, step) =>
+          items
+            .find((n) => n.id === step.node)
+            ?.sections.find((s) => s.id === step.section)?.nodes || [],
+        current.value.nodes
+      );
+    if (source.id === after || route.some((step) => step.node === source.id))
+      return;
+    const from = findList(source.path),
+      to = findList(route);
+    const i = from.findIndex((n) => n.id === source.id);
+    if (i < 0 || (after !== "start" && !to.some((n) => n.id === after))) return;
+    const n = from[i];
+    if (["break", "continue"].includes(n.kind)) {
+      const kinds = [...walk(current.value.nodes)]
+        .filter((item) => route.some((step) => step.node === item.id))
+        .map((item) => item.kind);
+      if (
+        !kinds.includes("repeat") &&
+        !(n.kind === "break" && kinds.includes("switch"))
+      ) {
+        warning.value = "请将该节点放在合适的循环或选择分支中";
+        return;
+      }
+    }
+    remember();
+    // 先离开被移动的路径，避免计算侧栏时读取已移走的父节点。
+    choose(null, []);
+    from.splice(i, 1);
+    to.splice(to.findIndex((item) => item.id === after) + 1, 0, n);
+    delete n.position;
+    delete n.offset;
+    delete n.verticalOffset;
+    choose(n.id, route);
   }
   function move(pairs) {
     remember();
@@ -353,6 +394,7 @@ export function useDocument(props, emit) {
     add,
     insert,
     wire,
+    reorder,
     move,
     erase,
     action,

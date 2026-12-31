@@ -163,6 +163,151 @@ async function checkSession() {
   );
   console.log("跨站、不同用户和过期会话拒绝测试通过");
 }
+async function checkExamples(browser) {
+  const page = await browser.newPage({ viewport: { width: 1460, height: 860 } });
+  try {
+    const open = async (title) => {
+      await page.goto(origin + "/?offline&canvas");
+      await page.waitForSelector(".examples");
+      for (const toggle of await page.locator(".example-toggle").all())
+        await toggle.click();
+      await page.getByLabel("试用" + title, { exact: true }).click();
+    };
+    await page.goto(origin + "/?offline&canvas");
+    await page.getByLabel("搜索节点").fill("添加延时");
+    await page.locator(".op").first().click();
+    const run = page.locator(".top .primary");
+    await run.click();
+    assert.match(await run.innerText(), /停止/);
+    await run.click();
+    assert.match(await run.innerText(), /运行/);
+    assert.equal(await page.locator("output").innerText(), "已停止");
+    await open("B 站视频评论 AI 分析（CDP）");
+    const block = (name) => page.locator(".vue-flow__node-block article").filter({ hasText: name }).first();
+    const guard = block("异常处理");
+    await guard.hover();
+    const tools = await guard.locator(".tools").boundingBox();
+    const add = await guard.locator(".insert").boundingBox();
+    assert.ok(tools.x + tools.width <= add.x || tools.y + tools.height <= add.y);
+    const first = block("搜索关键词");
+    const before = await first.boundingBox();
+    await page.mouse.move(before.x + 15, before.y + 18);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 55, before.y + 74, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForFunction((x) =>
+      document.querySelector(".vue-flow__node-block article").getBoundingClientRect().x > x + 35,
+      before.x);
+    await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
+    await page.getByLabel("定位清理回答首尾空白").click();
+    await page.locator(".config .category-path").waitFor();
+    await page.waitForFunction(() => {
+      const selected = document.querySelector(".field article.active");
+      const r = selected?.getBoundingClientRect();
+      const field = document.querySelector(".field").getBoundingClientRect();
+      return r && r.top >= field.top && r.bottom <= field.bottom && r.right <= field.right;
+    });
+    await open("逻辑控制");
+    await page.locator(".loop-frame").waitFor();
+    await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
+    const tree = page.locator(".outline.editable");
+    const compact = tree.locator("header button").filter({hasText:"紧凑模式"});
+    const row = tree.locator(".node").first();
+    const height = (await row.boundingBox()).height;
+    await compact.click();
+    assert.ok((await row.boundingBox()).height < height);
+    const locate = row.locator(".locate");
+    const left = (await locate.boundingBox()).x;
+    await row.hover();
+    await row.getByLabel("运行节点").waitFor();
+    assert.equal((await locate.boundingBox()).x, left);
+    assert.ok((await row.getByLabel("更多操作").boundingBox()).x < left);
+    assert.ok((await row.locator(".tools > button").last().boundingBox()).x > left);
+    await tree.getByLabel("返回画布").click();
+    await page.locator(".field.dense .loop-frame").waitFor();
+    await page.locator(".dock button").filter({ hasText: "紧凑模式" }).click();
+    await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
+    await tree.getByLabel("折叠逐行处理，收集评语").click();
+    assert.equal(await tree.locator(".row-name").count(), 3);
+    await tree.getByLabel("展开逐行处理，收集评语").click();
+    await tree.getByLabel("在捕获中添加").click();
+    await page.locator(".palette.popup .op").filter({hasText:"显示消息"}).first().click();
+    await page.getByLabel("关闭设置").click();
+    assert.equal(await tree.locator(".row-name").count(), 8);
+    await tree.locator(".grip").nth(6).dragTo(tree.locator(".step").first());
+    await page.waitForFunction(() => document.querySelectorAll(".editable .row-name")[1]?.textContent === "显示消息");
+    await page.getByLabel("撤销结构操作").click();
+    await tree.locator(".node").nth(6).hover();
+    await tree.locator(".node").nth(6).getByLabel("删除节点").click();
+    assert.equal(await tree.locator(".row-name").count(), 7);
+    await tree.locator(".row-name").first().click();
+    await page.locator(".config .monaco-editor").waitFor();
+    await tree.getByLabel("返回画布").click();
+    await page.locator(".loop-frame").waitFor();
+    await page.locator(".config .monaco-editor .view-line").nth(5).waitFor();
+    await page.getByText("格式化 JSON").click();
+    assert.equal(await page.locator(".config .category-path").innerText(), "基础 › 设置变量");
+    await open("网页爬虫");
+    await block("获取书店首页").locator("strong").click();
+    const method = await page.locator(".method-field .q-field__control").boundingBox();
+    const address = await page.locator(".method-field + .col input").first().boundingBox();
+    assert.ok(Math.abs(method.y + method.height / 2 - address.y - address.height / 2) < 3);
+    await page.goto(origin + "/?offline&canvas");
+    await page.waitForSelector(".examples");
+    if (await page.getByLabel("试用微信公众号搜索").count()) {
+      await open("微信公众号搜索");
+      await page.evaluate(() => {
+        window.quickcomposer = { macos: { tools: {
+          listApplications: async () => [
+            { name: "演示应用", id: "com.example.app", running: false },
+          ],
+          listElements: async () => [
+            { id: 0, parent: -1, kind: "AXWindow", name: "演示窗口" },
+            { id: 1, parent: 0, kind: "AXGroup", name: "表单" },
+            { id: 2, parent: 1, kind: "AXTextArea", name: "", input: true, index: 1, inputIndex: 1 },
+            { id: 3, parent: 1, kind: "AXTextField", name: "", input: true, index: 1, inputIndex: 2 },
+            { id: 4, parent: 0, kind: "AXButton", name: "保存", index: 1 },
+            { id: 5, parent: 1, kind: "AXButton", name: "取消", index: 1 },
+          ],
+        } } };
+      });
+      const config = page.locator(".config");
+      await block("启动或激活微信").locator("strong").click();
+      await config.getByLabel("选择应用", { exact: true }).click();
+      await page.getByLabel("搜索应用").fill("example");
+      await page.getByRole("option", { name: /演示应用/ }).click();
+      assert.equal(await config.getByLabel("应用名称或 Bundle ID", { exact: true }).inputValue(), "com.example.app");
+      await config.getByLabel("关闭设置").click();
+      await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
+      await page.getByLabel("定位点击搜索按钮").click();
+      const move = config.locator('.switcher[aria-label^="仅移动鼠标"]');
+      assert.match(await move.locator(".on").innerText(), /关闭/);
+      await move.getByText("开启").click();
+      assert.match(await move.locator(".on").innerText(), /开启/);
+      await config.getByLabel("关闭设置").click();
+      await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
+      await page.getByLabel("定位填写搜一搜输入框").click();
+      await config.getByText("枚举窗口元素", { exact: true }).click();
+      await config.getByText("查看层级").click();
+      await config.getByText("下钻 ›").click();
+      await config.getByText("上一级").click();
+      await config.getByLabel("枚举元素类型", {exact:true}).click();
+      await page.getByRole("option", { name: /按钮.*2/ }).click();
+      assert.equal(await config.locator(".element").count(), 2);
+      await config.getByLabel("枚举元素类型", {exact:true}).click();
+      await page.getByRole("option", { name: /全部输入框/ }).click();
+      await config.getByLabel("搜索窗口控件").fill("AXTextField");
+      await config.locator(".element").click();
+      await config.getByText(/已拾取/).waitFor();
+      assert.equal(await config.getByLabel("匹配序号", { exact: true }).inputValue(), "2");
+      console.log("应用选取、控件下钻、搜索和无名称输入框回填通过");
+    }
+    console.log("示例拖动、悬浮操作、积木视图定位、JSON 编辑和 HTTP 对齐通过");
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkCanvas(browser) {
   const page = await browser.newPage({
     viewport: { width: 1512, height: 900 },
@@ -396,26 +541,31 @@ async function checkStartPage(browser) {
       await auto.click();
       assert.equal(await auto.getAttribute("aria-checked"), "false");
       await auto.click();
-      const compact = page
-        .locator(".field .dock button")
-        .filter({ hasText: "紧凑" });
-      await compact.click();
-      const dense = page.locator(".field.dense");
-      await page.waitForFunction(() => {
-        const field = document.querySelector(".field.dense");
-        const start = field?.querySelector("article.start");
-        return (
-          start &&
-          start.getBoundingClientRect().top >
-            field.getBoundingClientRect().top + field.clientHeight * 0.2
+      // 竖版还要给底部加号留出空间。
+      const direction = page.locator(".field .dock button").filter({ hasText: /竖版|横版/ });
+      for (const vertical of [false, true]) {
+        await page.waitForFunction((vertical) => {
+          const field = document.querySelector(".field");
+          if (field.classList.contains("vertical") !== vertical) return false;
+          const start = field.querySelector("article.start");
+          if (!start) return false;
+          const bottom = Math.max(
+            start.getBoundingClientRect().bottom,
+            start.querySelector(".insert").getBoundingClientRect().bottom
+          );
+          return field.querySelector(".welcome").getBoundingClientRect().top >= bottom + 16;
+        }, vertical);
+        const heights = await page.locator(".examples section > button").evaluateAll(
+          (cards) => cards.map((card) => card.offsetHeight)
         );
-      });
-      const first = await dense.locator("article.start").boundingBox();
-      const examples = await dense.locator(".welcome").boundingBox();
-      assert.ok(first.y + first.height < examples.y);
-      await dense.getByLabel("从这里添加").click();
+        assert.equal(heights.length, 6);
+        assert.equal(new Set(heights).size, 1);
+        await direction.click();
+      }
+      await page.locator(".field .dock button").filter({hasText:"积木视图"}).click();
+      await page.locator(".outline.editable").getByLabel("从这里添加").click();
       await page.locator(".palette.popup").getByLabel("关闭选择器").click();
-      await compact.click();
+      await page.getByLabel("返回画布").click();
       await page.evaluate(() => {
         window.workflowRecorder = {
           start(fn, end) {
@@ -716,6 +866,7 @@ async function main() {
       11,
     ]);
     assert.equal(counter.n, 11);
+    await checkExamples(browser);
     await checkCanvas(browser);
     await require("./webRecorder.cjs")(browser);
     await require("./webCanvasAgent.cjs")(browser, origin);

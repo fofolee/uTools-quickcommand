@@ -25,6 +25,7 @@
         <button
           v-if="!word"
           class="category line"
+          :class="{ 'platform-muted': unavailable(g.label) }"
           @click="open[g.label] = !open[g.label]"
         >
           <q-icon :name="g.icon || 'category'" size="16px" /> {{ g.label
@@ -36,7 +37,10 @@
           <button
             class="op line"
             v-for="(a, i) in g.commands"
-            :class="{ selected: word && active === i }"
+            :class="{
+              selected: word && active === i,
+              'platform-muted': unavailable(a.value),
+            }"
             :title="[a.label, a.description].filter(Boolean).join(' · ')"
             :key="a.value"
             :draggable="!popup"
@@ -71,7 +75,12 @@
 import { searchEntries, searchEntriesByQuery } from "js/composer/search";
 import { recent } from "js/composer/canvas/recent";
 import { ref, computed, reactive, watch, nextTick } from "vue";
-import { operations, primitives } from "js/composer/catalog";
+import {
+  unavailable,
+  operations,
+  primitives,
+  basicKinds as basic,
+} from "js/composer/catalog";
 const props = defineProps({
   popup: Boolean,
   targets: Array,
@@ -119,8 +128,6 @@ const icons = {
   "@switch": "alt_route",
 };
 const categories = computed(() => {
-  const basic = ["@set", "@log", "@return", "@code"];
-
   const sets = [
     {
       label: "基础",

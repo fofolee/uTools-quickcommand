@@ -1,0 +1,183 @@
+{
+  "label": "查找记事本窗口",
+  "platform": "Windows",
+  "icon": "window",
+  "hint": "按进程查找，列出标题和句柄",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "guard",
+      "label": "异常处理",
+      "error": {
+        "id": "id2",
+        "label": "异常信息",
+        "symbol": "v_id2"
+      },
+      "sections": [
+        {
+          "id": "id3",
+          "label": "尝试",
+          "nodes": [
+            {
+              "id": "id4",
+              "kind": "task",
+              "label": "查找记事本窗口",
+              "definition": "quickcomposer.windows.window.getWindowInfo",
+              "op": "quickcomposer.windows.window.getWindowInfo",
+              "inputs": [
+                {
+                  "type": "literal",
+                  "value": "process"
+                },
+                {
+                  "type": "literal",
+                  "value": "Notepad"
+                }
+              ],
+              "output": {
+                "id": "id5",
+                "label": "结果",
+                "symbol": "v_id5"
+              },
+              "wait": "await",
+              "note": "先打开记事本。按进程名查找，无需切换前台。可改为 explorer 查找资源管理器。"
+            },
+            {
+              "id": "id6",
+              "kind": "branch",
+              "label": "条件分支",
+              "sections": [
+                {
+                  "id": "id7",
+                  "label": "满足",
+                  "nodes": [
+                    {
+                      "id": "id8",
+                      "kind": "repeat",
+                      "label": "逐个检查窗口",
+                      "mode": "array",
+                      "count": {
+                        "type": "literal",
+                        "value": 3
+                      },
+                      "index": {
+                        "id": "id9",
+                        "label": "当前序号",
+                        "symbol": "v_id9"
+                      },
+                      "item": {
+                        "id": "id10",
+                        "label": "当前项",
+                        "symbol": "v_id10"
+                      },
+                      "limit": 1000,
+                      "test": {
+                        "left": {
+                          "type": "literal",
+                          "value": true
+                        },
+                        "operator": "truthy",
+                        "right": {
+                          "type": "literal",
+                          "value": ""
+                        }
+                      },
+                      "source": {
+                        "type": "reference",
+                        "source": "id5",
+                        "path": ""
+                      },
+                      "sections": [
+                        {
+                          "id": "id11",
+                          "label": "循环体",
+                          "nodes": [
+                            {
+                              "id": "id12",
+                              "kind": "log",
+                              "label": "显示消息",
+                              "input": {
+                                "type": "template",
+                                "parts": [
+                                  "",
+                                  {
+                                    "type": "reference",
+                                    "source": "id10",
+                                    "path": "title"
+                                  },
+                                  " · 窗口句柄 ",
+                                  {
+                                    "type": "reference",
+                                    "source": "id10",
+                                    "path": "handle"
+                                  },
+                                  ""
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "test": {
+                    "operator": "truthy",
+                    "left": {
+                      "type": "reference",
+                      "source": "id5",
+                      "path": "length"
+                    },
+                    "right": {
+                      "type": "literal",
+                      "value": ""
+                    }
+                  }
+                },
+                {
+                  "id": "id13",
+                  "label": "否则",
+                  "nodes": [
+                    {
+                      "id": "id14",
+                      "kind": "log",
+                      "label": "显示消息",
+                      "input": {
+                        "type": "literal",
+                        "value": "请先打开记事本"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "role": "try"
+        },
+        {
+          "id": "id15",
+          "label": "捕获",
+          "nodes": [
+            {
+              "id": "id16",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "template",
+                "parts": [
+                  "操作失败，请检查准备步骤和系统权限。错误信息：",
+                  {
+                    "type": "reference",
+                    "source": "id2",
+                    "path": "message"
+                  },
+                  ""
+                ]
+              }
+            }
+          ],
+          "role": "catch"
+        }
+      ]
+    }
+  ]
+}

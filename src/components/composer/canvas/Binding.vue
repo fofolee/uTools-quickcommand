@@ -93,13 +93,21 @@
         <q-icon :name="b ? 'check' : 'close'" /> {{ b ? "是" : "否" }}
       </button>
     </div>
-    <textarea
-      v-else-if="mode === 'JSON'"
-      :aria-label="label"
-      rows="3"
-      :value="jsonText"
-      @input="json($event.target.value)"
-    />
+    <div v-else-if="mode === 'JSON'" class="stack">
+      <ScriptPad
+        language="json"
+        :model-value="jsonDraft ?? jsonText"
+        @update:model-value="json"
+      />
+      <button
+        type="button"
+        class="jump"
+        :disabled="invalid"
+        @click="jsonDraft = jsonText"
+      >
+        格式化 JSON
+      </button>
+    </div>
     <input
       v-else
       :type="mode === '数字' ? 'number' : 'text'"
@@ -125,11 +133,12 @@
   </div>
 </template>
 <script setup>
+import ScriptPad from "./ScriptPad.vue";
 import TextBinding from "./TextBinding.vue";
 import VariableMenu from "./VariableMenu.vue";
 import { preview } from "js/composer/core/trace";
 import Picker from "./Picker.vue";
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { literal, reference, expression } from "js/composer/core/document";
 import { value, print, fieldValue } from "js/composer/core/ast";
 const props = defineProps({
@@ -202,10 +211,11 @@ const mode = computed(() => {
     "文本"
   );
 });
+const jsonDraft = ref(null);
 const jsonText = computed(() => {
   if (props.modelValue?.type === "invalid") return props.modelValue.value;
   if (props.modelValue?.type === "literal")
-    return JSON.stringify(props.modelValue.value);
+    return JSON.stringify(props.modelValue.value, null, 2);
   try {
     return print(
       value(props.modelValue, new Map(ports.value.map((p) => [p.id, p])))
@@ -214,7 +224,19 @@ const jsonText = computed(() => {
     return "";
   }
 });
+// 撤销或切换节点后只保留与当前值一致的编辑草稿。
+watch(jsonText, (text) => {
+  if (jsonDraft.value === null || jsonDraft.value === text) return;
+  try {
+    if (JSON.stringify(JSON.parse(jsonDraft.value), null, 2) === text) return;
+  } catch {
+    // 无效草稿只有在与当前原文相同时才保留。
+  }
+  jsonDraft.value = null;
+  invalid.value = props.modelValue?.type === "invalid";
+});
 function change(m) {
+  jsonDraft.value = null;
   invalid.value = false;
   emit(
     "update:modelValue",
@@ -242,6 +264,7 @@ function edit(s) {
   );
 }
 function json(s) {
+  jsonDraft.value = s;
   try {
     emit("update:modelValue", literal(JSON.parse(s)));
     invalid.value = false;

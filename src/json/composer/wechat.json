@@ -1,0 +1,472 @@
+{
+  "label": "微信公众号搜索",
+  "platform": "macOS",
+  "icon": "article",
+  "hint": "搜索公众号文章，读取第二篇并弹窗显示",
+  "nodes": [
+    {
+      "id": "n1w2m0f41rsikop1r2byud",
+      "kind": "task",
+      "label": "启动或激活微信",
+      "definition": "quickcomposer.macos.app.launch",
+      "op": "quickcomposer.macos.app.launch",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        }
+      ],
+      "wait": "await",
+      "note": "点「选择应用」可以查找已安装的应用。请先登录 Mac 微信，允许 uTools 使用辅助功能和屏幕录制。执行时保持目标窗口可见。"
+    },
+    {
+      "id": "n1syr6n51pz5a6q197f9zz",
+      "kind": "task",
+      "label": "切回微信主窗口",
+      "definition": "quickcomposer.macos.tools.clickMenu",
+      "op": "quickcomposer.macos.tools.clickMenu",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": "窗口 > 微信"
+        }
+      ],
+      "wait": "await",
+      "note": "上次停留在文章窗口时，先通过窗口菜单切回主窗口。"
+    },
+    {
+      "id": "n1jnszivu56l0k1a3qzbg",
+      "kind": "task",
+      "label": "打开朋友圈",
+      "definition": "quickcomposer.macos.tools.clickMenu",
+      "op": "quickcomposer.macos.tools.clickMenu",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": "窗口 > 朋友圈"
+        }
+      ],
+      "wait": "await",
+      "note": "用 Bundle ID 区分微信和同名网页进程。可用读取菜单栏逐级检查路径。"
+    },
+    {
+      "id": "n1s0rg0u1seezmt1wd25w9",
+      "kind": "task",
+      "op": "quickcommand.asyncSleep",
+      "definition": "quickcommand.asyncSleep",
+      "label": "等待发现页切换完成",
+      "wait": "await",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": 1000
+        }
+      ]
+    },
+    {
+      "id": "n1sdzita2z4djl1asv2u3",
+      "kind": "task",
+      "label": "切换到搜一搜",
+      "definition": "quickcomposer.macos.tools.clickElement",
+      "op": "quickcomposer.macos.tools.clickElement",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "AXButton"
+        },
+        {
+          "type": "literal",
+          "value": "搜一搜"
+        },
+        {
+          "type": "literal",
+          "value": 1
+        },
+        {
+          "type": "literal",
+          "value": true
+        }
+      ],
+      "wait": "await",
+      "note": "这是原生按钮，可通过枚举窗口元素选择。若系统点击没有反应，可像本步一样打开「模拟鼠标点击」。"
+    },
+    {
+      "id": "nsg2au1ocq5t91cu9sf1",
+      "label": "填写搜一搜输入框",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.fillInput",
+      "definition": "quickcomposer.macos.tools.fillInput",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "微信"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "全部 视频号 文章 表情 公众号 小程序 朋友圈"
+        },
+        {
+          "type": "literal",
+          "value": "utools8.0正式版发布"
+        },
+        {
+          "type": "literal",
+          "value": 1
+        }
+      ],
+      "wait": "await",
+      "note": "先让微信停在搜一搜。点击「枚举窗口元素 → 全部输入框」，选择第 1 个无名称输入框。也可以点「拾取元素」，将鼠标指向输入框并按 Option。"
+    },
+    {
+      "id": "n10t7i815fbf361olrzb8",
+      "label": "点击搜索按钮",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.clickElement",
+      "definition": "quickcomposer.macos.tools.clickElement",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "微信"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "AXButton"
+        },
+        {
+          "type": "literal",
+          "value": "搜索"
+        },
+        {
+          "type": "literal",
+          "value": 1
+        },
+        {
+          "type": "literal",
+          "value": false
+        }
+      ],
+      "wait": "await",
+      "note": "从窗口控件树选择名称为“搜索”的按钮。"
+    },
+    {
+      "id": "ng9eqgr1enri6r1qjfzug",
+      "kind": "extension",
+      "label": "模拟按键",
+      "definition": "quickcomposer.simulate.keyboardTap",
+      "op": "quickcomposer.simulate.keyboardTap",
+      "settings": {
+        "argvs": {
+          "mainKey": "enter",
+          "modifiers": {
+            "control": false,
+            "alt": false,
+            "shift": false,
+            "command": false
+          },
+          "repeatCount": 1,
+          "repeatInterval": 0,
+          "keyDelay": 0
+        },
+        "summary": "enter"
+      },
+      "expression": "quickcomposer.simulate.keyboardTap([\"enter\"])"
+    },
+    {
+      "id": "nq8bapvqmset31v2rrqh",
+      "label": "等待搜索分类出现",
+      "kind": "task",
+      "op": "quickcommand.asyncSleep",
+      "definition": "quickcommand.asyncSleep",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": 1500
+        }
+      ],
+      "wait": "await"
+    },
+    {
+      "id": "nouv12w16if15u109cr56",
+      "label": "点击文章分类",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.clickText",
+      "definition": "quickcomposer.macos.tools.clickText",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": "文章"
+        },
+        {
+          "type": "literal",
+          "value": 1
+        }
+      ],
+      "wait": "await",
+      "note": "这排分类在辅助功能树中只有空分组。改用本机文字识别，从上往下选第一个“文章”。"
+    },
+    {
+      "id": "nv2c9xt1dqkbe21ckg0vz",
+      "label": "等待文章筛选栏",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.waitElement",
+      "definition": "quickcomposer.macos.tools.waitElement",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "AXButton"
+        },
+        {
+          "type": "literal",
+          "value": "互动"
+        },
+        {
+          "type": "literal",
+          "value": 1
+        }
+      ],
+      "wait": "await",
+      "note": "等到筛选栏的最后一个按钮出现，再读取下面的结果。"
+    },
+    {
+      "id": "nun9ef75l135wn72pa5",
+      "label": "等待结果列表加载",
+      "kind": "task",
+      "op": "quickcommand.asyncSleep",
+      "definition": "quickcommand.asyncSleep",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": 1000
+        }
+      ],
+      "wait": "await"
+    },
+    {
+      "id": "nbnl0bg10yruas1236u2h",
+      "label": "枚举搜索结果",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.listElements",
+      "definition": "quickcomposer.macos.tools.listElements",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        }
+      ],
+      "wait": "await",
+      "note": "每个控件都有类型、名称、序号和父控件编号。可以单独运行本步查看结构。",
+      "output": {
+        "id": "n5414ml1s9o4vp15egzqr",
+        "label": "搜索结果控件",
+        "symbol": "result1"
+      }
+    },
+    {
+      "kind": "code",
+      "id": "n1arxc9whtdsnl9e6u7w",
+      "label": "从筛选栏后取第二个标题",
+      "input": {
+        "type": "reference",
+        "source": "n5414ml1s9o4vp15egzqr",
+        "path": ""
+      },
+      "script": "// 先定位网页，避免匹配到侧栏按钮。\nconst page = input.find(el => el.kind === \"AXWebArea\" && el.name.includes(\"文章\"));\nif (!page) throw Error(\"请确认已切换到文章分类\");\nconst buttons = input.filter(el => el.id > page.id && el.kind === \"AXButton\" && el.name);\nconst lastFilter = buttons.findIndex(el => el.name === \"互动\");\nconst second = buttons[lastFilter + 2];\nif (lastFilter < 0 || !second) throw Error(\"没有找到文章，请检查筛选栏或等待列表加载\");\nreturn second.name;",
+      "output": {
+        "id": "ndj18u21quhetrvppzat",
+        "label": "首篇标题",
+        "symbol": "result2"
+      },
+      "note": "标题每次都可能变化。根据控件顺序查找，把取到的标题传给下一步。",
+      "disabled": false
+    },
+    {
+      "id": "noclc1d1rapkeq1jftthl",
+      "label": "打开第二篇文章",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.clickElement",
+      "definition": "quickcomposer.macos.tools.clickElement",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "AXButton"
+        },
+        {
+          "type": "reference",
+          "source": "ndj18u21quhetrvppzat",
+          "path": ""
+        },
+        {
+          "type": "literal",
+          "value": 1
+        },
+        {
+          "type": "literal",
+          "value": true
+        }
+      ],
+      "wait": "await",
+      "note": "按上一节点输出的标题查找按钮。若系统点击没有反应，可像本步一样打开「模拟鼠标点击」。"
+    },
+    {
+      "id": "n2sxkjk5p1az0m53azb",
+      "label": "确认正文标题",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.waitElement",
+      "definition": "quickcomposer.macos.tools.waitElement",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        },
+        {
+          "type": "literal",
+          "value": "AXHeading"
+        },
+        {
+          "type": "reference",
+          "source": "ndj18u21quhetrvppzat",
+          "path": ""
+        },
+        {
+          "type": "literal",
+          "value": 1
+        }
+      ],
+      "wait": "await",
+      "note": "等新窗口显示相同标题，避免读到搜索列表。"
+    },
+    {
+      "id": "n1kubn5jgjmz3d11twzw3",
+      "kind": "task",
+      "label": "等待正文加载",
+      "definition": "quickcommand.asyncSleep",
+      "op": "quickcommand.asyncSleep",
+      "wait": "await",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": 1000
+        }
+      ]
+    },
+    {
+      "id": "n13jd4a911rjdcmjhfuh",
+      "label": "枚举文章窗口",
+      "kind": "task",
+      "op": "quickcomposer.macos.tools.listElements",
+      "definition": "quickcomposer.macos.tools.listElements",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "com.tencent.xinWeChat"
+        },
+        {
+          "type": "literal",
+          "value": ""
+        }
+      ],
+      "wait": "await",
+      "note": "读取文章页的控件树。",
+      "output": {
+        "id": "n1htxxrri4d40m18udgc1",
+        "label": "文章控件",
+        "symbol": "result3"
+      }
+    },
+    {
+      "kind": "code",
+      "id": "n1icv14kceu91yibd7rg",
+      "label": "提取正文文字",
+      "input": {
+        "type": "reference",
+        "source": "n1htxxrri4d40m18udgc1",
+        "path": ""
+      },
+      "script": "// 标题与正文同属一组，留言区在这组之外。\nconst page = input.find(el => el.kind === \"AXWebArea\");\nconst title = input.find(el => el.kind === \"AXHeading\" && el.name === page?.name);\nif (!title) throw Error(\"没有找到与页面标题一致的正文\");\nconst group = new Set([title.parent]);\nconst lines = [];\nfor (const el of input) {\n  if (!group.has(el.parent)) continue;\n  group.add(el.id);\n  if (el.kind === \"AXStaticText\" && el.name.trim()) lines.push(el.name.trim());\n}\nif (lines.length < 3) throw Error(\"正文尚未加载或没有可读取的文字\");\nreturn lines.join(\"\\n\");",
+      "output": {
+        "id": "nzii1oo1zclttls4pv5",
+        "label": "正文",
+        "symbol": "result4"
+      },
+      "note": "根据父控件编号逐层收集静态文字。图片内的文字不在控件树中。"
+    },
+    {
+      "id": "n4h40d51wb7xwu620uet",
+      "kind": "task",
+      "label": "消息提示",
+      "wait": "await",
+      "definition": "quickcommand.showMessageBox",
+      "output": {
+        "id": "n111mnlkim4luhabsru4",
+        "label": "结果",
+        "symbol": "result5"
+      },
+      "op": "quickcommand.showSystemMessageBox",
+      "inputs": [
+        {
+          "type": "reference",
+          "source": "nzii1oo1zclttls4pv5",
+          "path": ""
+        },
+        {
+          "type": "literal",
+          "value": "提示",
+          "wrapped": true
+        }
+      ],
+      "fields": []
+    }
+  ]
+}

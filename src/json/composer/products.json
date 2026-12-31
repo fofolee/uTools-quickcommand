@@ -1,0 +1,178 @@
+{
+  "label": "调用子流程与快捷命令",
+  "icon": "functions",
+  "hint": "规范商品编号，再交给「文本处理」选择操作",
+  "child": {
+    "version": 2,
+    "id": "id1",
+    "name": "normalizeSku",
+    "label": "规范商品编号",
+    "params": [
+      {
+        "id": "id2",
+        "label": "商品编号",
+        "symbol": "sku"
+      }
+    ],
+    "locals": [],
+    "nodes": [
+      {
+        "id": "id3",
+        "kind": "task",
+        "label": "去掉首尾空格",
+        "definition": "quickcomposer.data.string.trim",
+        "op": "quickcomposer.data.string.trim",
+        "inputs": [
+          {
+            "type": "reference",
+            "source": "id2",
+            "path": ""
+          },
+          {
+            "type": "literal",
+            "value": "both"
+          }
+        ],
+        "output": {
+          "id": "id4",
+          "label": "结果",
+          "symbol": "v_id4"
+        }
+      },
+      {
+        "id": "id5",
+        "kind": "task",
+        "label": "转为大写",
+        "definition": "quickcomposer.data.string.changeCase",
+        "op": "quickcomposer.data.string.changeCase",
+        "inputs": [
+          {
+            "type": "reference",
+            "source": "id4",
+            "path": ""
+          },
+          {
+            "type": "literal",
+            "value": "upper"
+          }
+        ],
+        "output": {
+          "id": "id6",
+          "label": "结果",
+          "symbol": "v_id6"
+        }
+      },
+      {
+        "id": "id7",
+        "kind": "return",
+        "label": "返回结果",
+        "input": {
+          "type": "reference",
+          "source": "id6",
+          "path": ""
+        }
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "id8",
+      "kind": "call",
+      "label": "规范商品编号",
+      "target": "id1",
+      "bindings": {
+        "id2": {
+          "type": "literal",
+          "value": "  ab-01 "
+        }
+      },
+      "output": {
+        "id": "id9",
+        "label": "标准编号 1",
+        "symbol": "v_id9"
+      },
+      "note": "双击子流程查看参数 sku。两次调用使用同一套去空格、转大写规则。"
+    },
+    {
+      "id": "id10",
+      "kind": "call",
+      "label": "规范商品编号",
+      "target": "id1",
+      "bindings": {
+        "id2": {
+          "type": "literal",
+          "value": "cd-02  "
+        }
+      },
+      "output": {
+        "id": "id11",
+        "label": "标准编号 2",
+        "symbol": "v_id11"
+      }
+    },
+    {
+      "id": "summary",
+      "label": "拼接标准编号",
+      "kind": "set",
+      "input": {
+        "type": "template",
+        "parts": [
+          "编号 ",
+          {
+            "type": "reference",
+            "source": "id9",
+            "path": ""
+          },
+          "、",
+          {
+            "type": "reference",
+            "source": "id11",
+            "path": ""
+          },
+          ""
+        ]
+      },
+      "output": {
+        "id": "skuList",
+        "label": "商品编号列表",
+        "symbol": "v_skuList"
+      }
+    },
+    {
+      "id": "invoke",
+      "kind": "task",
+      "label": "调用默认命令「文本处理」",
+      "definition": "quickcomposer.invoke",
+      "op": "quickcomposer.invoke",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "default_textManipulation"
+        },
+        {
+          "type": "reference",
+          "source": "skuList",
+          "path": ""
+        }
+      ],
+      "wait": "await",
+      "output": {
+        "id": "invokeOut",
+        "label": "命令输出列表",
+        "symbol": "v_invokeOut"
+      },
+      "note": "选择一种处理方式会复制结果。已有命令输出的是列表，下一步取第一项。"
+    },
+    {
+      "id": "result",
+      "kind": "log",
+      "label": "显示结果",
+      "input": {
+        "type": "reference",
+        "source": "invokeOut",
+        "path": "[0]",
+        "fallback": "未选择处理结果"
+      }
+    }
+  ]
+}

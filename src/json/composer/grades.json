@@ -1,0 +1,294 @@
+{
+  "label": "逻辑控制",
+  "icon": "rule",
+  "hint": "循环处理成绩，用条件判断检查分数，捕获 JSON 解析异常",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "set",
+      "label": "输入四行成绩",
+      "input": {
+        "type": "literal",
+        "value": [
+          "{\"score\":85}",
+          "坏数据",
+          "{\"score\":48}",
+          "{\"score\":60}"
+        ]
+      },
+      "output": {
+        "id": "id2",
+        "label": "结果",
+        "symbol": "v_id2"
+      },
+      "note": "每一项都是一行 JSON 文本。第二行故意写错，看看后两行是否仍能得到结果。"
+    },
+    {
+      "id": "id3",
+      "kind": "repeat",
+      "label": "逐行处理，收集评语",
+      "mode": "array",
+      "count": {
+        "type": "literal",
+        "value": 3
+      },
+      "index": {
+        "id": "id4",
+        "label": "当前序号",
+        "symbol": "v_id4"
+      },
+      "item": {
+        "id": "id5",
+        "label": "当前项",
+        "symbol": "v_id5"
+      },
+      "limit": 1000,
+      "test": {
+        "left": {
+          "type": "literal",
+          "value": true
+        },
+        "operator": "truthy",
+        "right": {
+          "type": "literal",
+          "value": ""
+        }
+      },
+      "source": {
+        "type": "reference",
+        "source": "id2",
+        "path": ""
+      },
+      "sections": [
+        {
+          "id": "id6",
+          "label": "循环体",
+          "nodes": [
+            {
+              "id": "id7",
+              "kind": "guard",
+              "label": "异常处理",
+              "error": {
+                "id": "id8",
+                "label": "异常信息",
+                "symbol": "v_id8"
+              },
+              "sections": [
+                {
+                  "id": "id9",
+                  "label": "尝试",
+                  "nodes": [
+                    {
+                      "id": "id10",
+                      "kind": "task",
+                      "label": "解析本行 JSON",
+                      "definition": "JSON.parse",
+                      "op": "JSON.parse",
+                      "inputs": [
+                        {
+                          "type": "reference",
+                          "source": "id5",
+                          "path": ""
+                        }
+                      ],
+                      "output": {
+                        "id": "id11",
+                        "label": "结果",
+                        "symbol": "v_id11"
+                      }
+                    },
+                    {
+                      "id": "id25",
+                      "kind": "branch",
+                      "label": "分数是否不超过 100",
+                      "note": "满足条件时调用「判断成绩」判断及格。试着把 85 改成 110，观察否则分支。",
+                      "sections": [
+                        {
+                          "id": "id26",
+                          "label": "满足",
+                          "nodes": [
+                            {
+                              "id": "id12",
+                              "kind": "call",
+                              "label": "判断成绩",
+                              "target": "id18",
+                              "bindings": {
+                                "id19": {
+                                  "type": "reference",
+                                  "source": "id11",
+                                  "path": "score"
+                                }
+                              },
+                              "output": {
+                                "id": "id13",
+                                "label": "评语",
+                                "symbol": "v_id13"
+                              },
+                              "note": "取出 score 传给子流程。打开「判断成绩」查看条件和两个返回节点。"
+                            }
+                          ],
+                          "test": {
+                            "operator": "<=",
+                            "left": {
+                              "type": "reference",
+                              "source": "id11",
+                              "path": "score"
+                            },
+                            "right": {
+                              "type": "literal",
+                              "value": 100
+                            }
+                          },
+                          "yield": {
+                            "type": "reference",
+                            "source": "id13",
+                            "path": ""
+                          }
+                        },
+                        {
+                          "id": "id27",
+                          "label": "否则",
+                          "nodes": [],
+                          "yield": {
+                            "type": "literal",
+                            "value": "分数超过 100"
+                          }
+                        }
+                      ],
+                      "output": {
+                        "id": "id28",
+                        "label": "检查结果",
+                        "symbol": "v_id28"
+                      }
+                    }
+                  ],
+                  "role": "try",
+                  "yield": {
+                    "type": "template",
+                    "parts": [
+                      "",
+                      {
+                        "type": "reference",
+                        "source": "id11",
+                        "path": "score"
+                      },
+                      " 分 · ",
+                      {
+                        "type": "reference",
+                        "source": "id28",
+                        "path": ""
+                      },
+                      ""
+                    ]
+                  }
+                },
+                {
+                  "id": "id14",
+                  "label": "捕获",
+                  "nodes": [],
+                  "role": "catch",
+                  "yield": {
+                    "type": "literal",
+                    "value": "格式错误，请检查本行 JSON"
+                  }
+                }
+              ],
+              "output": {
+                "id": "id15",
+                "label": "本行结果",
+                "symbol": "v_id15"
+              },
+              "note": "把异常处理放在循环里面，解析失败只影响当前行。两个分支各交回一个结果。"
+            }
+          ],
+          "yield": {
+            "type": "reference",
+            "source": "id15",
+            "path": ""
+          }
+        }
+      ],
+      "output": {
+        "id": "id16",
+        "label": "全部评语",
+        "symbol": "v_id16"
+      }
+    },
+    {
+      "id": "id17",
+      "kind": "log",
+      "label": "显示消息",
+      "input": {
+        "type": "reference",
+        "source": "id16",
+        "path": ""
+      }
+    }
+  ],
+  "child": {
+    "version": 2,
+    "id": "id18",
+    "name": "gradeScore",
+    "label": "判断成绩",
+    "params": [
+      {
+        "id": "id19",
+        "label": "分数",
+        "symbol": "score"
+      }
+    ],
+    "locals": [],
+    "nodes": [
+      {
+        "id": "id20",
+        "kind": "branch",
+        "label": "条件分支",
+        "sections": [
+          {
+            "id": "id21",
+            "label": "满足",
+            "nodes": [
+              {
+                "id": "id22",
+                "kind": "return",
+                "label": "返回结果",
+                "input": {
+                  "type": "literal",
+                  "value": "通过"
+                }
+              }
+            ],
+            "test": {
+              "operator": ">=",
+              "left": {
+                "type": "reference",
+                "source": "id19",
+                "path": ""
+              },
+              "right": {
+                "type": "literal",
+                "value": 60
+              }
+            }
+          },
+          {
+            "id": "id23",
+            "label": "否则",
+            "nodes": [
+              {
+                "id": "id24",
+                "kind": "return",
+                "label": "返回结果",
+                "input": {
+                  "type": "literal",
+                  "value": "继续练习"
+                }
+              }
+            ]
+          }
+        ],
+        "note": "这里决定及格线。试着把 60 改成 80，返回值会交给主流程。"
+      }
+    ]
+  }
+}

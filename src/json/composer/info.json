@@ -1,0 +1,86 @@
+{
+  "label": "系统与下载目录",
+  "icon": "computer",
+  "hint": "拼接系统标识、架构与本机路径",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "task",
+      "label": "系统类型",
+      "definition": "quickcomposer.system.os.platform",
+      "op": "quickcomposer.system.os.platform",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "platform"
+        }
+      ],
+      "output": {
+        "id": "id2",
+        "label": "结果",
+        "symbol": "v_id2"
+      },
+      "note": "系统标识 darwin、win32、linux 分别对应 macOS、Windows 和 Linux。路径交给系统解析，不用写死用户名。"
+    },
+    {
+      "id": "id3",
+      "kind": "task",
+      "label": "处理器架构",
+      "definition": "quickcomposer.system.os.arch",
+      "op": "quickcomposer.system.os.arch",
+      "inputs": [],
+      "output": {
+        "id": "id4",
+        "label": "结果",
+        "symbol": "v_id4"
+      }
+    },
+    {
+      "id": "id5",
+      "kind": "task",
+      "label": "定位下载目录",
+      "definition": "utools.getPath",
+      "op": "utools.getPath",
+      "inputs": [
+        {
+          "type": "literal",
+          "value": "downloads"
+        }
+      ],
+      "output": {
+        "id": "id6",
+        "label": "结果",
+        "symbol": "v_id6"
+      }
+    },
+    {
+      "id": "id7",
+      "kind": "log",
+      "label": "显示消息",
+      "input": {
+        "type": "template",
+        "parts": [
+          "",
+          {
+            "type": "reference",
+            "source": "id2",
+            "path": ""
+          },
+          " / ",
+          {
+            "type": "reference",
+            "source": "id4",
+            "path": ""
+          },
+          " · 下载目录 ",
+          {
+            "type": "reference",
+            "source": "id6",
+            "path": ""
+          },
+          ""
+        ]
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 <template>
   <section
     class="field"
-    :class="{ vertical, dense }"
+    :class="{ vertical, dense: view.dense }"
     tabindex="0"
     ref="area"
     @keydown="keypress"
@@ -9,26 +9,34 @@
     @drop.prevent="drop"
   >
     <VueFlow
-      :key="String(vertical) + ':' + dense + ':' + capacity"
+      :key="String(vertical) + ':' + view.dense + ':' + capacity"
       :nodes="nodes"
       :edges="edges"
       :delete-key-code="null"
       :min-zoom="0.08"
       :max-zoom="1.8"
       :edges-updatable="false"
-      @pane-ready="center(!dense && view.auto)"
+      @pane-ready="center(view.auto)"
       @move-end="onMoveEnd"
       @node-click="choose($event.node.id)"
       @pane-click="choose(null)"
       @node-drag-stop="move"
       @connect="wire"
     >
+      <template #edge-merge="edge">
+        <BaseEdge
+          :path="mergePath(edge)"
+          :marker-end="edge.markerEnd"
+          :style="edge.style"
+        />
+      </template>
       <template #node-block="{ id, data }">
         <article
           v-if="entries.has(id)"
           :class="{
             active: selected === id,
             muted: item(id).disabled,
+            'platform-muted': unavailable(item(id).op || item(id).definition),
             executing: currentStep === id,
           }"
           :aria-busy="currentStep === id"
@@ -39,7 +47,9 @@
           />
           <div class="line">
             <i :style="{ background: color(item(id)) }"
-              ><q-icon :name="nodeIcon(item(id))" size="18px" /></i
+              ><q-icon :name="nodeIcon(item(id))" size="18px" /><q-tooltip>{{
+                categoryPath(item(id))
+              }}</q-tooltip></i
             ><NodeName
               :n="item(id)"
               @select="choose(id)"
@@ -61,9 +71,12 @@
             <small v-if="currentStep !== id">{{
               item(id).disabled
                 ? "停用"
-                : String(entries.get(id).i + 1).padStart(2, "0")
+                : String(entries.get(id).order).padStart(2, "0")
             }}</small>
           </div>
+          <small class="path-label ellipsis" :title="categoryPath(item(id))">{{
+            categoryPath(item(id))
+          }}</small>
           <p v-if="subtitle(item(id))" class="ellipsis">
             {{ subtitle(item(id)) }}
             <q-tooltip :delay="500">{{ subtitle(item(id)) }}</q-tooltip>
@@ -170,7 +183,7 @@
           :style="{ width: data.width + 'px', height: data.height + 'px' }"
       /></template>
       <template #node-start="{ data }">
-        <article class="start">
+        <article ref="startCard" class="start">
           <div class="line">
             <i style="background: #139c80"
               ><q-icon name="play_arrow" size="20px" /></i
@@ -201,9 +214,28 @@
       <b>从左侧添加节点，或试用案例</b>
       <div class="examples">
         <section v-for="group in examples" :key="group.label">
-          <small>{{ group.label }}</small>
+          <div class="example-heading">
+            <small>{{ group.label }}</small>
+            <button
+              v-if="group.items.length > 2"
+              class="example-toggle"
+              :aria-expanded="!!expanded[group.label]"
+              @click="expanded[group.label] = !expanded[group.label]"
+            >
+              {{
+                expanded[group.label]
+                  ? "收起"
+                  : "查看更多 (" + (group.items.length - 2) + ")"
+              }}
+              <q-icon
+                :name="expanded[group.label] ? 'expand_less' : 'expand_more'"
+              />
+            </button>
+          </div>
           <button
-            v-for="item in group.items"
+            v-for="item in expanded[group.label]
+              ? group.items
+              : group.items.slice(0, 2)"
             :key="item.label"
             :aria-label="'试用' + item.label"
             @click="$emit('demo', item)"
@@ -233,14 +265,6 @@
         <button @click="overview"><q-icon name="fit_screen" /> 全览</button>
       </div>
       <div class="line group" role="group" aria-label="布局">
-        <button
-          :aria-pressed="dense"
-          :class="{ on: dense }"
-          @click="dense = !dense"
-        >
-          <q-icon name="density_small" /> 紧凑
-          <q-tooltip :delay="450">切换紧凑视图，保留原布局</q-tooltip>
-        </button>
         <button @click="$emit('direction')" :aria-pressed="vertical">
           <q-icon :name="vertical ? 'east' : 'south'" />{{
             vertical ? "横版" : "竖版"
@@ -258,18 +282,30 @@
       >
         <q-icon :name="view.auto ? 'check_box' : 'check_box_outline_blank'" />
         自动整理
-        <q-tooltip>随画布宽度自动排布，取消后恢复手动位置</q-tooltip>
+        <q-tooltip>自动排布时可临时拖动，关闭后可保存手动位置</q-tooltip>
+      </button>
+      <button
+        class="line filter"
+        :class="{ on: view.dense }"
+        :aria-pressed="view.dense"
+        @click="view.dense = !view.dense"
+      >
+        <q-icon name="density_small" />紧凑模式
+      </button>
+      <button @click="emit('outline')">
+        <q-icon name="account_tree" />积木视图
       </button>
     </div>
   </section>
 </template>
 <script setup>
+import { unavailable, categoryPath } from "js/composer/catalog";
 import { view } from "js/composer/canvas/viewPreferences";
 import Actions from "./Actions.vue";
 import { examples } from "js/composer/examples";
 import NodeName from "./NodeName.vue";
 import { walk } from "js/composer/core/document";
-import { layout, denseSize } from "js/composer/core/layout";
+import { layout } from "js/composer/core/layout";
 
 import {
   useNodePreview,
@@ -278,7 +314,14 @@ import {
   outputIcon,
 } from "js/composer/canvas/nodePreview";
 import { inject, computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
-import { VueFlow, Handle, Position, useVueFlow } from "@vue-flow/core";
+import {
+  VueFlow,
+  BaseEdge,
+  getSmoothStepPath,
+  Handle,
+  Position,
+  useVueFlow,
+} from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 const { records, lanes, running } = inject("trace");
 const props = defineProps({
@@ -290,6 +333,7 @@ const props = defineProps({
   activeGroup: String,
 });
 const emit = defineEmits([
+  "outline",
   "direction",
   "choose",
   "delete",
@@ -301,14 +345,18 @@ const emit = defineEmits([
   "drop",
 ]);
 const welcome = ref();
+const startCard = ref();
+const expanded = ref({});
 const area = ref(),
   { viewport, dimensions, setCenter, zoomTo, project } = useVueFlow();
-const dense = computed({
-  get: () => view.dense,
-  set: (value) => {
-    view.dense = value;
-  },
-});
+// 汇合连线沿分支外侧转弯，避免短分支的连线穿过较长分支。
+function mergePath(edge) {
+  return getSmoothStepPath({
+    ...edge,
+    centerX: props.vertical ? undefined : edge.targetX - 30,
+    centerY: props.vertical ? edge.targetY - 30 : undefined,
+  })[0];
+}
 function manualZoom(factor) {
   view.zoom = Math.max(0.08, Math.min(1.8, viewport.value.zoom * factor));
   zoomTo(view.zoom);
@@ -326,42 +374,30 @@ function overview() {
 }
 const arrangeMinZoom = 0.7;
 const capacity = computed(() => {
-  if (!dense.value && !view.auto) return 0;
+  if (!view.auto) return 0;
   const { width, height } = dimensions.value;
-  const w = Math.max(1, width - (dense.value ? 32 : 112));
-  const h = Math.max(1, height - (dense.value ? 100 : 120));
-  const dx = dense.value ? denseSize.dx : props.vertical ? 322 : 316;
-  const dy = dense.value ? denseSize.dy : props.vertical ? 256 : 188;
-  const boxW = dense.value ? denseSize.width : 242;
-  const boxH = dense.value ? denseSize.height : 130;
-  const count = props.list.length + 1;
-  // 在可读范围内试排，优先保留较大字号。整屏放不下时沿主轴排满再折返。
-  const max = Math.max(
+  const space = props.vertical ? height - 120 : width - 112;
+  return Math.max(
     2,
-    props.vertical
-      ? Math.floor((h / arrangeMinZoom - boxH) / dy) + 1
-      : Math.floor((w / arrangeMinZoom - boxW) / dx) + 1
+    Math.floor(
+      (space / arrangeMinZoom + 72) /
+        (view.dense ? (props.vertical ? 124 : 242) : props.vertical ? 264 : 322)
+    )
   );
-  let best = max,
-    zoom = arrangeMinZoom;
-  for (let n = max; n >= 2; n--) {
-    const lines = Math.ceil(count / n);
-    const columns = props.vertical ? lines : n;
-    const rows = props.vertical ? n : lines;
-    const scale = Math.min(
-      1,
-      w / ((columns - 1) * dx + boxW),
-      h / ((rows - 1) * dy + boxH)
-    );
-    if (scale > zoom) {
-      zoom = scale;
-      best = n;
-    }
-  }
-  return best;
 });
+// 自动布局内允许临时调整，切换布局后重新整理，手动布局仍保存到流程。
+const adjustments = ref(new Map());
+watch([() => view.dense, () => view.auto, () => props.vertical], () =>
+  adjustments.value.clear()
+);
 const graph = computed(() =>
-    layout(props.list, props.vertical, capacity.value, dense.value, view.auto)
+    layout(
+      props.list,
+      props.vertical,
+      capacity.value,
+      adjustments.value,
+      view.dense
+    )
   ),
   entries = computed(() => graph.value.entries),
   nodes = computed(() => graph.value.nodes),
@@ -419,15 +455,16 @@ function move({ nodes: changed }) {
   for (const n of changed) {
     const base = nodes.value.find((x) => x.id === n.id);
     if (!base?.draggable) continue;
+    const dx = n.position.x - base.position.x,
+      dy = n.position.y - base.position.y;
+    if (capacity.value) {
+      const prev = adjustments.value.get(n.id) || { x: 0, y: 0 };
+      adjustments.value.set(n.id, { x: prev.x + dx, y: prev.y + dy });
+      continue;
+    }
     const prev = (props.vertical
       ? item(n.id).verticalOffset
       : item(n.id).offset) || { x: 0, y: 0 };
-    let dx = n.position.x - base.position.x,
-      dy = n.position.y - base.position.y;
-    if (base.data.reversed) {
-      if (props.vertical) dy = -dy;
-      else dx = -dx;
-    }
     if (dx || dy) pairs.push([n.id, { x: prev.x + dx, y: prev.y + dy }]);
   }
   if (pairs.length) emit("position", pairs);
@@ -453,21 +490,25 @@ function drop(e) {
     emit(
       "drop",
       key,
-      dense.value || view.auto ? undefined : { x: p.x - 120, y: p.y - 50 }
+      capacity.value
+        ? undefined
+        : {
+            x: p.x - (view.dense ? 86 : 120),
+            y: p.y - (view.dense ? 26 : 50),
+          }
     );
   }
+}
+function focusNode(node, zoom) {
+  const { x, y } = node.position;
+  setCenter(x + (view.dense ? 86 : 121), y + (view.dense ? 26 : 65), { zoom });
 }
 function actualSize() {
   view.zoom = 1;
   const focus = nodes.value.find(
     (n) => n.id === props.selected && n.type === "block"
   );
-  if (focus)
-    setCenter(
-      focus.position.x + (dense.value ? denseSize.width / 2 : 121),
-      focus.position.y + (dense.value ? denseSize.height / 2 : 65),
-      { zoom: 1 }
-    );
+  if (focus) focusNode(focus, 1);
   else zoomTo(1);
 }
 let frame;
@@ -475,74 +516,49 @@ function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
-    if (dense.value && !props.list.length) {
-      const top = (welcome.value?.offsetTop ?? 110) - 60;
+    if (!props.list.length) {
+      const card = startCard.value;
+      if (!card || !welcome.value) return;
+      // 空画布的提示固定在屏幕上，开始节点和加号则跟随画布缩放。
+      const zoom = view.zoom ?? 1;
+      const insert = card.querySelector(".insert");
+      const bottom = Math.max(
+        card.offsetHeight,
+        insert.offsetTop + insert.offsetHeight
+      );
+      const position = nodes.value[0].position;
+      welcome.value.style.setProperty(
+        "--start-space",
+        bottom * zoom + 32 + "px"
+      );
+      const end = welcome.value.offsetTop - 20;
       setCenter(
-        props.vertical ? 0 : denseSize.width / 2,
-        area.value.clientHeight / 2 -
-          top +
-          (props.vertical ? denseSize.height / 2 : 0),
-        { zoom: view.zoom ?? 1 }
+        position.x + card.offsetWidth / 2,
+        position.y + bottom + (area.value.clientHeight / 2 - end) / zoom,
+        { zoom }
       );
       return;
     }
-    if (dense.value) {
-      const { width, height } = denseSize;
-      const positions = nodes.value.map((n) => ({
-        ...n.position,
-        w: n.data.width || width,
-        h: n.data.height || height,
-      }));
-      const x = Math.min(...positions.map((n) => n.x)),
-        y = Math.min(...positions.map((n) => n.y));
-      const w = Math.max(...positions.map((n) => n.x + n.w)) - x,
-        h = Math.max(...positions.map((n) => n.y + n.h)) - y;
-      const zoom =
-        view.zoom ??
-        Math.max(
-          overview ? minZoom : 0.9,
-          Math.min(
-            1,
-            (area.value.clientWidth - 32) / w,
-            (area.value.clientHeight - 100) / h
-          )
-        );
-      const focus = nodes.value.find((n) => n.id === props.selected);
-      const left =
-        w * zoom > area.value.clientWidth &&
-        (!overview || minZoom === arrangeMinZoom)
-          ? focus
-            ? focus.position.x + width / 2
-            : x + area.value.clientWidth / zoom / 2 - 16
-          : x + w / 2;
-      const top =
-        h * zoom > area.value.clientHeight - 80 &&
-        (!overview || minZoom === arrangeMinZoom)
-          ? focus
-            ? focus.position.y + height / 2
-            : y + area.value.clientHeight / zoom / 2 - 28
-          : y + h / 2 + 28 / zoom;
-      setCenter(left, top, { zoom });
-      return;
-    }
-    const positions = nodes.value.flatMap((n) =>
-      n.type === "frame"
-        ? [
-            n.position,
-            { x: n.position.x + n.data.width, y: n.position.y + n.data.height },
-          ]
-        : [n.position]
-    );
+    const positions = nodes.value.map((n) => {
+      const { x, y } = n.position;
+      const [width, height] =
+        n.type === "frame"
+          ? [n.data.width, n.data.height]
+          : n.type === "join"
+          ? [30, 30]
+          : n.type === "lane"
+          ? [124, 38]
+          : view.dense
+          ? [172, 52]
+          : n.type === "start"
+          ? [168, 86]
+          : [242, entries.value.get(n.id)?.n.kind === "repeat" ? 208 : 170];
+      return { x, y, right: x + width, bottom: y + height };
+    });
     const x = Math.min(...positions.map((p) => p.x)),
       y = Math.min(...positions.map((p) => p.y));
-    const w = Math.max(...positions.map((p) => p.x)) - x + 242,
-      h =
-        Math.max(...positions.map((p) => p.y)) -
-        y +
-        Math.max(
-          130,
-          ...props.list.map((n) => 100 + 40 * (n.sections?.length || 0))
-        );
+    const w = Math.max(...positions.map((p) => p.right)) - x,
+      h = Math.max(...positions.map((p) => p.bottom)) - y;
     const zoom = Math.min(
       1,
       (area.value.clientWidth - 112) / w,
@@ -551,17 +567,14 @@ function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
     const focus =
       nodes.value.find((n) => n.id === props.selected) ||
       nodes.value.find((n) => n.id === props.activeGroup);
-    if (!props.list.length) {
-      const offset = Math.min(180, area.value.clientHeight / 2 - 56);
-      setCenter(props.vertical ? 0 : 86, offset + (props.vertical ? 44 : 0), {
-        zoom: view.zoom ?? 1,
-      });
-    } else if (!view.zoom && !overview && focus && zoom < 0.82)
-      setCenter(focus.position.x + 110, focus.position.y + 65, { zoom: 0.95 });
+    if (focus && (!overview || minZoom === arrangeMinZoom) && zoom < 0.82)
+      focusNode(focus, view.zoom ?? 0.95);
     else if (!view.zoom && !props.vertical && !overview && zoom < 0.6)
       setCenter(x + area.value.clientWidth * 0.64, y + h / 2, { zoom: 0.74 });
     else {
-      const scale = view.zoom ?? Math.max(minZoom, zoom);
+      // 小幅缩小即可完整展示整个分组时，避免把最右侧的汇合点裁掉。
+      const scale =
+        view.zoom ?? (zoom >= 0.58 ? zoom : Math.max(minZoom, zoom));
       const left = Math.min(w / 2, (area.value.clientWidth / 2 - 24) / scale);
       const top = Math.min(h / 2, (area.value.clientHeight / 2 - 32) / scale);
       setCenter(x + left, y + top, { zoom: scale });
@@ -569,16 +582,12 @@ function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
   });
 }
 // Closing the inspector changes the available width, not the viewport.
-watch([() => props.vertical, dense, () => view.auto, capacity], () =>
-  center(!dense.value)
-);
+watch([() => props.vertical, () => view.auto, capacity], () => center(true));
 watch(
   [() => props.list, () => nodes.value.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
     if (list !== previous || !props.list.length || (!id && count !== oldCount))
-      return center(
-        !dense.value && !id && (list !== previous || count > oldCount)
-      );
+      return center(!id && (list !== previous || count > oldCount));
     if (!id || id === "start") return;
     const target = nodes.value.find((n) => n.id === id);
     if (!target) return;
@@ -592,24 +601,23 @@ watch(
         count !== oldCount ||
         left < 0 ||
         top < 30 ||
-        left + (dense.value ? denseSize.width : 242) * zoom >
-          area.value.clientWidth ||
-        top + (dense.value ? denseSize.height : 160) * zoom >
-          area.value.clientHeight - 55
+        left + (view.dense ? 172 : 242) * zoom > area.value.clientWidth ||
+        top + (view.dense ? 52 : 170) * zoom > area.value.clientHeight - 55
       )
-        setCenter(
-          target.position.x + (dense.value ? denseSize.width / 2 : 121),
-          target.position.y + (dense.value ? denseSize.height / 2 : 65),
-          { zoom }
-        );
+        focusNode(target, zoom);
     });
   }
 );
 watch(
   () => [dimensions.value.width, dimensions.value.height],
   () => {
-    if (!props.list.length || dense.value || view.auto)
-      center(!dense.value && view.auto);
+    if (!props.list.length || view.auto) center(view.auto);
+  }
+);
+watch(
+  () => view.zoom,
+  () => {
+    if (!props.list.length) center();
   }
 );
 onMounted(() => center());
@@ -724,6 +732,15 @@ article .insert {
   border-radius: 7px;
   box-shadow: 0 1px 4px #17355512;
 }
+article .path-label {
+  display: block;
+  margin-top: 6px;
+  color: var(--sub);
+  font-size: 11px;
+}
+article:has(.insert[data-side="top"]) .tools {
+  right: calc(50% + 22px);
+}
 article .tools {
   right: 2px;
   top: -33px;
@@ -796,7 +813,7 @@ article :deep(.vue-flow__handle-right) {
 }
 .welcome {
   position: absolute;
-  inset: max(122px, calc(50% - 108px)) 12px 68px;
+  inset: max(var(--start-space, 122px), 50% - 70px) 12px 68px;
   overflow: auto;
   text-align: center;
   pointer-events: none;
@@ -806,12 +823,26 @@ article :deep(.vue-flow__handle-right) {
 }
 .examples {
   margin: 14px auto 0;
-  max-width: 560px;
+  max-width: 730px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
   gap: 16px;
   text-align: left;
   pointer-events: auto;
+}
+.examples .example-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 22px;
+}
+.examples .example-heading .example-toggle {
+  background: transparent;
+  color: var(--blue);
+  border: 0;
+  padding: 2px;
+  gap: 2px;
+  font-size: 12px;
 }
 .examples section {
   display: grid;
@@ -819,6 +850,8 @@ article :deep(.vue-flow__handle-right) {
   gap: 7px;
 }
 .examples button {
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -839,12 +872,14 @@ article :deep(.vue-flow__handle-right) {
 }
 .examples button small {
   display: block;
+  line-height: 1.5;
+  min-height: 3em;
   margin-top: 3px;
   font-weight: 400;
 }
 @container (max-height: 490px) {
   .welcome {
-    inset: 116px 12px 64px;
+    bottom: 64px;
   }
   .examples {
     margin-top: 6px;
@@ -896,69 +931,12 @@ article :deep(.vue-flow__handle-right) {
   gap: 4px;
   padding: 7px 8px;
 }
-.dense article {
-  width: 164px;
-  height: 42px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-.dense article .line {
-  gap: 5px;
-}
-.dense article i:not(.q-icon) {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-}
-.dense article :deep(.name button),
-.dense article p,
-.dense article .out,
-.dense article small,
-.dense article .lane {
-  display: none;
-}
-.dense article:hover :deep(.name button) {
-  display: flex;
-}
-.dense .start strong {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.dense .welcome {
-  inset: max(110px, calc(50% - 65px)) 12px 62px;
-}
-.dense .examples {
-  max-width: 490px;
-  gap: 10px;
-  margin-top: 8px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.dense .examples section {
-  gap: 4px;
-}
-.dense .examples button {
-  padding: 6px 8px;
-  font-size: 12px;
-  gap: 6px;
-}
-.dense .examples button small {
-  display: none;
-}
 article .insert {
   z-index: 3;
   display: grid;
   place-items: center;
   --distance: 53px;
   --half: 14px;
-}
-.dense article .insert {
-  --distance: 29px;
-  --half: 12px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
 }
 .field .insert[data-side="right"] {
   right: calc(-1 * var(--distance));
@@ -977,24 +955,37 @@ article .insert {
   right: calc(50% - var(--half));
   top: calc(100% + var(--distance) - 2 * var(--half));
 }
-.dense .lane-pill {
-  min-width: 0;
-  width: 110px;
-  padding: 2px 6px;
-  height: 30px;
-  overflow: hidden;
-  gap: 2px;
+.dense article {
+  width: 172px;
+  padding: 10px 8px;
+  border-radius: 10px;
 }
-.dense .running-label {
+.dense article small,
+.dense article p,
+.dense article .out,
+.dense article :deep(.name button) {
+  display: none;
+}
+.dense article .lane {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  justify-content: center;
+  position: absolute;
+  bottom: -10px;
+  left: 6px;
   font-size: 0;
-  gap: 0;
-  padding: 3px;
 }
-.dense .loop-frame {
-  border-radius: 14px;
+.dense article .lane .q-icon {
+  font-size: 14px;
 }
-.dense article :deep(.vue-flow__handle) {
-  width: 9px;
-  height: 9px;
+.dense article:hover :deep(.name button) {
+  display: inline-flex;
+}
+.dense .start strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 </style>

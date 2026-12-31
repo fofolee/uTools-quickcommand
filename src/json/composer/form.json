@@ -1,0 +1,129 @@
+{
+  "label": "uBrowser 模拟操作",
+  "startLabel": "模拟点击和填写表单",
+  "icon": "ads_click",
+  "hint": "打开练习网页，点击并填表，不提交",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "extension",
+      "label": "填写练习表单",
+      "op": "ubrowser",
+      "definition": "ubrowser",
+      "wait": "await",
+      "settings": {
+        "argvs": {
+          "goto": {
+            "url": {
+              "value": "https://www.selenium.dev/selenium/web/web-form.html",
+              "isString": true,
+              "__varInputVal__": true
+            }
+          },
+          "operations": [
+            {
+              "key": "waitElement",
+              "value": "wait",
+              "args": [
+                {
+                  "value": "#my-check-2",
+                  "isString": true,
+                  "__varInputVal__": true
+                }
+              ]
+            },
+            {
+              "key": "click",
+              "value": "click",
+              "args": [
+                {
+                  "value": "#my-check-2",
+                  "isString": true,
+                  "__varInputVal__": true
+                }
+              ]
+            },
+            {
+              "key": "waitTime",
+              "value": "wait",
+              "args": [
+                450
+              ]
+            },
+            {
+              "key": "click",
+              "value": "click",
+              "args": [
+                {
+                  "value": "#my-radio-2",
+                  "isString": true,
+                  "__varInputVal__": true
+                }
+              ]
+            },
+            {
+              "key": "waitTime",
+              "value": "wait",
+              "args": [
+                450
+              ]
+            },
+            {
+              "key": "setValue",
+              "value": "value",
+              "args": [
+                {
+                  "value": "#my-text-id",
+                  "isString": true,
+                  "__varInputVal__": true
+                },
+                {
+                  "value": "QuickCommand",
+                  "isString": true,
+                  "__varInputVal__": true
+                }
+              ]
+            },
+            {
+              "key": "waitTime",
+              "value": "wait",
+              "args": [
+                450
+              ]
+            },
+            {
+              "key": "setValue",
+              "value": "value",
+              "args": [
+                {
+                  "value": "textarea[name=\"my-textarea\"]",
+                  "isString": true,
+                  "__varInputVal__": true
+                },
+                {
+                  "value": "已完成两次点击和两处输入。",
+                  "isString": true,
+                  "__varInputVal__": true
+                }
+              ]
+            }
+          ],
+          "run": {
+            "show": true
+          }
+        }
+      },
+      "expression": "utools.ubrowser.goto(\"https://www.selenium.dev/selenium/web/web-form.html\")\n  .wait(\"#my-check-2\")\n  .click(\"#my-check-2\")\n  .wait(450)\n  .click(\"#my-radio-2\")\n  .wait(450)\n  .value(\"#my-text-id\", \"QuickCommand\")\n  .wait(450)\n  .value(\"textarea[name=\\\"my-textarea\\\"]\", \"已完成两次点击和两处输入。\")\n  .run()",
+      "note": "展开操作列表查看选择器。先等待复选框加载，再依次点击和填写，页面不会提交。"
+    },
+    {
+      "id": "id2",
+      "kind": "log",
+      "label": "显示消息",
+      "input": {
+        "type": "literal",
+        "value": "已填写练习表单，未提交"
+      }
+    }
+  ]
+}

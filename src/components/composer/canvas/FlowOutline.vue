@@ -1,8 +1,30 @@
 <template>
-  <div class="outline">
+  <div
+    class="outline"
+    :class="{ editable, dense: editable && view.dense }"
+    @dragend="resetDrag"
+    @dragleave="leave"
+  >
     <header class="line">
-      <q-icon name="account_tree" /><b>执行结构</b
+      <button
+        v-if="editable"
+        class="line jump"
+        aria-label="返回画布"
+        @click="$emit('canvas')"
+      >
+        <q-icon name="schema" />返回画布
+      </button>
+      <q-icon name="account_tree" /><b>积木视图</b
       ><small>{{ info.count }} 个节点</small><q-space />
+      <button
+        v-if="editable"
+        class="line filter"
+        :class="{ on: view.dense }"
+        :aria-pressed="view.dense"
+        @click="view.dense = !view.dense"
+      >
+        <q-icon name="density_small" />紧凑模式
+      </button>
       <button
         class="line filter"
         :class="{ on: only }"
@@ -13,15 +35,29 @@
       </button>
     </header>
     <div class="tree" ref="tree">
-      <div class="line end">
+      <div
+        class="line end"
+        :class="{ landing: over === 'start' }"
+        @dragover="dragOver($event, 'start')"
+        @drop="drop($event, 'start', [])"
+      >
+        <button
+          v-if="editable"
+          class="jump"
+          aria-label="从这里添加"
+          @click="$emit('add', 'start', [], $event.currentTarget)"
+        >
+          <q-icon name="add" />
+        </button>
         <q-icon name="play_circle" class="start" />开始
         <small v-if="info.flow.params.length"
           >传入 {{ info.flow.params.map((p) => p.label).join("、") }}</small
         >
       </div>
-      <template v-for="r in info.rows" :key="r.id">
+      <template v-for="r in rows" :key="r.id">
         <div
           v-if="
+            r.id === selected ||
             r.id === step?.id ||
             !only ||
             r.ports?.length ||
@@ -31,12 +67,21 @@
             r.n?.kind === 'return'
           "
           class="step"
+          :data-id="r.id"
+          @dragover="dragOver($event, r.id)"
+          @drop="drop($event, r.section ? 'start' : r.id, r.path)"
           :class="{
             muted: r.disabled,
+            'platform-muted': unavailable(r.n?.op || r.n?.definition),
+            selected: r.id === selected,
+            landing: r.id === over,
+            moving: dragging?.id === r.id,
             current: r.id === step?.id,
             executing:
               status === '执行中' &&
-              (r.id === step?.id || step?.sections.includes(r.id)),
+              (r.id === step?.id ||
+                step?.sections?.includes(r.id) ||
+                r.id === step?.section),
           }"
           :style="{ '--depth': r.depth }"
         >
@@ -48,6 +93,14 @@
             aria-hidden="true"
           />
           <div v-if="r.section" class="line route">
+            <button
+              v-if="editable"
+              class="jump"
+              :aria-label="'在' + r.section.label + '中添加'"
+              @click="add($event, r)"
+            >
+              <q-icon name="add" />
+            </button>
             <q-icon
               :name="
                 r.section.role === 'catch'
@@ -57,14 +110,61 @@
             />{{ r.section.label
             }}<small v-if="!r.section.nodes.length">暂无步骤</small>
           </div>
-          <div v-else class="node">
+          <div v-else class="node" @click="choose(r)">
+            <div v-if="editable" class="line tools" @click.stop>
+              <Actions :n="r.n" @action="act(r, $event)" />
+              <button
+                class="jump locate"
+                @click.stop="$emit('locate', r)"
+                :aria-label="'定位' + r.n.label"
+              >
+                <q-icon name="my_location" />
+              </button>
+              <button
+                class="jump"
+                :aria-label="'在' + r.n.label + '后添加'"
+                @click="add($event, r)"
+              >
+                <q-icon name="add" />
+              </button>
+            </div>
             <div class="line">
+              <template v-if="editable">
+                <span
+                  draggable="true"
+                  class="grip"
+                  :aria-label="'拖动' + r.n.label"
+                  @dragstart="drag($event, r)"
+                >
+                  <q-icon name="drag_indicator" /><q-tooltip
+                    >拖到另一行下方调整执行顺序</q-tooltip
+                  >
+                </span>
+                <button
+                  v-if="r.n.sections?.length"
+                  :aria-label="(folded.has(r.id) ? '展开' : '折叠') + r.n.label"
+                  :aria-expanded="!folded.has(r.id)"
+                  @click.stop="toggle(r)"
+                >
+                  <q-icon
+                    :name="folded.has(r.id) ? 'chevron_right' : 'expand_more'"
+                  />
+                </button>
+              </template>
               <span class="badge" :style="{ background: color(r.n) }"
                 ><q-icon :name="nodeIcon(r.n)"
               /></span>
               <div class="text line">
                 <div class="line">
-                  <b class="ellipsis"
+                  <button
+                    v-if="editable"
+                    class="row-name ellipsis"
+                    @click.stop="choose(r)"
+                    :title="r.n.label"
+                  >
+                    {{ r.n.label }}
+                  </button>
+                  <b v-else class="ellipsis"
                     >{{ r.n.label
                     }}<q-tooltip :delay="500">{{ r.n.label }}</q-tooltip></b
                   ><small v-if="r.disabled">停用</small
@@ -80,7 +180,7 @@
               <button
                 v-if="r.target"
                 class="line jump"
-                @click="$emit('select', r.target.id)"
+                @click.stop="$emit('select', r.target.id)"
               >
                 <q-icon name="functions" /><span class="ellipsis">{{
                   r.target.label
@@ -114,6 +214,16 @@
               <span v-if="r.id === step?.id" class="line state" role="status">
                 <q-spinner v-if="status === '执行中'" size="14px" />{{ status }}
               </span>
+              <q-icon
+                v-if="editable && records?.has(r.id)"
+                name="timeline"
+                color="primary"
+              >
+                <q-tooltip
+                  >上次运行进入
+                  {{ records.get(r.id).count }} 次，点击查看调试</q-tooltip
+                >
+              </q-icon>
               <small class="num">{{ String(r.number).padStart(2, "0") }}</small>
             </div>
           </div>
@@ -123,6 +233,8 @@
         {{
           info.count
             ? "当前流程暂无可用输出"
+            : editable
+            ? "点击开始旁的加号添加节点，或从左侧拖入节点。"
             : "在画布添加节点后，这里会显示执行路径和输出。"
         }}
       </div>
@@ -131,24 +243,233 @@
   </div>
 </template>
 <script setup>
-import { ref, watchPostEffect } from "vue";
+import { unavailable } from "js/composer/catalog";
+import { ref, watchPostEffect, computed, inject, watch } from "vue";
+import { view } from "js/composer/canvas/viewPreferences";
+import Actions from "./Actions.vue";
 import {
   nodeIcon,
   outputIcon,
   color,
   useNodePreview,
 } from "js/composer/canvas/nodePreview";
-const props = defineProps({ info: Object, step: Object, status: String });
+const props = defineProps({
+  info: Object,
+  editable: Boolean,
+  selected: String,
+  step: Object,
+  status: String,
+});
 const tree = ref();
 watchPostEffect(() => {
-  if (props.step)
+  if (props.step?.id)
     tree.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" });
 });
-defineEmits(["select"]);
+const emit = defineEmits([
+  "select",
+  "locate",
+  "canvas",
+  "choose",
+  "add",
+  "action",
+  "insert",
+  "reorder",
+]);
+const { records } = inject("trace", {});
+const folded = ref(new Set());
+watch(
+  () => props.step?.id,
+  (id) => {
+    if (!props.editable || !id) return;
+    const row = props.info.rows.find((r) => r.id === id);
+    for (const parent of row?.path || []) folded.value.delete(parent.node);
+  },
+  { immediate: true }
+);
+const rows = computed(() =>
+  props.editable
+    ? props.info.rows.filter(
+        (r) => !r.path.some((p) => folded.value.has(p.node))
+      )
+    : props.info.rows
+);
+function choose(r) {
+  if (props.editable) emit("choose", r.id, r.path);
+}
+function act(r, key) {
+  choose(r);
+  emit("action", key);
+}
+function add(event, r) {
+  emit("add", r.section ? "start" : r.id, r.path, event.currentTarget);
+}
+function toggle(r) {
+  if (!folded.value.delete(r.id)) {
+    folded.value.add(r.id);
+    if (
+      props.info.rows
+        .find((row) => row.id === props.selected)
+        ?.path.some((p) => p.node === r.id)
+    )
+      choose(r);
+  }
+}
+watch(
+  () => props.selected,
+  (id) => {
+    if (!props.editable || !id) return;
+    const row = props.info.rows.find((r) => r.id === id);
+    for (const step of row?.path || []) folded.value.delete(step.node);
+  },
+  { immediate: true }
+);
+watchPostEffect(() => {
+  if (props.editable && props.selected && !props.step)
+    tree.value
+      ?.querySelector(".selected")
+      ?.scrollIntoView({ block: "nearest" });
+});
+const dragging = ref(null),
+  over = ref(null);
+const paletteType = "application/x-quickcommand-action";
+function drag(e, row) {
+  dragging.value = row;
+  e.dataTransfer.setData("application/x-quickcommand-node", row.id);
+  e.dataTransfer.effectAllowed = "move";
+}
+function dragOver(e, id) {
+  if (
+    !props.editable ||
+    !(dragging.value || e.dataTransfer.types.includes(paletteType))
+  )
+    return;
+  e.preventDefault();
+  over.value = id;
+}
+function leave(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) over.value = null;
+}
+function resetDrag() {
+  dragging.value = null;
+  over.value = null;
+}
+function drop(e, after, path) {
+  if (!props.editable) return;
+  e.preventDefault();
+  if (dragging.value) emit("reorder", dragging.value, after, path);
+  else {
+    const key = e.dataTransfer.getData(paletteType);
+    if (key) emit("insert", after, path, key);
+  }
+  resetDrag();
+}
 const only = ref(false);
-const { subtitle } = useNodePreview(() => props.info.flow.nodes, () => props.info.flow.locals);
+const { subtitle } = useNodePreview(
+  () => props.info.flow.nodes,
+  () => props.info.flow.locals
+);
 </script>
 <style scoped>
+.editable {
+  flex: 1;
+  container-type: inline-size;
+}
+.editable .node {
+  cursor: pointer;
+  padding: 8px;
+  min-width: 360px;
+}
+.editable .step.selected .node {
+  border-color: var(--blue);
+  background: var(--wash);
+}
+.editable .node:hover {
+  border-color: var(--blue);
+}
+.editable .node .row-name {
+  max-width: 100%;
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.grip {
+  cursor: grab;
+  color: var(--sub);
+  padding: 3px;
+  display: inline-flex;
+}
+.grip i {
+  pointer-events: none;
+}
+.moving {
+  opacity: 0.45;
+}
+.landing {
+  box-shadow: inset 0 -2px var(--blue);
+}
+.tools {
+  float: right;
+  gap: 4px;
+  margin-left: 4px;
+}
+.tools :deep(.actions) {
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transform: translateX(5px);
+  transition: opacity 120ms, transform 120ms, visibility 120ms;
+}
+.node:hover .tools :deep(.actions),
+.node:focus-within .tools :deep(.actions) {
+  max-width: 160px;
+  visibility: visible;
+  transform: none;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tools :deep(.actions) {
+    transition: none;
+  }
+}
+.dense.editable .node {
+  padding: 2px 6px;
+}
+.dense .text > small,
+.dense .port code {
+  display: none;
+}
+.dense .step {
+  padding-block: 1px;
+}
+.editable .node .tools > button {
+  max-width: none;
+}
+.editable .node > .line:not(.tools) {
+  min-height: 28px;
+}
+.editable .text {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.editable .text > .line:not(:only-child) {
+  max-width: 100%;
+}
+.editable .text > small {
+  flex-basis: 100%;
+}
+@container (max-width: 700px) {
+  .editable .ports {
+    display: none;
+  }
+  .editable .num {
+    display: none;
+  }
+  .editable header {
+    flex-wrap: wrap;
+  }
+}
 .outline {
   display: flex;
   flex-direction: column;

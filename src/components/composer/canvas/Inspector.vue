@@ -8,8 +8,10 @@
         <q-icon name="close" />
       </button>
     </header>
+    <small class="category-path">{{ categoryPath(n) }}</small>
     <div class="line note-row">
-      <input
+      <textarea
+        rows="1"
         class="note"
         aria-label="节点说明"
         placeholder="添加说明…"
@@ -181,6 +183,7 @@
   </aside>
 </template>
 <script setup>
+import { categoryPath } from "js/composer/catalog";
 import { outputIcon } from "js/composer/canvas/nodePreview";
 import Picker from "./Picker.vue";
 import ScriptField from "./ScriptField.vue";
@@ -279,7 +282,10 @@ function addField() {
 .assistant-tools {
   flex: none;
 }
-input.note {
+textarea.note {
+  field-sizing: content;
+  max-height: 6em;
+  resize: none;
   flex: 1;
   min-width: 0;
   background: none;

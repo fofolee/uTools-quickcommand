@@ -82,7 +82,21 @@ async function test() {
     await click(".top .primary");
     await page.getByText('["上游"]', { exact: true }).waitFor();
     await page.reload();
-    await click('[aria-label="试用循环与条件分支"]');
+    const groups = page.locator(".examples section");
+    await groups.first().waitFor();
+    assert.equal(await groups.count(), 3);
+    for (const group of await groups.all()) {
+      const items = group.locator('button[aria-label^="试用"]');
+      assert.equal(await items.count(), 2);
+      const toggle = group.locator(".example-toggle");
+      if (await toggle.count()) {
+        await toggle.click();
+        assert.ok((await items.count()) > 2);
+        await toggle.click();
+        assert.equal(await items.count(), 2);
+      }
+    }
+    await click('[aria-label="试用逻辑控制"]');
     const run = async () => {
       await click(".top .primary");
       await page.waitForFunction(
@@ -133,12 +147,9 @@ async function test() {
         .locator(".transfer")
         .waitFor({ state: "hidden", timeout: 12000 });
     };
-    await page
-      .locator("article")
-      .filter({ hasText: "继续练习" })
-      .locator("strong")
-      .click();
-    await page.getByLabel("消息内容", { exact: true }).fill("补考");
+    await page.locator("article").filter({hasText:"输入四行成绩"}).locator("strong").click();
+    await page.locator(".config .monaco-editor").waitFor();
+    await page.getByText("格式化 JSON").click();
     await click('[aria-label="关闭设置"]');
     await btn("全览");
     await page.waitForTimeout(450);
@@ -147,7 +158,7 @@ async function test() {
     await btn("折叠");
     await btn("竖版");
     await save();
-    await check(["通过", "补考", "通过", [85, 48, 98]]);
+    await check([["85 分 · 通过", "格式错误，请检查本行 JSON", "48 分 · 继续练习", "60 分 · 通过"]]);
     await btn("展开");
     await btn("横版");
     const legacy = {

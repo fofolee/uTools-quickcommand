@@ -130,7 +130,29 @@
               </button></template
             >
           </div>
+          <FlowOutline
+            v-if="view.outline"
+            :key="current.id"
+            editable
+            :info="structure.get(current.id)"
+            :step="
+              running?.flow === current.id
+                ? running
+                : running?.callers?.find((c) => c.flow === current.id)
+            "
+            :status="running ? '执行中' : ''"
+            :selected="chosen"
+            @select="focus"
+            @choose="choose"
+            @action="action"
+            @add="openInsert"
+            @reorder="reorder"
+            @insert="insertAt"
+            @locate="locate"
+            @canvas="returnToCanvas"
+          />
           <Board
+            v-else
             :key="current.id"
             :flow-id="current.id"
             title="开始"
@@ -138,6 +160,7 @@
             :list="current.nodes"
             :vertical="vertical"
             @direction="toggleLayout"
+            @outline="view.outline = true"
             :selected="chosen"
             @choose="choose"
             @action="action"
@@ -214,7 +237,7 @@
             从左侧添加节点。移动卡片只改变位置，拖动端口连线可以调整执行顺序。
           </div>
           <div>
-            点击路径上的加号添加分支步骤。循环体可折叠，在「输出」设置汇总结果。
+            积木视图中可拖动调整顺序，点击行编辑参数，点击加号添加分支步骤。循环体可折叠，在「输出」设置汇总结果。
           </div>
           <div>
             输入类型选择「引用」即可选用上游结果。按 Delete 或退格删除选中节点。
@@ -267,6 +290,9 @@ import { useQuasar } from "quasar";
 import CompactCanvas from "./canvas/CompactCanvas.vue";
 import { walk } from "js/composer/core/document";
 import Palette from "./canvas/Palette.vue";
+import FlowOutline from "./canvas/FlowOutline.vue";
+import { view } from "js/composer/canvas/viewPreferences";
+import { overview } from "js/composer/core/overview";
 import Manager from "./canvas/Manager.vue";
 import Transfer from "./canvas/Transfer.vue";
 import Inspector from "./canvas/Inspector.vue";
@@ -310,6 +336,7 @@ const {
   add,
   insert,
   wire,
+  reorder,
   move,
   erase,
   action,
@@ -322,6 +349,28 @@ const {
   send,
   undo,
 } = useDocument(props, emit);
+const structure = computed(() => overview(flows.value));
+function returnToCanvas() {
+  const selectedRow = structure.value
+    .get(current.value.id)
+    .rows.find((r) => r.id === chosen.value);
+  if (selectedRow) locate(selectedRow);
+  else view.outline = false;
+}
+function locate(row) {
+  for (const { node } of row.path) {
+    const owner = structure.value
+      .get(current.value.id)
+      .rows.find((r) => r.id === node)?.n;
+    if (owner?.folded) owner.folded = false;
+  }
+  choose(row.id, row.path);
+  view.outline = false;
+}
+function insertAt(id, route, key) {
+  choose(id, route);
+  insert(key);
+}
 const newCanvas = ref(false);
 function startCanvas() {
   newCanvas.value = false;

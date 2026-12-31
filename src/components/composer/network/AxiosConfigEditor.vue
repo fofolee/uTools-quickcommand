@@ -2,23 +2,20 @@
   <div class="row q-col-gutter-sm axios-config-editor">
     <!-- 基础配置 -->
     <div class="col-12">
-      <div class="row q-col-gutter-sm">
-        <div class="col-3">
+      <div class="row q-col-gutter-sm items-end">
+        <div class="method-field">
+          <b>请求方法</b>
           <q-select
             v-model="argvs.method"
             :options="methods"
-            label="请求方法"
+            aria-label="请求方法"
             dense
             filled
             emit-value
             map-options
             options-dense
             @update:model-value="updateArgvs('method', $event)"
-          >
-            <template v-slot:prepend>
-              <q-icon name="send" />
-            </template>
-          </q-select>
+          />
         </div>
         <div class="col">
           <VariableInput
@@ -486,6 +483,15 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.method-field {
+  width: 110px;
+}
+.method-field b {
+  display: flex;
+  align-items: center;
+  height: 27px;
+  margin-bottom: 6px;
+}
 .axios-config-editor :deep(.q-tab-panel) {
   overflow: hidden;
 }

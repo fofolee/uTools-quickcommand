@@ -60,7 +60,7 @@ async function main() {
       };
     });
     assert.equal(state.modelsMatch, true);
-    await tab.locator(".settings-trigger").first().click();
+    await tab.locator('.settings-trigger:visible, button[aria-label="设置"]:visible').first().click();
     await tab
       .locator(".settings-drawer nav button")
       .filter({ hasText: "AI 设置" })

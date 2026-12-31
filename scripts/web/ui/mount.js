@@ -10,6 +10,7 @@ const directives = { ClosePopup, Ripple };
 import "quasar/dist/quasar.css";
 import "css/composer.css";
 import "@quasar/extras/material-icons/material-icons.css";
+import QuickCommand from "components/quickcommandUI/QuickCommand.vue";
 import Editor from "components/composer/CommandComposer.vue";
 import { editorRun } from "js/composer/core/trace";
 import { compile } from "js/composer/core/compile";
@@ -86,7 +87,7 @@ const app = createApp({
     };
   },
   render() {
-    return h(
+    const editor = h(
       Editor,
       {
         class: "fixed-full",
@@ -125,8 +126,14 @@ const app = createApp({
           ),
       }
     );
+    return [editor, h(QuickCommand)];
   },
 });
-app.use(Quasar, { config: { iconMapFn }, components, directives, plugins: { Notify, Dialog } });
+app.use(Quasar, {
+  config: { iconMapFn },
+  components,
+  directives,
+  plugins: { Notify, Dialog },
+});
 app.provide(routeLocationKey, { name: "web" });
 app.mount("#q-app");

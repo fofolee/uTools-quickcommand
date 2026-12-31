@@ -97,3 +97,31 @@ export function create(value, flows) {
     });
   return node("task", d.label, { ...common, op, inputs: defaults(d, op) });
 }
+
+export const basicKinds = ["@set", "@log", "@return", "@code"];
+export function categoryPath(n) {
+  if (n.kind === "call") return "调用子流程";
+  if (n.op === "quickcomposer.invoke") return "基础 › 调用已有命令";
+  const builtin = primitives.find((p) => p.value === "@" + n.kind);
+  if (builtin)
+    return (
+      (basicKinds.includes(builtin.value) ? "基础" : "逻辑") +
+      " › " +
+      builtin.label
+    );
+  const def = lookup(n.definition) || lookup(n.op);
+  if (!def) return n.op || "";
+  const category = operations.find((g) => g.commands.includes(def));
+  const sub = def.subCommands?.find((d) => d.value === n.op);
+  return [
+    ...new Set([category?.label, def.label, sub?.label].filter(Boolean)),
+  ].join(" › ");
+}
+
+export function unavailable(value = "") {
+  if (value === "Win自动化" || value.startsWith("quickcomposer.windows."))
+    return !!window.utools?.isMacOS?.();
+  if (value === "Mac自动化" || value.startsWith("quickcomposer.macos."))
+    return !!window.utools?.isWindows?.();
+  return false;
+}

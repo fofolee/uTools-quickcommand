@@ -1,0 +1,254 @@
+{
+  "label": "模拟键盘鼠标操作",
+  "hint": "在主屏中心绕一圈，随后在弹窗中模拟输入",
+  "icon": "mouse",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "task",
+      "label": "记住鼠标原位",
+      "definition": "utools.getCursorScreenPoint",
+      "op": "utools.getCursorScreenPoint",
+      "inputs": [],
+      "output": {
+        "id": "id2",
+        "label": "结果",
+        "symbol": "v_id2"
+      },
+      "note": "记录当前位置，以便画完圆后恢复。只移动指针，不点击。"
+    },
+    {
+      "id": "id3",
+      "kind": "guard",
+      "label": "异常处理",
+      "error": {
+        "id": "id4",
+        "label": "异常信息",
+        "symbol": "v_id4"
+      },
+      "sections": [
+        {
+          "id": "id5",
+          "label": "尝试",
+          "nodes": [
+            {
+              "id": "screen",
+              "kind": "task",
+              "label": "读取主屏幕大小",
+              "definition": "utools.getPrimaryDisplay",
+              "op": "utools.getPrimaryDisplay",
+              "inputs": [],
+              "output": {
+                "id": "screenOut",
+                "label": "主显示器",
+                "symbol": "v_screenOut"
+              },
+              "note": "屏幕坐标以左上角为原点。下一个节点按角度计算圆上的坐标。"
+            },
+            {
+              "id": "points",
+              "label": "计算圆周上的 73 个点",
+              "kind": "code",
+              "input": {
+                "type": "reference",
+                "source": "screenOut",
+                "path": "bounds"
+              },
+              "script": "const { x, y, width, height } = input;\nconst radius = Math.min(width, height) / 5;\n// 每次旋转 5 度，最后一个点回到起点。\nreturn Array.from({ length: 73 }, (_, i) => {\n  const angle = i * Math.PI / 36;\n  return {\n    x: Math.round(x + width / 2 + radius * Math.cos(angle)),\n    y: Math.round(y + height / 2 + radius * Math.sin(angle))\n  };\n});",
+              "output": {
+                "id": "pointsOut",
+                "label": "圆周坐标",
+                "symbol": "v_pointsOut"
+              }
+            },
+            {
+              "id": "circle",
+              "kind": "repeat",
+              "label": "依次移动到每个坐标",
+              "mode": "array",
+              "count": {
+                "type": "literal",
+                "value": 3
+              },
+              "index": {
+                "id": "step",
+                "label": "序号",
+                "symbol": "v_step"
+              },
+              "item": {
+                "id": "point",
+                "label": "当前坐标",
+                "symbol": "v_point"
+              },
+              "limit": 1000,
+              "test": {
+                "left": {
+                  "type": "literal",
+                  "value": true
+                },
+                "operator": "truthy",
+                "right": {
+                  "type": "literal",
+                  "value": ""
+                }
+              },
+              "source": {
+                "type": "reference",
+                "source": "pointsOut",
+                "path": ""
+              },
+              "sections": [
+                {
+                  "id": "body",
+                  "label": "循环体",
+                  "nodes": [
+                    {
+                      "id": "move",
+                      "kind": "task",
+                      "label": "移动鼠标",
+                      "definition": "utools.simulateMouseMove",
+                      "op": "utools.simulateMouseMove",
+                      "inputs": [
+                        {
+                          "type": "reference",
+                          "source": "point",
+                          "path": "x"
+                        },
+                        {
+                          "type": "reference",
+                          "source": "point",
+                          "path": "y"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "pause",
+                      "kind": "task",
+                      "label": "停留 25 毫秒",
+                      "definition": "quickcommand.asyncSleep",
+                      "op": "quickcommand.asyncSleep",
+                      "inputs": [
+                        {
+                          "type": "literal",
+                          "value": 25
+                        }
+                      ],
+                      "wait": "await"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "role": "try"
+        },
+        {
+          "id": "id9",
+          "label": "捕获",
+          "nodes": [
+            {
+              "id": "id10",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "template",
+                "parts": [
+                  "请检查辅助功能权限。错误信息：",
+                  {
+                    "type": "reference",
+                    "source": "id4",
+                    "path": "message"
+                  },
+                  ""
+                ]
+              }
+            }
+          ],
+          "role": "catch"
+        },
+        {
+          "id": "id11",
+          "label": "最终",
+          "nodes": [
+            {
+              "id": "id12",
+              "kind": "task",
+              "label": "回到原位",
+              "definition": "utools.simulateMouseMove",
+              "op": "utools.simulateMouseMove",
+              "inputs": [
+                {
+                  "type": "reference",
+                  "source": "id2",
+                  "path": "x"
+                },
+                {
+                  "type": "reference",
+                  "source": "id2",
+                  "path": "y"
+                }
+              ],
+              "output": {
+                "id": "id13",
+                "label": "结果",
+                "symbol": "v_id13"
+              }
+            }
+          ],
+          "role": "finally"
+        }
+      ],
+      "note": "最终分支无论成功还是失败都会执行，适合恢复现场。"
+    },
+    {
+      "id": "dialog",
+      "kind": "task",
+      "label": "弹出输入框并模拟键入",
+      "definition": "quickcommand.showSystemInputBox",
+      "op": "quickcommand.showSystemInputBox",
+      "inputs": [
+        {
+          "type": "array",
+          "value": [
+            {
+              "type": "object",
+              "value": {
+                "label": {
+                  "type": "literal",
+                  "wrapped": true,
+                  "value": "观察自动输入，也可以修改后点确定"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "literal",
+          "value": "键盘练习"
+        },
+        {
+          "type": "literal",
+          "value": "123"
+        }
+      ],
+      "wait": "await",
+      "output": {
+        "id": "dialogOut",
+        "label": "输入结果",
+        "symbol": "v_dialogOut"
+      },
+      "note": "系统输入框准备好后，逐字模拟输入。只向本弹窗输入，不需要切换应用。"
+    },
+    {
+      "id": "done",
+      "kind": "log",
+      "label": "显示结果",
+      "input": {
+        "type": "reference",
+        "source": "dialogOut",
+        "path": "[0]",
+        "fallback": "已取消输入"
+      }
+    }
+  ]
+}

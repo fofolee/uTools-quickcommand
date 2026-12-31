@@ -1,0 +1,114 @@
+{
+  "label": "检查根分区空间",
+  "platform": "Linux",
+  "icon": "storage",
+  "hint": "执行 df，拆分表头和容量数据",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "guard",
+      "label": "异常处理",
+      "error": {
+        "id": "id2",
+        "label": "异常信息",
+        "symbol": "v_id2"
+      },
+      "sections": [
+        {
+          "id": "id3",
+          "label": "尝试",
+          "nodes": [
+            {
+              "id": "id4",
+              "kind": "task",
+              "label": "查看根分区容量",
+              "definition": "quickcomposer.system.exec",
+              "op": "quickcomposer.system.exec",
+              "inputs": [
+                {
+                  "type": "literal",
+                  "value": "df -hP /"
+                }
+              ],
+              "output": {
+                "id": "id5",
+                "label": "结果",
+                "symbol": "v_id5"
+              },
+              "wait": "await",
+              "note": "只读命令 df -hP / 按易读单位输出容量。将 / 改成 /home 可查看主目录所在分区。"
+            },
+            {
+              "id": "id6",
+              "kind": "task",
+              "label": "拆分表头与数据",
+              "definition": "quickcomposer.data.string.split",
+              "op": "quickcomposer.data.string.split",
+              "inputs": [
+                {
+                  "type": "reference",
+                  "source": "id5",
+                  "path": ""
+                },
+                {
+                  "type": "literal",
+                  "value": "\n"
+                }
+              ],
+              "output": {
+                "id": "id7",
+                "label": "结果",
+                "symbol": "v_id7"
+              }
+            },
+            {
+              "id": "id8",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "reference",
+                "source": "id7",
+                "path": "[0]"
+              }
+            },
+            {
+              "id": "id9",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "reference",
+                "source": "id7",
+                "path": "[1]"
+              }
+            }
+          ],
+          "role": "try"
+        },
+        {
+          "id": "id10",
+          "label": "捕获",
+          "nodes": [
+            {
+              "id": "id11",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "template",
+                "parts": [
+                  "操作失败，请检查准备步骤和系统权限。错误信息：",
+                  {
+                    "type": "reference",
+                    "source": "id2",
+                    "path": "message"
+                  },
+                  ""
+                ]
+              }
+            }
+          ],
+          "role": "catch"
+        }
+      ]
+    }
+  ]
+}

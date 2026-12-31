@@ -1,0 +1,125 @@
+{
+  "label": "网页爬虫",
+  "icon": "travel_explore",
+  "hint": "联网采集书名，失败时用样本",
+  "nodes": [
+    {
+      "id": "id1",
+      "kind": "guard",
+      "label": "获取网页或使用样本",
+      "error": {
+        "id": "id2",
+        "label": "异常信息",
+        "symbol": "v_id2"
+      },
+      "sections": [
+        {
+          "id": "id3",
+          "label": "尝试",
+          "nodes": [
+            {
+              "id": "id4",
+              "kind": "extension",
+              "label": "获取书店首页",
+              "definition": "axios",
+              "op": "axios",
+              "wait": "await",
+              "output": {
+                "id": "id5",
+                "label": "网页响应",
+                "symbol": "v_id5"
+              },
+              "settings": {
+                "argvs": {
+                  "url": {
+                    "__varInputVal__": true,
+                    "value": "https://books.toscrape.com/",
+                    "isString": true
+                  },
+                  "method": "GET",
+                  "headers": {},
+                  "otherHeaders": {},
+                  "params": {},
+                  "data": {},
+                  "auth": {},
+                  "responseType": "text",
+                  "timeout": 6000
+                }
+              },
+              "expression": "axios.get(\"https://books.toscrape.com/\", {\"responseType\":\"text\",\"timeout\":6000})"
+            }
+          ],
+          "role": "try",
+          "yield": {
+            "type": "reference",
+            "source": "id5",
+            "path": "data"
+          }
+        },
+        {
+          "id": "id6",
+          "label": "捕获",
+          "nodes": [
+            {
+              "id": "id7",
+              "kind": "log",
+              "label": "显示消息",
+              "input": {
+                "type": "literal",
+                "value": "网页请求失败，以下书名来自内置样本"
+              }
+            }
+          ],
+          "role": "catch",
+          "yield": {
+            "type": "literal",
+            "value": "<article class=\"product_pod\"><h3><a title=\"海边日记\">海边日记</a></h3></article><article class=\"product_pod\"><h3><a title=\"漫步星空\">漫步星空</a></h3></article><article class=\"product_pod\"><h3><a title=\"城市速写\">城市速写</a></h3></article>"
+          }
+        }
+      ],
+      "output": {
+        "id": "id8",
+        "label": "网页 HTML",
+        "symbol": "v_id8"
+      },
+      "note": "在 uTools 宿主中运行可读取书店首页。独立 Web 画布受浏览器跨域限制，可能使用内置样本。断网再试一次，观察捕获分支如何提供同样格式的 HTML。"
+    },
+    {
+      "id": "id9",
+      "kind": "task",
+      "label": "提取书名",
+      "definition": "quickcomposer.data.htmlParser",
+      "op": "quickcomposer.data.htmlParser",
+      "inputs": [
+        {
+          "type": "reference",
+          "source": "id8",
+          "path": ""
+        },
+        {
+          "type": "literal",
+          "value": "article.product_pod h3 a"
+        },
+        {
+          "type": "literal",
+          "value": "title"
+        }
+      ],
+      "output": {
+        "id": "id10",
+        "label": "结果",
+        "symbol": "v_id10"
+      }
+    },
+    {
+      "id": "id11",
+      "kind": "log",
+      "label": "显示消息",
+      "input": {
+        "type": "reference",
+        "source": "id10",
+        "path": ""
+      }
+    }
+  ]
+}
