@@ -28,37 +28,81 @@ export function layout(
       ...extra,
     });
   }
-  function link(source, target, dashed = false) {
+  function link(source, target, section) {
     edges.push({
       id: JSON.stringify([source, target]),
       source,
       target,
+      sourceHandle: section?.id,
       selectable: false,
       markerEnd: { type: "arrowclosed", color: "#879bb5" },
       style: {
         stroke: "var(--wire)",
         strokeWidth: 2,
-        strokeDasharray: dashed ? "5 4" : undefined,
+        strokeDasharray: section?.role === "catch" ? "5 4" : undefined,
       },
     });
   }
+  function exits(n) {
+    if (n.kind === "repeat" && n.folded) return [];
+    return n.sections || [];
+  }
+  // 末尾分支各自结束。只有同层、外层或 finally 有后续步骤时才需要汇合。
+  const joins = new Set();
+  function markJoins(items, followed = false) {
+    for (const [i, n] of items.entries()) {
+      const sections = exits(n).filter((s) => s.nodes.length);
+      if (!sections.length) continue;
+      const next = followed || i + 1 < items.length;
+      const arms = sections.filter((s) => s.role !== "finally");
+      const merge = next || sections.length > arms.length;
+      if (merge && arms.length > 1) joins.add(n.id);
+      for (const s of sections)
+        markJoins(s.nodes, s.role === "finally" ? next : merge);
+    }
+  }
+  markJoins(list);
+  function heightOf(n) {
+    const count = exits(n).length;
+    const extra = count ? (vertical ? 1 : count) * 26 + 8 : 0;
+    return (
+      (dense ? 52 : 170) + extra + (!dense && n.kind === "repeat" ? 38 : 0)
+    );
+  }
+  function block(n, pos) {
+    put(
+      n.id,
+      "block",
+      pos,
+      {
+        exits: exits(n).map(({ id, label, role, nodes }) => ({
+          id,
+          label,
+          role,
+          count: nodes.length,
+        })),
+        height: heightOf(n),
+      },
+      { draggable: true, selectable: true }
+    );
+  }
   function measure(items) {
     return items.map((n) => {
-      const groups =
-        n.kind === "repeat" && n.folded
-          ? []
-          : (n.sections || []).map((s) => {
-              const children = measure(s.nodes);
-              return {
-                s,
-                children,
-                height: Math.max(row, ...children.map((c) => c.height)),
-              };
-            });
+      const groups = exits(n)
+        .filter((s) => s.nodes.length)
+        .map((s) => {
+          const children = measure(s.nodes);
+          return {
+            s,
+            children,
+            height: Math.max(row, ...children.map((c) => c.height)),
+          };
+        });
       const final = groups.find((g) => g.s.role === "finally");
       const arms = groups.filter((g) => g !== final);
       const height = Math.max(
         row,
+        vertical ? 0 : heightOf(n) + 36,
         arms.reduce((sum, g) => sum + g.height, 0),
         final?.height || 0
       );
@@ -70,58 +114,56 @@ export function layout(
       };
     });
   }
-  // 循环卡片比一般节点多一行折叠按钮，汇总输出另占一行。
-  const loopHeight = (n) => (dense ? 64 : n.output ? 178 : 140);
-  function place(items, path, x, y, source) {
+  function place(items, path, x, y, source, section) {
     for (const [i, { n, arms, final, height }] of items.entries()) {
       const offset = (vertical ? n.verticalOffset : n.offset) || {
         x: 0,
         y: 0,
       };
       const first = nodes.length;
-      const origin = position(
-        x,
-        y,
-        width / 2,
-        n.kind === "repeat" ? loopHeight(n) / 2 : dense ? 26 : 50
-      );
+      const origin = position(x, y, width / 2, heightOf(n) / 2);
       const pos =
         !vertical && !path.length && n.position
           ? { ...n.position }
           : { x: origin.x + offset.x, y: origin.y + offset.y };
       entries.set(n.id, { n, path, i, order: entries.size + 1 });
-      put(n.id, "block", pos, {}, { draggable: true, selectable: true });
-      link(source, n.id);
+      block(n, pos);
+      link(source, n.id, i === 0 ? section : undefined);
       source = n.id;
       const left = x;
-      x += step;
-      function lane(g, cy, from) {
+      x += vertical ? Math.max(step, heightOf(n) + 68) : step;
+      function branch(g, cy, from) {
         const { s, children } = g;
         const route = [...path, { node: n.id, section: s.id }];
-        put(s.id, "lane", position(x, cy, 62, 19), {
-          label: s.label,
-          path: route,
-          owner: n.id,
-          role: s.role,
-        });
-        link(from, s.id, s.role === "catch");
-        return place(children, route, x + (vertical ? 106 : 182), cy, s.id);
+        return place(
+          children,
+          route,
+          x,
+          cy,
+          from,
+          from === n.id && s.role !== "finally" ? s : undefined
+        );
       }
-      if (arms.length) {
+      if (exits(n).length) {
         const total = arms.reduce((h, g) => h + g.height, 0);
         let top = y - total / 2;
         const tails = arms.map((g) => {
-          const out = lane(g, top + g.height / 2, n.id);
+          const out = branch(g, top + g.height / 2, n.id);
           top += g.height;
           return out;
         });
-        x = Math.max(...tails.map((t) => t.x)) - 18;
-        source = "join:" + n.id;
-        put(source, "join", position(x, y, 15, 15), { owner: n.id, path });
-        tails.forEach((t) => link(t.source, source));
-        x += 110;
+        if (tails.length) {
+          x = Math.max(...tails.map((t) => t.x));
+          source = tails[0].source;
+        }
+        if (joins.has(n.id)) {
+          source = "join:" + n.id;
+          put(source, "join", position(x, y, 15, 15), { owner: n.id, path });
+          tails.forEach((t) => link(t.source, source));
+          x += 94;
+        }
         if (final) {
-          const out = lane(final, y, source);
+          const out = branch(final, y, source);
           x = out.x;
           source = out.source;
         }
@@ -142,13 +184,10 @@ export function layout(
               p.y += dy;
             }
             if (child.type !== "block" && child.type !== "frame") continue;
-            const item = entries.get(child.id)?.n;
-            const h =
-              item?.kind === "repeat" ? loopHeight(item) : dense ? 52 : 140;
             minX = Math.min(minX, p.x - pad);
             minY = Math.min(minY, p.y - pad);
             maxX = Math.max(maxX, p.x + (child.data.width || width) + pad);
-            maxY = Math.max(maxY, p.y + (child.data.height || h) + pad);
+            maxY = Math.max(maxY, p.y + child.data.height + pad);
           }
           put(
             "frame:" + n.id,
@@ -179,14 +218,17 @@ export function layout(
     const sizes = {
       block: dense ? [172, 52] : [242, 170],
       start: dense ? [172, 52] : [168, 86],
-      lane: [124, 38],
+
       join: [30, 30],
     };
     function cell(node) {
-      const [w, h] = sizes[node.type];
+      const [w, baseHeight] = sizes[node.type];
+      const h = node.data.height || baseHeight;
       const length =
         dense && node.type === "block"
-          ? pitch
+          ? vertical
+            ? h + 72
+            : pitch
           : (vertical ? h : w) +
             (node.type === "block" ? (vertical ? 94 : 80) : 72);
       node.position = position(0, 0, w / 2, h / 2);
@@ -194,7 +236,7 @@ export function layout(
         first: node,
         last: node,
         length,
-        breadth: band,
+        breadth: vertical ? band : Math.max(band, h + 48),
         members: [node],
       };
     }
@@ -204,37 +246,30 @@ export function layout(
         node.position.y += vertical ? along : across;
       }
     }
-    function connect(a, b, wrap = false, dashed = false) {
-      link(a.id, b.id, dashed);
+    function connect(a, b, wrap = false, section) {
+      link(a.id, b.id, section);
       const edge = edges.at(-1);
       if (wrap) {
         a.data.outlet = vertical ? "right" : "bottom";
         b.data.inlet = vertical ? "left" : "top";
       }
       if (b.type === "join" && !wrap) edge.type = "merge";
-      else if (
-        wrap ||
-        a.type === "lane" ||
-        b.type === "lane" ||
-        a.type === "join"
-      )
-        edge.type = "smoothstep";
+      else if (wrap || a.type === "join") edge.type = "smoothstep";
     }
     function sequence(first, items, path, budget) {
-      const box = cell(first);
+      const box = first ? cell(first) : { length: 0, breadth: 0, members: [] };
       let cursor = box.length,
         line = 0;
       for (const [i, n] of items.entries()) {
         const child = group(n, i, path, budget);
-        const wrap =
-          cursor + child.length > budget &&
-          !(box.last === first && first.type === "lane");
+        const wrap = !!box.last && cursor + child.length > budget;
         if (wrap) {
           cursor = 0;
           line = box.breadth;
         }
         shift(child, cursor, line);
-        connect(box.last, child.first, wrap);
+        if (box.last) connect(box.last, child.first, wrap);
+        else box.first = child.first;
         box.members.push(...child.members);
         box.last = child.last;
         cursor += child.length;
@@ -245,47 +280,44 @@ export function layout(
     }
     function group(n, i, path, budget) {
       entries.set(n.id, { n, path, i, order: entries.size + 1 });
-      put(n.id, "block", {}, {}, { draggable: true, selectable: true });
+      block(n, {});
       const box = cell(nodes.at(-1));
-      const sections = n.sections || [];
-      if (!sections.length || (n.kind === "repeat" && n.folded)) return box;
-      const joinSpace = 102;
+      const sections = exits(n);
+      if (!sections.length) return box;
+      const head = box.length;
       const bodyBudget = Math.max(
-        2 * pitch + (vertical ? 110 : 196),
-        budget - pitch - joinSpace
+        2 * pitch,
+        budget - head - (joins.has(n.id) ? 102 : 0)
       );
       let depth = 0;
       const ends = [];
       function branch(s) {
         const route = [...path, { node: n.id, section: s.id }];
-        put(
-          s.id,
-          "lane",
-          {},
-          { label: s.label, path: route, owner: n.id, role: s.role }
-        );
-        return sequence(nodes.at(-1), s.nodes, route, bodyBudget);
+        return sequence(null, s.nodes, route, bodyBudget);
       }
       for (const s of sections) {
-        if (s.role === "finally") continue;
+        if (s.role === "finally" || !s.nodes.length) continue;
         const arm = branch(s);
-        shift(arm, pitch, depth);
-        connect(box.first, arm.first, false, s.role === "catch");
+        shift(arm, head, depth);
+        connect(box.first, arm.first, false, s);
         box.members.push(...arm.members);
-        box.length = Math.max(box.length, pitch + arm.length);
+        box.length = Math.max(box.length, head + arm.length);
         depth += arm.breadth;
         ends.push(arm.last);
       }
-      box.breadth = Math.max(band, depth);
-      put("join:" + n.id, "join", {}, { owner: n.id, path });
-      const join = cell(nodes.at(-1));
-      shift(join, box.length, box.breadth - band);
-      for (const end of ends) connect(end, join.first);
-      box.members.push(join.first);
-      box.last = join.first;
-      box.length += join.length;
+      box.breadth = Math.max(box.breadth, depth);
+      if (ends.length === 1) box.last = ends[0];
+      if (joins.has(n.id)) {
+        put("join:" + n.id, "join", {}, { owner: n.id, path });
+        const join = cell(nodes.at(-1));
+        shift(join, box.length, box.breadth - band);
+        for (const end of ends) connect(end, join.first);
+        box.members.push(join.first);
+        box.last = join.first;
+        box.length += join.length;
+      }
       const final = sections.find((s) => s.role === "finally");
-      if (final) {
+      if (final?.nodes.length) {
         const tail = branch(final);
         const wrap = box.length + tail.length > budget;
         shift(tail, wrap ? 0 : box.length, wrap ? box.breadth : 0);
@@ -333,12 +365,10 @@ export function layout(
         const [w, h] = frame
           ? [frame.data.width, frame.data.height]
           : sizes[node.type];
-        const loopExtra =
-          !dense && entries.get(node.id)?.n.kind === "repeat" ? 38 : 0;
         left = Math.min(left, x - 18);
         top = Math.min(top, y - 18);
         right = Math.max(right, x + w + 18);
-        bottom = Math.max(bottom, y + h + loopExtra + 18);
+        bottom = Math.max(bottom, y + (node.data.height || h) + 18);
       }
       put(
         "frame:" + id,

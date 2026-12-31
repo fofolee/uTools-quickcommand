@@ -4,6 +4,7 @@ import { computed, ref, provide, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
 import {
   flow,
+  id,
   scope,
   copy,
   walk,
@@ -106,6 +107,48 @@ export function useDocument(props, emit) {
     future.value = [];
     warning.value = "";
   }
+  // 备注属于流程文档，独立于可执行节点和端口。
+  const notes = computed(() => current.value.notes || []);
+  const newNote = ref(null);
+  const noteLayout = computed(() =>
+    [
+      vertical.value ? "vertical" : "horizontal",
+      view.dense ? "dense" : "normal",
+      view.auto ? "auto" : "manual",
+    ].join("-")
+  );
+  function createNote(position) {
+    remember();
+    const positions = position ? { [noteLayout.value]: position } : {};
+    const note = { id: id(), text: "", positions };
+    (current.value.notes ||= []).push(note);
+    newNote.value = note.id;
+  }
+  function moveNote(key, { x, y }) {
+    const note = notes.value.find((n) => n.id === key);
+    if (!note) return;
+    remember();
+    note.positions[noteLayout.value] = { x, y };
+  }
+  function editNote(key, text, first) {
+    const note = notes.value.find((n) => n.id === key);
+    if (!note) return;
+    if (first) remember();
+    note.text = text;
+  }
+  function deleteNote(key) {
+    remember();
+    current.value.notes = notes.value.filter((n) => n.id !== key);
+  }
+  provide("flowNotes", {
+    notes,
+    noteLayout,
+    newNote,
+    createNote,
+    moveNote,
+    deleteNote,
+    editNote,
+  });
   function undo(redo = false) {
     const from = redo ? future : history,
       to = redo ? history : future;

@@ -438,17 +438,10 @@ for (const [argvs, code, expected] of [
     graph.entries.get(log.id).path.map((p) => p.node),
     [repeat.id, branch.id]
   );
-  assert.ok(
-    graph.edges.some(
-      (e) =>
-        e.source === "join:" + guard.id && e.target === guard.sections[2].id
-    )
-  );
-  assert.ok(
-    graph.edges.some(
-      (e) => e.source === guard.id && e.target === guard.sections[1].id
-    )
-  );
+  assert(!graph.nodes.some(n => n.type === "lane"));
+  assert.deepEqual(graph.nodes.find(n => n.id === guard.id).data.exits.map(s => s.id), guard.sections.map(s => s.id));
+  assert(graph.edges.some(e => e.source === branch.id &&
+    e.sourceHandle === branch.sections[0].id && e.target === log.id));
   const flows = [{ ...flow(), nodes }];
   const code = generateFlowsCode(flows);
   repeat.folded = true;
@@ -526,7 +519,7 @@ for (const [argvs, code, expected] of [
   assert.equal(at(a.id).y, at(b.id).y);
   assert.ok(at(a.id).x + 242 < at(b.id).x);
   assert.ok(at(loop.id).y < at(branch.id).y && at(branch.id).y < at(a.id).y);
-  assert.ok(at("join:" + loop.id).y < at(nodes[1].id).y);
+  assert.ok(at("join:" + branch.id).y < at(nodes[1].id).y);
   const task = node("task", "测试", {
     op: "example.transform",
     inputs: [literal("输入内容"), literal(0)],

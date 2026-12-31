@@ -1106,6 +1106,25 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
 }
 {
   const { layout } = await import("../src/js/composer/core/layout.js");
+  const { nodes: bili } = examples.flatMap((group) => group.items)
+    .find((item) => item.label === "B 站视频评论 AI 分析（CDP）").build();
+  for (const vertical of [false, true]) {
+    for (const capacity of [0, 5]) {
+      for (const dense of [false, true]) {
+        const draw = (list) => layout(list, vertical, capacity, new Map(), dense);
+        const graph = draw(bili);
+        assert(!graph.nodes.some((n) => n.type === "join"));
+        const leaves = graph.nodes.filter((n) => !graph.edges.some((e) => e.source === n.id));
+        assert.equal(leaves.length, 5);
+        assert(leaves.every((n) => graph.entries.get(n.id).n.kind === "log"));
+        const after = doc.control("log");
+        const continued = draw([...bili, after]);
+        assert(continued.edges.some((e) => e.target === after.id));
+        for (const leaf of leaves)
+          assert(continued.edges.some((e) => e.source === leaf.id));
+      }
+    }
+  }
   const items = Array.from({ length: 18 }, (_, i) => ({
     id: "node" + i,
     offset: { x: 650, y: -30 },
@@ -1131,6 +1150,9 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
     guard.sections[0].nodes.push(inner);
     inner.sections[0].nodes.push(...clean);
     const adjusted = new Map([[loop.id, {x: 27, y: -50}], [clean[2].id, {x: -120, y: 40}]]);
+    const caught = doc.control("log"), last = doc.control("log");
+    guard.sections[1].nodes.push(caught);
+    guard.sections[2].nodes.push(last);
     const graph = layout([loop], vertical, 4, adjusted);
     const byId = new Map(graph.nodes.map(n => [n.id, n]));
     const frame = byId.get("frame:" + loop.id);
@@ -1144,9 +1166,10 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
         assert(y + 170 <= box.position.y + box.data.height);
       }
     }
-    const [attempt, caught, last] = guard.sections.map(s => byId.get(s.id));
+    assert(!graph.nodes.some(n => n.type === "lane"));
     const cross = vertical ? "x" : "y";
-    assert(attempt.position[cross] < caught.position[cross]);
+    assert(byId.get(inner.id).position[cross] < byId.get(caught.id).position[cross]);
+    assert(graph.edges.some(e => e.source === guard.id && e.sourceHandle === guard.sections[1].id && e.target === caught.id));
     assert(graph.edges.some(e => e.source === "join:" + guard.id && e.target === last.id));
     inner.folded = true;
     assert.equal(layout([loop], vertical, 4).nodes.filter(n => n.type === "frame").length, 1);

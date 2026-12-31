@@ -186,8 +186,9 @@ async function checkExamples(browser) {
     const block = (name) => page.locator(".vue-flow__node-block article").filter({ hasText: name }).first();
     const guard = block("异常处理");
     await guard.hover();
+    assert.equal(await page.locator(".vue-flow__node-join").count(), 0);
     const tools = await guard.locator(".tools").boundingBox();
-    const add = await guard.locator(".insert").boundingBox();
+    const add = await guard.locator(".after-control").boundingBox();
     assert.ok(tools.x + tools.width <= add.x || tools.y + tools.height <= add.y);
     const first = block("搜索关键词");
     const before = await first.boundingBox();
@@ -211,6 +212,8 @@ async function checkExamples(browser) {
     await page.locator(".loop-frame").waitFor();
     await page.locator(".dock button").filter({ hasText: "积木视图" }).click();
     const tree = page.locator(".outline.editable");
+    assert.equal(await tree.locator(".step").count(), 7);
+    assert.equal(await tree.locator(".node .branches .exit").count(), 5);
     const compact = tree.locator("header button").filter({hasText:"紧凑模式"});
     const row = tree.locator(".node").first();
     const height = (await row.boundingBox()).height;
@@ -303,6 +306,57 @@ async function checkExamples(browser) {
       console.log("应用选取、控件下钻、搜索和无名称输入框回填通过");
     }
     console.log("示例拖动、悬浮操作、积木视图定位、JSON 编辑和 HTTP 对齐通过");
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkNotes(browser) {
+  const page = await browser.newPage({ viewport: { width: 1420, height: 820 } });
+  try {
+    await page.goto(origin + "/?offline&canvas");
+    await page.getByLabel("试用逻辑控制").click();
+    await page.locator(".loop-frame").waitFor();
+    assert.equal(await page.locator(".vue-flow__node-lane").count(), 0);
+    await page.getByLabel("在否则中添加").click();
+    await page.locator(".palette.popup .op").filter({hasText:"显示消息"}).first().click();
+    await page.getByLabel("关闭设置").click();
+    await page.getByLabel("撤销结构操作").click();
+    const toggle = (name) => page.locator(".dock button, .outline header button")
+      .filter({hasText: name}).click();
+    await toggle("全览");
+    await page.waitForTimeout(450);
+    const edges = page.locator(".vue-flow__edge");
+    const count = await edges.count();
+    const fields = page.getByLabel("备注内容");
+    for (const text of ["第一张", "第二张"]) {
+      await page.getByLabel("添加备注").click();
+      await fields.last().fill(text);
+    }
+    assert.equal(await fields.count(), 2);
+    assert.equal(await edges.count(), count);
+    const first = page.locator(".flow-note").first();
+    const before = await first.boundingBox();
+    await page.mouse.move(before.x+25,before.y+10);
+    await page.mouse.down();
+    await page.mouse.move(before.x-65,before.y+42,{steps:10});
+    await page.mouse.up();
+    assert.ok((await first.boundingBox()).x < before.x-60);
+    await page.locator(".top button").filter({ hasText: "保存" }).click();
+    await page.getByText("已保存到此浏览器", {exact:true}).waitFor();
+    await page.reload();
+    await fields.last().waitFor();
+    assert.deepEqual(await fields.evaluateAll(items=>items.map(n=>n.value)), ["第一张","第二张"]);
+    await page.locator(".top .primary").click();
+    await page.waitForFunction(() => document.querySelector("output").textContent.includes("85 分"));
+    await toggle("积木视图");
+    await page.getByLabel("删除备注").first().click();
+    assert.equal(await fields.first().inputValue(),"第二张");
+    await page.getByLabel("撤销结构操作").click();
+    await toggle("返回画布");
+    await fields.first().waitFor();
+    assert.equal(await fields.count(), 2);
+    console.log("分支内添加、独立备注拖动、保存重开、跨视图删除和撤销通过");
   } finally {
     await page.close();
   }
@@ -867,6 +921,7 @@ async function main() {
     ]);
     assert.equal(counter.n, 11);
     await checkExamples(browser);
+    await checkNotes(browser);
     await checkCanvas(browser);
     await require("./webRecorder.cjs")(browser);
     await require("./webCanvasAgent.cjs")(browser, origin);

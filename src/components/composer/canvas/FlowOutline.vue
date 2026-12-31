@@ -19,6 +19,14 @@
       <button
         v-if="editable"
         class="line filter"
+        aria-label="添加备注"
+        @click="createNote()"
+      >
+        <q-icon name="sticky_note_2" />备注
+      </button>
+      <button
+        v-if="editable"
+        class="line filter"
         :class="{ on: view.dense }"
         :aria-pressed="view.dense"
         @click="view.dense = !view.dense"
@@ -35,6 +43,9 @@
       </button>
     </header>
     <div class="tree" ref="tree">
+      <div v-if="editable && notes.length" class="note-list">
+        <FlowNote v-for="note in notes" :key="note.id" :note="note" />
+      </div>
       <div
         class="line end"
         :class="{ landing: over === 'start' }"
@@ -61,7 +72,6 @@
             r.id === step?.id ||
             !only ||
             r.ports?.length ||
-            r.section ||
             r.n?.sections ||
             r.target ||
             r.n?.kind === 'return'
@@ -69,7 +79,7 @@
           class="step"
           :data-id="r.id"
           @dragover="dragOver($event, r.id)"
-          @drop="drop($event, r.section ? 'start' : r.id, r.path)"
+          @drop="drop($event, r.id, r.path)"
           :class="{
             muted: r.disabled,
             'platform-muted': unavailable(r.n?.op || r.n?.definition),
@@ -92,25 +102,7 @@
             :style="{ left: level * 22 + 'px' }"
             aria-hidden="true"
           />
-          <div v-if="r.section" class="line route">
-            <button
-              v-if="editable"
-              class="jump"
-              :aria-label="'在' + r.section.label + '中添加'"
-              @click="add($event, r)"
-            >
-              <q-icon name="add" />
-            </button>
-            <q-icon
-              :name="
-                r.section.role === 'catch'
-                  ? 'warning_amber'
-                  : 'subdirectory_arrow_right'
-              "
-            />{{ r.section.label
-            }}<small v-if="!r.section.nodes.length">暂无步骤</small>
-          </div>
-          <div v-else class="node" @click="choose(r)">
+          <div class="node" @click="choose(r)">
             <div v-if="editable" class="line tools" @click.stop>
               <Actions :n="r.n" @action="act(r, $event)" />
               <button
@@ -151,6 +143,12 @@
                   />
                 </button>
               </template>
+              <span
+                v-if="r.parentSection"
+                class="route ellipsis"
+                :title="r.parentSection.label"
+                >{{ r.parentSection.label }}</span
+              >
               <span class="badge" :style="{ background: color(r.n) }"
                 ><q-icon :name="nodeIcon(r.n)"
               /></span>
@@ -190,6 +188,33 @@
                   "查看 " + r.target.label
                 }}</q-tooltip>
               </button>
+              <div
+                v-if="r.n.sections?.length && !folded.has(r.id)"
+                class="branches"
+              >
+                <button
+                  v-for="s in r.n.sections"
+                  :key="s.id"
+                  class="line exit"
+                  :class="{
+                    landing: over === s.id,
+                    traced: lanes?.has(s.id),
+                    activeExit:
+                      step?.section === s.id || step?.sections?.includes(s.id),
+                  }"
+                  :aria-label="'在' + s.label + '中添加'"
+                  :title="s.label + ' · ' + s.nodes.length + ' 步'"
+                  :disabled="!editable"
+                  @click.stop="
+                    emit('add', 'start', branchPath(r, s), $event.currentTarget)
+                  "
+                  @dragover.stop="dragOver($event, s.id)"
+                  @drop.stop="drop($event, 'start', branchPath(r, s))"
+                >
+                  <span class="ellipsis">{{ s.label }}</span
+                  ><q-icon v-if="editable" name="add" />
+                </button>
+              </div>
               <div class="ports" v-if="r.ports.length">
                 <span v-for="p in r.ports" :key="p.id" class="line port">
                   <q-icon :name="outputIcon(r.n, p)" /><b class="ellipsis">{{
@@ -246,6 +271,7 @@
 import { unavailable } from "js/composer/catalog";
 import { ref, watchPostEffect, computed, inject, watch } from "vue";
 import { view } from "js/composer/canvas/viewPreferences";
+import FlowNote from "./FlowNote.vue";
 import Actions from "./Actions.vue";
 import {
   nodeIcon,
@@ -275,7 +301,8 @@ const emit = defineEmits([
   "insert",
   "reorder",
 ]);
-const { records } = inject("trace", {});
+const { records, lanes } = inject("trace", {});
+const { notes, createNote } = inject("flowNotes", {});
 const folded = ref(new Set());
 watch(
   () => props.step?.id,
@@ -286,13 +313,26 @@ watch(
   },
   { immediate: true }
 );
-const rows = computed(() =>
-  props.editable
-    ? props.info.rows.filter(
-        (r) => !r.path.some((p) => folded.value.has(p.node))
-      )
-    : props.info.rows
-);
+const rows = computed(() => {
+  const sections = new Map();
+  const result = [];
+  for (const row of props.info.rows) {
+    if (row.section) {
+      sections.set(row.id, row.section);
+      continue;
+    }
+    if (props.editable && row.path.some((p) => folded.value.has(p.node)))
+      continue;
+    result.push({
+      ...row,
+      parentSection: sections.get(row.path.at(-1)?.section),
+    });
+  }
+  return result;
+});
+function branchPath(row, section) {
+  return [...row.path, { node: row.id, section: section.id }];
+}
 function choose(r) {
   if (props.editable) emit("choose", r.id, r.path);
 }
@@ -301,7 +341,7 @@ function act(r, key) {
   emit("action", key);
 }
 function add(event, r) {
-  emit("add", r.section ? "start" : r.id, r.path, event.currentTarget);
+  emit("add", r.id, r.path, event.currentTarget);
 }
 function toggle(r) {
   if (!folded.value.delete(r.id)) {
@@ -378,13 +418,6 @@ const { subtitle } = useNodePreview(
   cursor: pointer;
   padding: 8px;
   min-width: 360px;
-}
-.editable .step.selected .node {
-  border-color: var(--blue);
-  background: var(--wash);
-}
-.editable .node:hover {
-  border-color: var(--blue);
 }
 .editable .node .row-name {
   max-width: 100%;
@@ -532,6 +565,8 @@ header > i,
   border-top: 1px solid var(--wire);
 }
 .route {
+  flex: none;
+  max-width: 100px;
   font-size: 12px;
   font-weight: 600;
   padding-left: 4px;
@@ -552,8 +587,7 @@ header > i,
 .executing .route {
   color: #d98711;
 }
-.executing .node,
-.executing .route {
+.executing .node {
   box-shadow: inset 0 0 0 2px #e59018;
   border-radius: 8px;
 }
@@ -631,5 +665,77 @@ header > i,
   max-width: 32%;
   padding: 2px 5px;
   font-size: 12px;
+}
+.note-list {
+  display: flex;
+  gap: 12px;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+.branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 45%;
+}
+.node .branches .exit {
+  gap: 2px;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  color: var(--blue);
+  font-weight: 600;
+  border-radius: 6px;
+}
+.node .branches .exit:hover,
+.node .branches .traced {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--wire);
+}
+.node .branches .activeExit {
+  color: #cf8214;
+}
+.editable .node {
+  background: color-mix(in srgb, var(--base) 22%, transparent);
+  border-color: transparent;
+  border-bottom-color: var(--edge);
+}
+.editable .node:hover {
+  background: color-mix(in srgb, var(--base) 55%, transparent);
+}
+.editable .step.selected .node {
+  background: color-mix(in srgb, var(--blue) 13%, var(--paper));
+  border-color: var(--wire);
+}
+.editable .tree {
+  flex: 1;
+  background: color-mix(in srgb, var(--base) 24%, transparent);
+}
+@container (max-width: 610px) {
+  .editable header {
+    padding: 7px 10px;
+    gap: 4px;
+  }
+  .editable header > small,
+  .editable header > i {
+    display: none;
+  }
+  .editable header button {
+    padding-inline: 6px;
+  }
+  .editable .text {
+    min-width: 92px;
+  }
+  .editable .node > .line:not(.tools) {
+    flex-wrap: wrap;
+  }
+  .branches {
+    max-width: 100%;
+    margin-left: auto;
+  }
+}
+@container (max-width: 450px) {
+  .editable header > b {
+    display: none;
+  }
 }
 </style>

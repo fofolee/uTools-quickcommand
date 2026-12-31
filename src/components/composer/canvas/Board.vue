@@ -18,7 +18,7 @@
       :edges-updatable="false"
       @pane-ready="center(view.auto)"
       @move-end="onMoveEnd"
-      @node-click="choose($event.node.id)"
+      @node-click="$event.node.type === 'block' && choose($event.node.id)"
       @pane-click="choose(null)"
       @node-drag-stop="move"
       @connect="wire"
@@ -35,6 +35,7 @@
           v-if="entries.has(id)"
           :class="{
             active: selected === id,
+            folded: item(id).folded,
             muted: item(id).disabled,
             'platform-muted': unavailable(item(id).op || item(id).definition),
             executing: currentStep === id,
@@ -73,6 +74,14 @@
                 ? "停用"
                 : String(entries.get(id).order).padStart(2, "0")
             }}</small>
+            <button
+              v-if="data.exits.length"
+              class="nodrag after-control"
+              :aria-label="'在' + item(id).label + '后添加'"
+              @click.stop="add(id, $event)"
+            >
+              <q-icon name="add" /><q-tooltip>在整个控制块之后添加</q-tooltip>
+            </button>
           </div>
           <small class="path-label ellipsis" :title="categoryPath(item(id))">{{
             categoryPath(item(id))
@@ -99,14 +108,44 @@
               · {{ item(id).fields.length }} 个字段</span
             >
           </div>
+          <div v-if="data.exits.length" class="exits">
+            <div class="exit" v-for="section in data.exits" :key="section.id">
+              <button
+                class="nodrag branch"
+                :class="{
+                  chosen: activeGroup === section.id,
+                  traversed: lanes.has(section.id),
+                  executing: currentLanes.has(section.id),
+                  catch: section.role === 'catch',
+                }"
+                :aria-label="'在' + section.label + '中添加'"
+                @click.stop="addBranch(id, section, $event)"
+              >
+                <span class="ellipsis">{{ section.label }}</span
+                ><q-icon name="add" />
+                <q-tooltip :delay="350"
+                  >在{{ section.label }}中添加步骤</q-tooltip
+                >
+              </button>
+              <Handle
+                v-if="section.count && section.role !== 'finally'"
+                type="source"
+                :id="section.id"
+                :connectable="false"
+                :position="vertical ? Position.Bottom : Position.Right"
+              />
+            </div>
+          </div>
           <Actions class="tools" :n="item(id)" @action="action(id, $event)" />
           <Handle
+            v-if="!data.exits.some((s) => s.count && s.role !== 'finally')"
             type="source"
             :position="
               data.outlet || (vertical ? Position.Bottom : Position.Right)
             "
           />
           <button
+            v-if="!data.exits.length"
             class="nodrag insert"
             :data-side="data.outlet || (vertical ? 'bottom' : 'right')"
             aria-label="在此插入"
@@ -117,43 +156,8 @@
           </button>
         </article>
       </template>
-      <template #node-lane="{ id, data }">
-        <Handle
-          type="target"
-          :connectable="false"
-          :position="data.inlet || (vertical ? Position.Top : Position.Left)"
-        />
-        <button
-          :class="[
-            'lane-pill',
-            'nodrag',
-            data.role,
-            {
-              chosen: activeGroup === id,
-              traversed: lanes.has(id),
-              executing: currentLanes.has(id),
-            },
-          ]"
-          @click.stop="emit('add', 'start', data.path, $event.currentTarget)"
-        >
-          <q-icon
-            :name="
-              data.role === 'catch'
-                ? 'warning_amber'
-                : 'subdirectory_arrow_right'
-            "
-          />{{ data.label }}<q-icon name="add" />
-          <q-tooltip :delay="350">{{
-            "在" + data.label + "中添加步骤"
-          }}</q-tooltip>
-        </button>
-        <Handle
-          type="source"
-          :connectable="false"
-          :position="
-            data.outlet || (vertical ? Position.Bottom : Position.Right)
-          "
-        />
+      <template #node-note="{ data }">
+        <FlowNote :note="data.note" />
       </template>
       <template #node-join="{ data }">
         <Handle
@@ -210,7 +214,7 @@
         </article>
       </template>
     </VueFlow>
-    <div v-if="!list.length" ref="welcome" class="welcome">
+    <div v-if="!list.length && !notes.length" ref="welcome" class="welcome">
       <b>从左侧添加节点，或试用案例</b>
       <div class="examples">
         <section v-for="group in examples" :key="group.label">
@@ -292,6 +296,9 @@
       >
         <q-icon name="density_small" />紧凑模式
       </button>
+      <button @click="addNote" aria-label="添加备注">
+        <q-icon name="sticky_note_2" />备注
+      </button>
       <button @click="emit('outline')">
         <q-icon name="account_tree" />积木视图
       </button>
@@ -303,6 +310,7 @@ import { unavailable, categoryPath } from "js/composer/catalog";
 import { view } from "js/composer/canvas/viewPreferences";
 import Actions from "./Actions.vue";
 import { examples } from "js/composer/examples";
+import FlowNote from "./FlowNote.vue";
 import NodeName from "./NodeName.vue";
 import { walk } from "js/composer/core/document";
 import { layout } from "js/composer/core/layout";
@@ -323,6 +331,7 @@ import {
   useVueFlow,
 } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
+const { notes, noteLayout, createNote, moveNote } = inject("flowNotes");
 const { records, lanes, running } = inject("trace");
 const props = defineProps({
   title: String,
@@ -400,7 +409,33 @@ const graph = computed(() =>
     )
   ),
   entries = computed(() => graph.value.entries),
-  nodes = computed(() => graph.value.nodes),
+  nodes = computed(() => {
+    const result = [...graph.value.nodes];
+    // 其他布局尚未摆放的备注，优先排在起点旁边的空白处。
+    for (const note of notes.value) {
+      let position = note.positions[noteLayout.value];
+      if (!position) {
+        position = {
+          x: props.vertical ? -344 : 0,
+          y: props.vertical ? 0 : -260,
+        };
+        while (!freeSpace(position, result)) {
+          if (props.vertical) position.y += 164;
+          else position.x += 244;
+        }
+      }
+      result.push({
+        id: note.id,
+        type: "note",
+        position: { ...position },
+        data: { note },
+        draggable: true,
+        selectable: false,
+        zIndex: 3,
+      });
+    }
+    return result;
+  }),
   edges = computed(() => graph.value.edges);
 const currentStep = computed(() => {
   const step = running.value;
@@ -429,6 +464,37 @@ const item = (id) => entries.value.get(id).n;
 function rename(id, name) {
   item(id).label = name;
 }
+function addBranch(id, section, event) {
+  const path = [
+    ...entries.value.get(id).path,
+    { node: id, section: section.id },
+  ];
+  emit("add", "start", path, event.currentTarget);
+}
+function freeSpace(p, items) {
+  return items.every((n) => {
+    if (n.type === "frame") return true;
+    const { x, y } = n.position;
+    return (
+      p.x + 236 < x ||
+      p.y + 158 < y ||
+      p.x > x + 258 ||
+      p.y > y + (n.data.height || 144) + 14
+    );
+  });
+}
+function addNote() {
+  const el = area.value;
+  const zoom = viewport.value.zoom;
+  for (let y = 24; y < el.clientHeight - 144 * zoom - 66; y += 48)
+    for (let x = el.clientWidth - 220 * zoom - 24; x > 0; x -= 60) {
+      const pos = project({ x, y });
+      if (freeSpace(pos, nodes.value)) return createNote(pos);
+    }
+  const pos = project({ x: el.clientWidth / 2, y: el.clientHeight / 2 });
+  const offset = (notes.value.length % 5) * 18;
+  createNote({ x: pos.x - 110 + offset, y: pos.y - 70 + offset });
+}
 function add(id, event) {
   emit("add", id, entries.value.get(id)?.path || [], event.currentTarget);
 }
@@ -455,6 +521,10 @@ function move({ nodes: changed }) {
   for (const n of changed) {
     const base = nodes.value.find((x) => x.id === n.id);
     if (!base?.draggable) continue;
+    if (base.type === "note") {
+      moveNote(n.id, n.position);
+      continue;
+    }
     const dx = n.position.x - base.position.x,
       dy = n.position.y - base.position.y;
     if (capacity.value) {
@@ -511,12 +581,16 @@ function actualSize() {
   if (focus) focusNode(focus, 1);
   else zoomTo(1);
 }
+watch(
+  () => !props.list.length && !notes.value.length,
+  () => center(true)
+);
 let frame;
 function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!area.value) return;
-    if (!props.list.length) {
+    if (!props.list.length && !notes.value.length) {
       const card = startCard.value;
       if (!card || !welcome.value) return;
       // 空画布的提示固定在屏幕上，开始节点和加号则跟随画布缩放。
@@ -546,13 +620,13 @@ function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
           ? [n.data.width, n.data.height]
           : n.type === "join"
           ? [30, 30]
-          : n.type === "lane"
-          ? [124, 38]
+          : n.type === "note"
+          ? [220, 144]
+          : n.type === "block"
+          ? [view.dense ? 172 : 242, n.data.height]
           : view.dense
           ? [172, 52]
-          : n.type === "start"
-          ? [168, 86]
-          : [242, entries.value.get(n.id)?.n.kind === "repeat" ? 208 : 170];
+          : [168, 86];
       return { x, y, right: x + width, bottom: y + height };
     });
     const x = Math.min(...positions.map((p) => p.x)),
@@ -584,7 +658,7 @@ function center(overview = false, minZoom = view.auto ? arrangeMinZoom : 0.08) {
 // Closing the inspector changes the available width, not the viewport.
 watch([() => props.vertical, () => view.auto, capacity], () => center(true));
 watch(
-  [() => props.list, () => nodes.value.length, () => props.selected],
+  [() => props.list, () => graph.value.nodes.length, () => props.selected],
   ([list, count, id], [previous, oldCount]) => {
     if (list !== previous || !props.list.length || (!id && count !== oldCount))
       return center(!id && (list !== previous || count > oldCount));
@@ -664,7 +738,7 @@ article:hover,
   }
 }
 article.executing,
-.lane-pill.executing {
+.branch.executing {
   border-color: #e59018;
   box-shadow: 0 0 0 3px #e5901840, 0 4px 12px #e5901826;
 }
@@ -757,29 +831,76 @@ article:hover .tools,
   border-radius: 26px;
   pointer-events: none;
 }
-.lane-pill,
+article .after-control {
+  color: var(--blue);
+  background: var(--wash);
+  padding: 2px;
+  flex: none;
+}
+.exits {
+  margin: 8px -13px -5px;
+  border-top: 1px solid var(--edge);
+}
+.dense .exits {
+  margin: 6px -8px -4px;
+}
+.exit {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.vertical.dense article:has(.lane) .exits {
+  padding-left: 16px;
+}
+.vertical .exits {
+  display: flex;
+  margin-bottom: -13px;
+  margin-inline: 0;
+}
+.vertical.dense .exits {
+  margin-bottom: -10px;
+}
+article .branch {
+  width: 100%;
+  height: 26px;
+  padding: 0 12px;
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.vertical article .branch {
+  justify-content: center;
+  padding: 0 3px;
+}
+.branch:hover {
+  background: var(--wash);
+}
+.branch i {
+  font-size: 15px;
+  flex: none;
+}
 .join {
   border: 1px solid var(--wire);
   background: var(--paper);
   color: var(--blue);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-weight: 600;
-  height: 38px;
-  min-width: 124px;
-  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
 }
-.lane-pill.traversed:not(.executing) {
+.branch.traversed:not(.executing) {
   background: var(--wash);
   color: var(--blue);
   border: 1px solid var(--blue);
 }
-.lane-pill.catch {
+article .branch.catch {
   color: #c66329;
 }
-.lane-pill.chosen {
+.branch.chosen {
   background: var(--wash);
   border-color: var(--blue);
 }
@@ -789,7 +910,7 @@ article:hover .tools,
   padding: 0;
   min-width: 0;
 }
-.lane-pill,
+.branch,
 .join,
 article .insert,
 article :deep(.vue-flow__handle) {
@@ -966,6 +1087,9 @@ article .insert {
 .dense article :deep(.name button) {
   display: none;
 }
+.dense article.folded {
+  padding-left: 32px;
+}
 .dense article .lane {
   width: 22px;
   height: 22px;
@@ -973,8 +1097,9 @@ article .insert {
   margin: 0;
   justify-content: center;
   position: absolute;
-  bottom: -10px;
+  bottom: 5px;
   left: 6px;
+  z-index: 1;
   font-size: 0;
 }
 .dense article .lane .q-icon {
