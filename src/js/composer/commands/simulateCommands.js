@@ -255,12 +255,14 @@ export const simulateCommands = {
         label: "图片坐标",
         suggestName: "foundImagePosition",
         structure: {
+          centerX: { label: "中心坐标 X", suggestName: "imageCenterX" },
+          centerY: { label: "中心坐标 Y", suggestName: "imageCenterY" },
           x: {
-            label: "X坐标",
+            label: "左上角坐标 X",
             suggestName: "imageX",
           },
           y: {
-            label: "Y坐标",
+            label: "左上角坐标 Y",
             suggestName: "imageY",
           },
           width: {
@@ -272,7 +274,7 @@ export const simulateCommands = {
             suggestName: "imageHeight",
           },
           confidence: {
-            label: "置信度",
+            label: "匹配度",
             suggestName: "imageConfidence",
           },
         },

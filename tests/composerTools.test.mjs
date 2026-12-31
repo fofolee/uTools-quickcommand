@@ -155,6 +155,7 @@ import "./automationEnvironment.test.mjs";
 import "./commonNodes.test.mjs";
 import "./aiTools.test.mjs";
 import "./screenCapture.test.mjs";
+import "./imageFinder.test.mjs";
 import { previewBinding } from "../src/js/composer/canvas/previewBinding.js";
 import { createTrace } from "../src/js/composer/canvas/useTrace.js";
 import { editorRun } from "../src/js/composer/core/trace.js";

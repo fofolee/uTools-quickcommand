@@ -1,107 +1,91 @@
 const { targetAction } = require("./targetAction");
 const { nativeImage } = require("electron");
 const { captureScreen } = require("./screenCapture");
+const { matchImage } = require("./imageMatch");
+const activity = require("../../run/asyncActivity");
 
-// 获取显示器缩放比例
-function getDisplayScale() {
-  // MacOS 上要考虑缩放比例
-  if (process.platform === "darwin") {
-    const primaryDisplay = utools.getPrimaryDisplay();
-    const { scaleFactor } = primaryDisplay;
-    return scaleFactor;
-  }
-  return 1;
+function decode(url) {
+  if (typeof url !== "string" || !url.startsWith("data:image/"))
+    throw Error("请先选择目标图片");
+  const image = nativeImage.createFromDataURL(url);
+  if (image.isEmpty()) throw Error("图片无法解码，请使用 PNG 或 JPEG");
+  return image;
+}
+function bitmap(image) {
+  return { ...image.getSize(), data: image.getBitmap() };
 }
 
-// 在屏幕上查找图片
+// 屏幕坐标使用逻辑像素，只在查找时转换为截图的实际像素。
+function searchArea(region, bounds, sx, sy) {
+  const { x, y, width, height } = region ?? bounds;
+  if (
+    ![x, y, width, height].every(Number.isFinite) ||
+    width <= 0 ||
+    height <= 0
+  )
+    throw Error("请填写有效的查找区域，宽高必须大于零");
+  const left = Math.max(x - bounds.x, 0),
+    top = Math.max(y - bounds.y, 0);
+  const right = Math.min(x - bounds.x + width, bounds.width);
+  const bottom = Math.min(y - bounds.y + height, bounds.height);
+  if (right <= left || bottom <= top) throw Error("查找区域不在主屏幕内");
+  const px = Math.round(left * sx),
+    py = Math.round(top * sy);
+  return {
+    x: px,
+    y: py,
+    width: Math.round(right * sx) - px,
+    height: Math.round(bottom * sy) - py,
+  };
+}
+
 async function findImage(subDataURL, options = {}) {
-  const mainDataURL = await captureScreen();
-  if (!mainDataURL) return null;
-  // 解析主图和子图
-  const mainImg = nativeImage.createFromDataURL(mainDataURL);
-  const subImg = nativeImage.createFromDataURL(subDataURL);
-
-  // 获取图像基本信息
-  const mainSize = mainImg.getSize();
-  const subSize = subImg.getSize();
-
-  // 获取像素数据（返回Buffer，RGBA格式）
-  const mainPixels = mainImg.getBitmap();
-  const subPixels = subImg.getBitmap();
-
-  // 边界检查
-  if (subSize.width > mainSize.width || subSize.height > mainSize.height) {
-    throw new Error("要查找图片尺寸大于屏幕");
-  }
-
-  // 预提取子图首像素值（优化点）
-  const firstSubPixel = [
-    subPixels[0], // R
-    subPixels[1], // G
-    subPixels[2], // B
-    subPixels[3], // A
-  ];
-
-  // 主图遍历边界
-  const maxX = mainSize.width - subSize.width;
-  const maxY = mainSize.height - subSize.height;
-
-  // 遍历主图每个可能的位置
-  for (let y = 0; y <= maxY; y++) {
-    for (let x = 0; x <= maxX; x++) {
-      // 快速检查首像素（性能优化关键）
-      const mainOffset = (y * mainSize.width + x) * 4;
-      if (
-        mainPixels[mainOffset] !== firstSubPixel[0] ||
-        mainPixels[mainOffset + 1] !== firstSubPixel[1] ||
-        mainPixels[mainOffset + 2] !== firstSubPixel[2] ||
-        mainPixels[mainOffset + 3] !== firstSubPixel[3]
-      ) {
-        continue;
-      }
-
-      // 完整像素比对
-      let match = true;
-      for (let subY = 0; subY < subSize.height; subY++) {
-        for (let subX = 0; subX < subSize.width; subX++) {
-          // 计算像素位置
-          const mainPixelPos = ((y + subY) * mainSize.width + (x + subX)) * 4;
-          const subPixelPos = (subY * subSize.width + subX) * 4;
-
-          // 精确匹配每个通道
-          if (
-            mainPixels[mainPixelPos] !== subPixels[subPixelPos] ||
-            mainPixels[mainPixelPos + 1] !== subPixels[subPixelPos + 1] ||
-            mainPixels[mainPixelPos + 2] !== subPixels[subPixelPos + 2] ||
-            mainPixels[mainPixelPos + 3] !== subPixels[subPixelPos + 3]
-          ) {
-            match = false;
-            break;
-          }
-        }
-        if (!match) break;
-      }
-
-      if (match) {
-        const displayScale = getDisplayScale();
-        const position = {
-          x: Math.round(x / displayScale),
-          y: Math.round(y / displayScale),
-          width: Math.round(subSize.width / displayScale),
-          height: Math.round(subSize.height / displayScale),
-        };
-        await targetAction(
-          window.utools,
-          options.mouseAction,
-          Math.round(position.x + position.width / 2),
-          Math.round(position.y + position.height / 2)
-        );
-        return position;
-      }
-    }
-  }
-
-  return null;
+  const { threshold = 1, region, scale = 1, mouseAction } = options;
+  if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 1)
+    throw Error("匹配度应大于 0 且不超过 1");
+  if (!Number.isFinite(scale) || scale < 0.5 || scale > 2)
+    throw Error("模板缩放范围为 50% 至 200%");
+  const signal = activity.current()?.signal;
+  signal?.throwIfAborted();
+  const image = decode(subDataURL);
+  const url = await captureScreen();
+  signal?.throwIfAborted();
+  if (!url) return null;
+  const screen = bitmap(decode(url));
+  const bounds = window.utools.getPrimaryDisplay().bounds;
+  const sx = screen.width / bounds.width,
+    sy = screen.height / bounds.height;
+  if (Math.abs(sx / sy - 1) > 0.02)
+    throw Error("截图比例与主屏幕不一致，请检查多屏设置");
+  const area = searchArea(region, bounds, sx, sy);
+  const size = image.getSize();
+  const width = Math.max(1, Math.round(size.width * scale)),
+    height = Math.max(1, Math.round(size.height * scale));
+  if (width > screen.width || height > screen.height)
+    throw Error("要查找图片尺寸大于屏幕");
+  if (width > area.width || height > area.height) return null;
+  const template = bitmap(
+    scale === 1 ? image : image.resize({ width, height, quality: "best" })
+  );
+  const hit = await matchImage(screen, template, area, threshold, signal);
+  signal?.throwIfAborted();
+  if (!hit) return null;
+  const position = {
+    x: bounds.x + Math.floor(hit.x / sx),
+    y: bounds.y + Math.floor(hit.y / sy),
+    centerX: bounds.x + Math.floor((hit.x + hit.width / 2) / sx),
+    centerY: bounds.y + Math.floor((hit.y + hit.height / 2) / sy),
+    width: Math.max(1, Math.round(hit.width / sx)),
+    height: Math.max(1, Math.round(hit.height / sy)),
+    confidence: hit.confidence,
+  };
+  await targetAction(
+    window.utools,
+    mouseAction,
+    position.centerX,
+    position.centerY
+  );
+  return position;
 }
 
 module.exports = { findImage };

@@ -488,7 +488,7 @@ interface quickcomposerApi {
     ): void;
 
     /**
-     * 在屏幕上精确匹配图片，返回左上角坐标和宽高，未找到返回 null。
+     * 在主屏幕匹配图片，返回中心坐标、左上角坐标、宽高和匹配度，未找到返回 null。
      * @param image 图片 Data URL
      * @param options 找到后的鼠标行为，默认仅定位
      */
@@ -496,9 +496,24 @@ interface quickcomposerApi {
       image: string,
       options?: {
         mouseAction?: "none" | "move" | "click" | "dblclick" | "rightclick";
-        threshold?: 1;
+        /** 最低匹配度，默认 1 为精确匹配 */
+        threshold?: number;
+        /** 模板缩放倍率，范围 0.5 至 2 */
+        scale?: number;
+        /** 主屏幕逻辑坐标 */
+        region?: { x: number; y: number; width: number; height: number } | null;
       }
-    ): Promise<{ x: number; y: number; width: number; height: number } | null>;
+    ): Promise<{
+      /** 左上角横坐标 */
+      x: number;
+      /** 左上角纵坐标 */
+      y: number;
+      centerX: number;
+      centerY: number;
+      width: number;
+      height: number;
+      confidence: number;
+    } | null>;
 
     /**
      * 屏幕取色

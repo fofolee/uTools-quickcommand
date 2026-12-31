@@ -167,19 +167,53 @@ module.exports = async (browser, origin) => {
     ]);
     await insert("屏幕找图");
     await p.evaluate(() => {
-      window.quickcomposer.simulate.findImage = async (url, options) =>
+      window.quickcomposer.simulate.findImage = async (url, options) => {
         window.actions.push([
           url.startsWith("data:image/png"),
-          options.mouseAction,
+          options,
+          !!document.querySelector(".image-preview img"),
         ]);
+        return {
+          x: 873,
+          y: 1111,
+          centerX: 907,
+          centerY: 1151,
+          width: 69,
+          height: 80,
+          confidence: 0.961,
+        };
+      };
     });
     await p.getByRole("button", { name: "框选截图" }).click();
     await p.locator(".image-preview img").waitFor();
+    await p.getByText("指定区域", { exact: true }).click();
+    await p.getByLabel("起点 X").fill("10");
+    await p.getByLabel("模板缩放百分比").fill("125");
+    await p.locator(".image-search-editor .q-slider").click();
     await action("右击").click();
+    await p.getByText("试找（不操作鼠标）").click();
+    await p
+      .locator(".image-search-editor [role=status]")
+      .filter({
+        hasText: "已找到 · 中心坐标 (907, 1151) · 尺寸 69 × 80 · 匹配度 96.1%",
+      })
+      .waitFor();
     await run.click();
-    await p.waitForFunction(() => window.actions.length === 1);
-    assert.deepEqual(await p.evaluate(() => window.actions), [
-      [true, "rightclick"],
+    await p.waitForFunction(() => window.actions.length === 2);
+    const params = {
+      threshold: 0.8,
+      scale: 1.25,
+      region: { x: 10, y: 0, width: 600, height: 400 },
+    };
+    const calls = await p.evaluate(() => window.actions);
+    assert.deepEqual(calls[0], [
+      true,
+      { ...params, mouseAction: "none" },
+      false,
+    ]);
+    assert.deepEqual(calls[1].slice(0, 2), [
+      true,
+      { ...params, mouseAction: "rightclick" },
     ]);
     assert.deepEqual(errors, []);
     console.log(
