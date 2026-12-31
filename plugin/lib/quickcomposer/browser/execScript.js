@@ -1,3 +1,4 @@
+const activity = require("../../run/asyncActivity");
 const fs = require("fs");
 const { initCDP, cleanupCDP } = require("./cdp");
 const { searchTarget } = require("./tabs");
@@ -16,16 +17,58 @@ const executeScript = async (tab, script, args = {}) => {
       })(${argValues.join(", ")})
     `;
 
-    const { result } = await Runtime.evaluate({
-      expression: wrappedScript,
-      returnByValue: true,
-      awaitPromise: true,
-    });
+    const options = { returnByValue: true, awaitPromise: true };
+    if (!connection.signal) {
+      const { result } = await Runtime.evaluate({
+        expression: wrappedScript,
+        ...options,
+      });
+      return result.value;
+    }
 
-    return result.value;
-  } catch (e) {
-    console.log(e);
-    throw new Error("执行脚本失败");
+    // 保留一个仅本次脚本可用的句柄。局部计时器与请求可被停止，不修改网页全局方法。
+    const { result: handle, exceptionDetails } = await Runtime.evaluate({
+      expression: `(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const timers = new Set();
+        const setTimeout = (fn, ms, ...args) => {
+          signal.throwIfAborted();
+          const id = window.setTimeout(() => {
+            timers.delete(id);
+            fn(...args);
+          }, ms);
+          timers.add(id);
+          return id;
+        };
+        const fetch = (input, init) => {
+          const own = init?.signal || input?.signal;
+          return window.fetch(input, { ...init, signal: own ? AbortSignal.any([own, signal]) : signal });
+        };
+        const run = () => ${wrappedScript};
+        return { run, stop() {
+          controller.abort();
+          timers.forEach(id => window.clearTimeout(id));
+        }};
+      })()`,
+    });
+    if (exceptionDetails)
+      throw Error(exceptionDetails.exception?.description || "执行脚本失败");
+    const call = (functionDeclaration, extra) =>
+      Runtime.callFunctionOn({
+        objectId: handle.objectId,
+        functionDeclaration,
+        ...extra,
+      });
+    connection.cancelPage = () =>
+      call("function(){this.stop()}").catch(() => {});
+    connection.signal.throwIfAborted();
+    const response = await call("function(){return this.run()}", options);
+    if (response.exceptionDetails)
+      throw Error(
+        response.exceptionDetails.exception?.description || "执行脚本失败"
+      );
+    return response.result.value;
   } finally {
     await cleanupCDP(connection);
   }
@@ -148,6 +191,7 @@ const getPageSize = async (tab) => {
 const waitForElement = async (tab, selector, timeout = 5000) => {
   const startTime = Date.now();
   while (Date.now() - startTime < timeout) {
+    activity.current()?.signal.throwIfAborted();
     const result = await executeScript(
       tab,
       "return !!document.querySelector(selector);",

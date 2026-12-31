@@ -1,7 +1,7 @@
 import * as t from "@babel/types";
 import { value, test, identifier as ident, declare, assign } from "./ast.js";
 
-export function structure(n, ports, sequence, probe) {
+export function structure(n, ports, sequence, probe, checkpoint) {
   const input = (v, label) => (probe ? probe(n.id, "input", label, v) : v);
   const read = (x, label = "值") => input(value(x, ports), label);
   const body = (s, bindings = []) => {
@@ -84,6 +84,9 @@ export function structure(n, ports, sequence, probe) {
           ? []
           : [n.index]
       );
+      // 空循环也必须让出事件循环，才能接收停止按钮的点击。
+      if (checkpoint)
+        block.body.unshift(t.ifStatement(checkpoint, t.returnStatement()));
       const zero = t.numericLiteral(0);
       const inc = t.updateExpression("++", i);
       if (n.mode === "array")

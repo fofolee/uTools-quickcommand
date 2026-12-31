@@ -252,3 +252,7 @@
 .composer-canvas .q-field--filled .q-field__control:before {
   border: 0;
 }
+.composer-canvas button.stopping {
+  background: #bf3445;
+  color: white;
+}

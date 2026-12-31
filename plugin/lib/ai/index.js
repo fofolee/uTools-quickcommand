@@ -340,6 +340,12 @@ async function handleStreamResponse(response, apiConfig, onStream) {
  * @returns {Promise<Object>} 对话响应
  */
 async function chat(content, apiConfig, options = {}, readConfigs) {
+  const { signal } = options;
+  let controller, processBar;
+  const cancel = () => {
+    controller?.abort?.();
+    processBar?.close();
+  };
   try {
     const {
       showProcessBar = true,
@@ -375,10 +381,9 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
       apiConfig.apiType === API_TYPES.UTOOLS
         ? null
         : buildApiUrl(apiConfig.apiUrl, API_ENDPOINTS[apiConfig.apiType].chat);
-    let controller;
-
+    signal?.throwIfAborted();
     // 显示进度条
-    const processBar = showProcessBar
+    processBar = showProcessBar
       ? await quickcommand.showProcessBar({
           text: "AI思考中...",
           onClose: () => {
@@ -389,6 +394,11 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
         })
       : null;
 
+    if (signal?.aborted) {
+      cancel();
+      throw signal.reason;
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
     // 用于收集完整响应
     let fullResponse = "";
     // 保证 done 只回调一次
@@ -526,6 +536,8 @@ async function chat(content, apiConfig, options = {}, readConfigs) {
       success: false,
       error: error.response?.data?.error?.message || error.message,
     };
+  } finally {
+    signal?.removeEventListener("abort", cancel);
   }
 }
 

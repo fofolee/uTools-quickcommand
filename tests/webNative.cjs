@@ -46,6 +46,26 @@ async function checkCookie() {
     const selector = "[id='usage']";
     await actions.waitForElement(tab, selector, 3000);
     assert.equal(await actions.getText(tab, selector), "近5小时用量 12%");
+    const requests = new Set();
+    const session = require("../plugin/lib/webBridge/composerSession")({
+      quickcomposer: { browser: actions },
+      quickcommand: { askAI: (_, __, options) => options.signal },
+    }, requests);
+    const signal = session.askAI();
+    const pending = session.browser.executeScript(tab, `
+      window.phase = 1;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      window.phase = 2;
+    `);
+    await page.waitForFunction(() => window.phase === 1);
+    session.close(true);
+    await assert.rejects(pending);
+    assert.equal(signal.aborted, true);
+    assert.equal(requests.size, 0);
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.phase), 1);
+    assert.equal(await actions.getText(tab, selector), "近5小时用量 12%");
+    console.log("停止编排后 CDP 页面等待中止，标签页仍可使用");
     const {
       deleteCookie,
     } = require("../plugin/lib/quickcomposer/browser/cookie");

@@ -7,8 +7,9 @@ const captureScreenshot = async (tab, options = {}) => {
   const target = await searchTarget(tab);
   const { format = "png", quality = 100, savePath, selector = null } = options;
 
+  const connection = await initCDP(target.id);
   try {
-    const { Page, DOM } = await initCDP(target.id);
+    const { Page, DOM } = connection;
     await DOM.enable();
 
     let clip = null;
@@ -75,7 +76,7 @@ const captureScreenshot = async (tab, options = {}) => {
 
     return data;
   } finally {
-    await cleanupCDP(target.id);
+    await cleanupCDP(connection);
   }
 };
 

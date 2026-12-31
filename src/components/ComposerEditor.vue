@@ -8,8 +8,8 @@
     :disabled-control-buttons="disabledControlButtons"
     class="fixed-full"
   >
-    <template v-if="!isRunComposerPage" #header>
-      <CommandConfig
+    <template v-if="!isRunComposerPage" #header="{ running }">
+      <CommandConfig :running="running"
         v-model="commandManager.state.currentCommand"
         @action="
           ['run', 'save'].includes($event)

@@ -1,3 +1,4 @@
+const activity = require("../../run/asyncActivity");
 const { exec } = require("child_process");
 const path = require("path");
 const os = require("os");
@@ -90,6 +91,7 @@ const isPortAvailable = (port) => {
 const waitForPort = async (port, timeout = 30000) => {
   const startTime = Date.now();
   while (Date.now() - startTime < timeout) {
+    activity.current()?.signal.throwIfAborted();
     try {
       await CDP.Version({ port });
       return true;
@@ -130,7 +132,8 @@ const startClient = async (options) => {
   }
 
   const port = await findAvailablePort(9222);
-  setCurrentClientPort(port);
+  const signal = activity.current()?.signal;
+  signal?.throwIfAborted();
 
   const automationArgs = [
     `--remote-debugging-port=${port}`,
@@ -175,6 +178,7 @@ const startClient = async (options) => {
         return;
       }
     }
+    if (signal?.aborted) return reject(signal.reason);
     const child = exec(
       `"${browserPath}" ${args.join(" ")}`,
       { windowsHide: true },
@@ -187,12 +191,14 @@ const startClient = async (options) => {
     );
 
     waitForPort(port).then((success) => {
+      if (signal?.aborted) return reject(signal.reason);
       if (success) {
+        setCurrentClientPort(port);
         resolve({ pid: child.pid, port });
       } else {
         reject(new Error("浏览器启动超时，请检查是否有权限问题或防火墙限制"));
       }
-    });
+    }, reject);
   });
 };
 

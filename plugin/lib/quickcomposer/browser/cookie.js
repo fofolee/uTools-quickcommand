@@ -3,7 +3,8 @@ const { searchTarget } = require("./tabs");
 
 const setCookie = async (tab, cookies, options = {}) => {
   const target = await searchTarget(tab);
-  const { Network, Page } = await initCDP(target.id);
+  const connection = await initCDP(target.id);
+  const { Network, Page } = connection;
   try {
     const { frameTree } = await Page.getFrameTree();
     const url = frameTree.frame.url;
@@ -21,17 +22,20 @@ const setCookie = async (tab, cookies, options = {}) => {
       });
     }
   } finally {
-    await cleanupCDP(target.id);
+    await cleanupCDP(connection);
   }
 };
 
 const getCookie = async (tab, name) => {
   const target = await searchTarget(tab);
-  const { Network } = await initCDP(target.id);
-  const { cookies } = await Network.getCookies();
-  await cleanupCDP(target.id);
-  if (!name) return cookies;
-  return cookies.find((cookie) => cookie.name === name);
+  const connection = await initCDP(target.id);
+  try {
+    const { cookies } = await connection.Network.getCookies();
+    if (!name) return cookies;
+    return cookies.find((cookie) => cookie.name === name);
+  } finally {
+    await cleanupCDP(connection);
+  }
 };
 
 async function deleteCookie(tab, name) {

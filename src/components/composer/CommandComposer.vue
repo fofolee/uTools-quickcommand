@@ -11,7 +11,7 @@
       ),
     }"
   >
-    <slot name="header" />
+    <slot name="header" :running="isRunning" />
     <div v-if="warning" class="notice danger" role="alert">{{ warning }}</div>
     <CompactCanvas v-if="compact" />
     <template v-else>
@@ -95,8 +95,15 @@
         </button>
         <button v-if="visible('save')" @click="send('save')">保存</button>
         <button v-if="visible('apply')" @click="send('apply')">插入脚本</button>
-        <button v-if="visible('run')" class="primary" @click="send('run')">
-          <q-icon name="play_arrow" />运行
+        <button
+          v-if="visible('run')"
+          class="primary"
+          :class="{ stopping: isRunning }"
+          @click="send('run')"
+        >
+          <q-icon :name="isRunning ? 'stop' : 'play_arrow'" />{{
+            isRunning ? "停止" : "运行"
+          }}
         </button>
       </div>
       <div class="row no-wrap col workspace">
@@ -277,6 +284,7 @@ const emit = defineEmits(["update:modelValue", "action"]);
 const {
   flows,
   running,
+  isRunning,
   part,
   current,
   trail,

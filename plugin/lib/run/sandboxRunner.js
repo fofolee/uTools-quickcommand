@@ -123,15 +123,25 @@ function wrapChildProcess(rawChildProcess, runContext) {
   return wrapped;
 }
 
+function combineSignal(signal, stop) {
+  if (!signal || signal === stop) return stop;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, stop]);
+  const controller = new AbortController();
+  for (const source of [signal, stop]) {
+    if (source.aborted) controller.abort(source.reason);
+    else source.addEventListener("abort", () => controller.abort(source.reason),
+      { once: true, signal: controller.signal });
+  }
+  return controller.signal;
+}
+
 function wrapFetch(rawFetch, runContext) {
   if (typeof rawFetch !== "function" || !runContext) return rawFetch;
   return (input, init) => {
     checkStopped(runContext);
     const nextInit =
       init && typeof init === "object" ? { ...init } : {};
-    if (!nextInit.signal && !input?.signal) {
-      nextInit.signal = runContext.signal;
-    }
+    nextInit.signal = combineSignal(nextInit.signal || input?.signal, runContext.signal);
     const promise = rawFetch(input, nextInit);
     return runContext.trackPromise(promise);
   };
@@ -142,7 +152,7 @@ function wrapAxios(rawAxios, runContext) {
   const attachSignal = (config) => {
     checkStopped(runContext);
     if (!config || typeof config !== "object") return { signal: runContext.signal };
-    if (config.signal) return config;
+    if (config.signal) return { ...config, signal: combineSignal(config.signal, runContext.signal) };
     return { ...config, signal: runContext.signal };
   };
   const wrapped = (arg1, arg2) => {
@@ -155,7 +165,9 @@ function wrapAxios(rawAxios, runContext) {
   Object.keys(rawAxios).forEach((key) => {
     const value = rawAxios[key];
     if (typeof value === "function") {
-      if (["get", "delete", "head", "options"].includes(key)) {
+      if (key === "request") wrapped.request = wrapped;
+      else if (key === "create") wrapped.create = (...args) => wrapAxios(rawAxios.create(...args), runContext);
+      else if (["get", "delete", "head", "options"].includes(key)) {
         wrapped[key] = (url, config) =>
           runContext.trackPromise(rawAxios[key](url, attachSignal(config)));
       } else if (["post", "put", "patch"].includes(key)) {
@@ -300,6 +312,19 @@ function wrapQuickcommandApi(baseQuickcommand, runContext, timers) {
     };
   }
   cloned.signal = runContext.signal;
+  let lastYield = Date.now();
+  cloned.shouldYield = () => runContext.isAborted || Date.now() - lastYield >= 12;
+  cloned.checkpoint = () => {
+    lastYield = Date.now();
+    return cloned.asyncSleep(0).then(() => runContext.isAborted);
+  };
+  if (cloned.askAI) {
+    const ask = cloned.askAI;
+    cloned.askAI = (content, config, options) => {
+      checkStopped(runContext);
+      return runContext.trackPromise(ask(content, config, { ...options, signal: runContext.signal }));
+    };
+  }
   cloned.setTimeout = timers.setTimeout;
   cloned.clearTimeout = timers.clearTimeout;
   cloned.asyncSleep = (ms) => runContext.trackPromise(new Promise((resolve, reject) => {
@@ -416,6 +441,13 @@ function buildCompartmentContext({
   guardActions(sandbox, ["open", "locate", "visit", "system", "message", "keyTap", "copyTo", "send"], runContext);
   if (sandbox.utools) {
     sandbox.utools = { ...sandbox.utools };
+    if (runContext.program === "quickcomposer" && sandbox.utools.ubrowser && sandbox.utools.getIdleUBrowsers) {
+      const { createBrowser } = require("./ubrowser");
+      Object.defineProperty(sandbox.utools, "ubrowser", {
+        enumerable: true,
+        get: () => createBrowser(sandboxBase.utools, runContext.signal),
+      });
+    }
     guardActions(sandbox.utools, Object.keys(sandbox.utools).filter((key) =>
       /^(copy|simulate|shellOpen|shellShow|hideMainWindow|showMainWindow|outPlugin|showNotification|redirect)/.test(key)
     ), runContext);

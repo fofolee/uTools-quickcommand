@@ -286,6 +286,10 @@ export function useDocument(props, emit) {
       warning.value = "";
       const data = flows.value;
       if (["test", "run", "until"].includes(action)) {
+        if (trace.isRunning.value) {
+          if (action === "run") trace.stop();
+          return;
+        }
         const command = trace.prepare(
           { ...props.modelValue, flows: copy(data) },
           action,
@@ -323,6 +327,7 @@ export function useDocument(props, emit) {
   return {
     flows,
     running: trace.running,
+    isRunning: trace.isRunning,
     part,
     current,
     trail,

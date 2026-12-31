@@ -181,7 +181,8 @@ const devices = {
 // 设置设备模拟
 const setDevice = async (tab, deviceName) => {
   const target = await searchTarget(tab);
-  const { Network, Emulation } = await initCDP(target.id);
+  const connection = await initCDP(target.id);
+  const { Network, Emulation } = connection;
 
   try {
     const device = devices[deviceName];
@@ -209,14 +210,15 @@ const setDevice = async (tab, deviceName) => {
       });
     }
   } finally {
-    await cleanupCDP(target.id);
+    await cleanupCDP(connection);
   }
 };
 
 // 自定义设备模拟
 const setCustomDevice = async (tab, options) => {
   const target = await searchTarget(tab);
-  const { Network, Emulation } = await initCDP(target.id);
+  const connection = await initCDP(target.id);
+  const { Network, Emulation } = connection;
 
   try {
     const {
@@ -255,14 +257,15 @@ const setCustomDevice = async (tab, options) => {
       });
     }
   } finally {
-    await cleanupCDP(target.id);
+    await cleanupCDP(connection);
   }
 };
 
 // 清除设备模拟
 const clearDeviceEmulation = async (tab) => {
   const target = await searchTarget(tab);
-  const { Network, Emulation } = await initCDP(target.id);
+  const connection = await initCDP(target.id);
+  const { Network, Emulation } = connection;
 
   try {
     // 先禁用触摸事件模拟
@@ -290,7 +293,7 @@ const clearDeviceEmulation = async (tab) => {
   } catch (error) {
     console.error("清除设备模拟失败:", error);
   } finally {
-    await cleanupCDP(target.id);
+    await cleanupCDP(connection);
   }
 };
 

@@ -121,6 +121,9 @@ module.exports = function webPreload(win, added) {
       stream.done.then(() => requests.delete(controller));
       return stream.reader;
     }
+    function composerSession() {
+      return require("./composerSession")(win, requests);
+    }
     function dispose() {
       for (const controller of requests) controller.abort();
       for (const stop of watches) stop();
@@ -129,7 +132,7 @@ module.exports = function webPreload(win, added) {
     return {
       api: {
         ...exported,
-        webNative: { create, sendTo, whenReady, watchForeground, runCommand, agentRound },
+        webNative: { create, sendTo, whenReady, watchForeground, runCommand, agentRound, composerSession },
       },
       dispose,
     };

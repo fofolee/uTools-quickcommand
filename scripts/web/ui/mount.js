@@ -27,7 +27,9 @@ const app = createApp({
       manager.state.allQuickCommands[draft.features.code] || draft
     );
     const status = ref("");
+    let current;
     async function action(type, data) {
+      let run;
       try {
         if (type === "save") {
           const code = manager.saveCommand(
@@ -42,21 +44,34 @@ const app = createApp({
         } else if (type === "run") {
           const lines = [];
           status.value = "运行中";
-          // Only run trusted development inputs. Like DevTools, this is not a sandbox.
           const source = data[editorRun]?.code || compile(data.flows);
-          const vars = data[editorRun]?.start() || {};
-          await new Function(
-            "console",
-            ...Object.keys(vars),
-            "return eval(" + JSON.stringify(source) + ")"
-          )(
-            { log: (...values) => lines.push(...values) },
-            ...Object.values(vars)
+          run = current = window.qcRunManager.startRun({
+            name: "画布调试",
+            program: "quickcomposer",
+            autoFinishOnIdle: true,
+          });
+          const vars = data[editorRun]?.start(null, run) || {};
+          run.signal.addEventListener(
+            "abort",
+            () => {
+              if (current === run) status.value = "已停止";
+            },
+            { once: true }
           );
-          status.value = JSON.stringify(lines);
+          await window.evalCodeInSandbox(
+            source,
+            {
+              ...vars,
+              console: { log: (...values) => lines.push(...values) },
+            },
+            { runContext: run }
+          );
+          if (current === run && !run.isAborted)
+            status.value = JSON.stringify(lines);
         }
       } catch (e) {
-        status.value = e.message;
+        if (!run || (current === run && !run.isAborted))
+          status.value = e.message || String(e);
       } finally {
         if (type === "run") data[editorRun]?.finish?.();
       }

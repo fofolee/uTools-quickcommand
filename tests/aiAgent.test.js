@@ -24,6 +24,41 @@ const {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
+test("停止 askAI 同时中止 uTools 和 HTTP 模型的请求", async () => {
+  const { chat } = require("../plugin/lib/ai");
+  const saved = { fetch: global.fetch, utools: global.utools };
+  try {
+    for (const apiType of ["utools", "openai"]) {
+      let aborted = false;
+      function pending() {
+        let abort;
+        const result = new Promise((_, reject) => {
+          abort = () => {
+            aborted = true;
+            reject(new DOMException("停止", "AbortError"));
+          };
+        });
+        return Object.assign(result, { abort });
+      }
+      global.utools = { ai: pending };
+      global.fetch = (_, { signal }) => {
+        const req = pending();
+        signal.addEventListener("abort", req.abort);
+        return req;
+      };
+      const controller = new AbortController();
+      const request = chat({ prompt: "中止测试" },
+        { apiType, apiUrl: "https://example.invalid", model: "test" },
+        { signal: controller.signal, showProcessBar: false });
+      controller.abort();
+      assert.equal(aborted, true);
+      assert.equal((await request).success, false);
+    }
+  } finally {
+    Object.assign(global, saved);
+  }
+});
+
 test("askAI 保留旧消息顺序，支持视觉，流式回调后仍返回完整结果", async () => {
   const { chat } = require("../plugin/lib/ai");
   const oldFetch = global.fetch,

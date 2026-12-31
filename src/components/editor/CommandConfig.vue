@@ -46,12 +46,13 @@
     <q-btn
       flat
       dense
-      icon="play_arrow"
-      label="运行"
+      :icon="running ? 'stop' : 'play_arrow'"
+      :label="running ? '停止' : '运行'"
+      :color="running ? 'negative' : undefined"
       class="run"
       @click="$emit('action', 'run')"
     >
-      <q-tooltip>运行 · {{ shortcut }}B</q-tooltip>
+      <q-tooltip>{{ running ? "停止" : "运行" }} · {{ shortcut }}B</q-tooltip>
     </q-btn>
     <q-btn
       unelevated
@@ -93,6 +94,7 @@ export default {
   components: { IconPicker, CommandSettings },
   props: {
     modelValue: { type: Object, required: true },
+    running: Boolean,
     canSave: { type: Boolean, default: true },
   },
   emits: ["update:modelValue", "action"],

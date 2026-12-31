@@ -469,3 +469,50 @@ test("shell 先退出后，脚本停止仍能回收持有输出管道的子进�
     await f.ctx.drainTasks();
   }
 });
+
+test("停止编排会取消 HTTP 连接和延时，不影响其它运行", async () => {
+  const http = require("node:http");
+  const { once } = require("node:events");
+  const server = http.createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = "http://127.0.0.1:" + server.address().port;
+  const axios = nativeRequire("axios");
+  try {
+    const { ctx } = fixture();
+    const incoming = once(server, "request");
+    const task = runSandboxCode({
+      code: 'Promise.all([axios.request({url, proxy:false}), quickcommand.asyncSleep(60000)])',
+      sandboxBase: { axios, url: address },
+      baseQuickcommand: {}, runContext: ctx, awaitResult: true,
+    });
+    const [request] = await incoming;
+    const closed = once(request.socket, "close", { signal: AbortSignal.timeout(2000) });
+    ctx.abort();
+    await assert.rejects(task);
+    await closed;
+    assert.equal(ctx.status, "aborted");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("uBrowser 停止后不会继续派发点击", async () => {
+  const { createBrowser } = require("../plugin/lib/run/ubrowser");
+  const stop = new AbortController();
+  const actions = [];
+  const api = { get ubrowser() {
+    return {
+      goto() { actions.push("goto"); return this; },
+      wait() { actions.push("wait"); return this; },
+      click() { actions.push("click"); return this; },
+      async run() { return [{ id: 37 }]; },
+    };
+  }};
+  const task = createBrowser(api, stop.signal).goto("about:blank").wait(100).click("#go").run();
+  await Promise.resolve();
+  stop.abort();
+  await assert.rejects(task);
+  assert.ok(!actions.includes("click"));
+});

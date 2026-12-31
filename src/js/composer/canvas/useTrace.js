@@ -22,8 +22,16 @@ export function createTrace() {
     lanes = shallowReactive(new Set()),
     running = shallowRef(null),
     focus = ref("");
-  let generation = 0;
+  const isRunning = ref(false);
+  let generation = 0,
+    abort;
+  function stop() {
+    abort?.();
+  }
   function clear() {
+    stop();
+    abort = null;
+    isRunning.value = false;
     generation++;
     records.clear();
     values.clear();
@@ -108,9 +116,14 @@ export function createTrace() {
           }
         const run = ++generation;
         running.value = null;
+        isRunning.value = true;
+        abort = () => context?.abort?.("已手动终止");
+        let lastYield = Date.now();
         const finish = () => {
           if (run !== generation) return;
           generation++;
+          abort = null;
+          isRunning.value = false;
           running.value = null;
         };
         this.finish = finish;
@@ -139,7 +152,21 @@ export function createTrace() {
           running.value = { id: key, flow, section, callers };
         }
         function probe(key, event, field, value) {
-          if (event === "cancelled") return context?.isAborted;
+          if (event === "cancelled")
+            return context?.isAborted || generation !== run;
+          if (event === "shouldYield")
+            return (
+              !!context && (context.isAborted || Date.now() - lastYield >= 12)
+            );
+          if (event === "checkpoint") {
+            lastYield = Date.now();
+            return new Promise((resolve) =>
+              setTimeout(
+                () => resolve(context?.isAborted || generation !== run),
+                0
+              )
+            );
+          }
           if (generation !== run) return value;
           if (event === "start" || event === "section")
             enter(key, event === "section" ? field : null);
@@ -224,5 +251,15 @@ export function createTrace() {
     };
     return command;
   }
-  return { records, values, lanes, focus, running, clear, prepare };
+  return {
+    records,
+    values,
+    lanes,
+    focus,
+    running,
+    isRunning,
+    stop,
+    clear,
+    prepare,
+  };
 }

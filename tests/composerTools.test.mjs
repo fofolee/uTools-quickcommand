@@ -173,6 +173,23 @@ import {
   reference,
 } from "../src/js/composer/core/document.js";
 {
+  const f = flow(), loop = control("repeat");
+  loop.count = literal(1000000);
+  const after = control("log");
+  f.nodes = [loop, after];
+  const trace = createTrace();
+  const plan = trace.prepare({ flows: [f] }, "run")[editorRun];
+  const { createRunContext } = await import("../plugin/lib/run/runContext.js");
+  const ctx = createRunContext();
+  const vars = plan.start(null, ctx);
+  assert.equal(trace.isRunning.value, true);
+  setTimeout(trace.stop, 1);
+  await vm.runInNewContext(plan.code, vars);
+  assert.equal(ctx.isAborted, true);
+  assert.equal(trace.isRunning.value, false);
+  assert.equal(trace.records.has(after.id), false);
+}
+{
   const f = flow(),
     source = control("set"),
     menus = node("task", "读取应用菜单", {

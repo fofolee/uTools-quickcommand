@@ -1,3 +1,4 @@
+const activity = require("../../run/asyncActivity");
 const { initCDP, cleanupCDP } = require("./cdp");
 const { getCurrentClientPort } = require("./client");
 const CDP = require("chrome-remote-interface");
@@ -52,26 +53,27 @@ const getCurrentTab = async () => {
 const activateTab = async (tab) => {
   const target = await searchTarget(tab);
   const port = await getCurrentClientPort();
+  activity.current()?.signal.throwIfAborted();
   await CDP.Activate({ id: target.id, port });
 };
 
 const createNewTab = async (url = "about:blank") => {
   const currentTab = await getCurrentTab();
-  const { Target } = await initCDP(currentTab.id);
-  const { targetId } = await Target.createTarget({ url });
-  const { targetInfo } = await Target.getTargetInfo({ targetId });
-  await cleanupCDP(currentTab.id);
-  return {
-    url: targetInfo.url,
-    title: targetInfo.title,
-    id: targetId,
-  };
+  const connection = await initCDP(currentTab.id);
+  try {
+    const { Target } = connection;
+    const { targetId } = await Target.createTarget({ url });
+    const { targetInfo } = await Target.getTargetInfo({ targetId });
+    return { url: targetInfo.url, title: targetInfo.title, id: targetId };
+  } finally {
+    await cleanupCDP(connection);
+  }
 };
 
 const closeTab = async (tab) => {
   const target = await searchTarget(tab);
   const port = await getCurrentClientPort();
-  await cleanupCDP(target.id);
+  activity.current()?.signal.throwIfAborted();
   await CDP.Close({ id: target.id, port });
 };
 

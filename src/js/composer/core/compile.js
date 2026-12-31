@@ -92,7 +92,9 @@ export function compile(flows, debug, cancellable = false) {
           if (debug?.checkCancellation || cancellable) {
             const stopped = debug?.checkCancellation
               ? probe(n.id, "cancelled")
-              : expr('typeof quickcommand !== "undefined" && quickcommand.signal?.aborted');
+              : expr(
+                  'typeof quickcommand !== "undefined" && quickcommand.signal?.aborted'
+                );
             statements.push(t.ifStatement(stopped, t.returnStatement()));
           }
           if (debug)
@@ -118,7 +120,23 @@ export function compile(flows, debug, cancellable = false) {
                     : identifier("undefined")
                 )
               );
-            statements.push(...structure(n, scope, sequence, debug && probe));
+            const checkpoint =
+              n.kind !== "repeat"
+                ? null
+                : debug?.checkCancellation
+                ? t.logicalExpression(
+                    "&&",
+                    probe(n.id, "shouldYield"),
+                    t.awaitExpression(probe(n.id, "checkpoint"))
+                  )
+                : cancellable
+                ? expr(
+                    'typeof quickcommand !== "undefined" && quickcommand.shouldYield?.() && await quickcommand.checkpoint()'
+                  )
+                : null;
+            statements.push(
+              ...structure(n, scope, sequence, debug && probe, checkpoint)
+            );
           } else if (n.kind === "code" && !n.input) {
             const parsed = program(n.script);
             statements.push(
