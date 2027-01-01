@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <title>进程管理</title>
+  <defs>
+    <linearGradient id="base" x2=".8" y2="1">
+      <stop stop-color="#103E39"/>
+      <stop offset="1" stop-color="#041B23"/>
+    </linearGradient>
+    <linearGradient id="load" gradientUnits="userSpaceOnUse" x1="75" y1="32" x2="119" y2="154">
+      <stop stop-color="#B4FFAB"/>
+      <stop offset=".42" stop-color="#44F5B4"/>
+      <stop offset="1" stop-color="#00BCB1"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="42" fill="url(#base)"/>
+  <g fill="url(#load)">
+    <rect x="34" y="40" width="28" height="28" rx="9"/>
+    <rect x="75" y="40" width="65" height="28" rx="14"/>
+    <path d="M36 85Q36 79 42 82L61 93Q66 96 61 99L42 110Q36 113 36 107Z"/>
+    <rect x="75" y="82" width="86" height="28" rx="14"/>
+    <rect x="34" y="124" width="28" height="28" rx="9"/>
+    <rect x="75" y="124" width="46" height="28" rx="14"/>
+  </g>
+</svg>

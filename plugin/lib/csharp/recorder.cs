@@ -54,7 +54,34 @@ class Recorder
             catch (InvalidOperationException) {}
             catch (COMException) {}
         }
-        return new { kind = "mouse", button = right ? "RightClick" : "Click", x = p.X, y = p.Y };
+        object preview = CaptureClickSnapshot(p);
+        if (preview != null)
+            return new { kind = "mouse", app, button = right ? "RightClick" : "Click", x = p.X, y = p.Y, preview };
+        return new { kind = "mouse", app, button = right ? "RightClick" : "Click", x = p.X, y = p.Y };
+    }
+
+    static string CaptureClickSnapshot(System.Drawing.Point p)
+    {
+        try
+        {
+            const int width = 180;
+            const int height = 120;
+            var bounds = System.Drawing.Rectangle.FromLTRB(
+                p.X - width / 2, p.Y - height / 2, p.X + width / 2, p.Y + height / 2);
+            using (var bitmap = new System.Drawing.Bitmap(width, height))
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            {
+                graphics.CopyFromScreen(bounds.Location, System.Drawing.Point.Empty, bounds.Size);
+                using (var pen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(220, 229, 57, 53), 2f))
+                    graphics.DrawEllipse(pen, width / 2 - 8, height / 2 - 8, 16, 16);
+                using (var stream = new System.IO.MemoryStream())
+                {
+                    bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Jpeg);
+                    return "data:image/jpeg;base64," + Convert.ToBase64String(stream.ToArray());
+                }
+            }
+        }
+        catch { return null; }
     }
 
     // The low bit can remain set after a short tap. Keep only held keys in

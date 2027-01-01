@@ -1364,5 +1364,14 @@ import { editFlows, readCanvas } from "../src/js/composer/core/aiFlow.js";
   const winSteps = buildSteps(winEditing, "", recordingContext, find);
   assert.equal(winSteps.commands[0].label, "待补填 · 输入文字");
   assert.match(winSteps.commands[0].userComments, /可能受输入法影响.*b i l i/);
+  const imageSteps = buildSteps(
+    [{ kind: "mouse", button: "DoubleClick", x: 10, y: 20, imageTarget: { image: "data:image/jpeg;base64,AA==", threshold: 0.85, mouseAction: "doubleClick", scale: 1, region: null } }],
+    "",
+    recordingContext,
+    find
+  );
+  assert.equal(imageSteps.commands[0].value, "quickcomposer.simulate.findImage");
+  assert.equal(imageSteps.commands[0].argvs.threshold, 0.85);
+  assert.equal(imageSteps.commands[0].argvs.mouseAction, "doubleClick");
   window.processPlatform = oldPlatform;
 }

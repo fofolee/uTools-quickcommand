@@ -52,8 +52,12 @@ const createDialog = (config, customDialogOptions = {}) => {
       const windowId = UBrowser.webContents.id;
 
       const windowResponseHandler = (event, result) => {
-        resolve(result);
         UBrowser.destroy();
+        if (config.type === "wait-button") {
+          setTimeout(() => resolve(result), 50);
+        } else {
+          resolve(result);
+        }
       };
 
       const windowResizeHandler = (event, height) => {
@@ -296,6 +300,8 @@ const showSystemWaitButton = async (options = {}) => {
       x,
       y,
       opacity: 1,
+      // 悬浮按钮点击时不抢占目标应用焦点，避免破坏截图/找图上下文。
+      focusable: false,
     }
   );
 };

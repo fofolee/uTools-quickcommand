@@ -398,6 +398,36 @@ export function buildSteps(events, url, flow, find, generateBrowser) {
           throw Error("当前系统不支持桌面录制");
       }
     }
+    if (e.kind === "mouse" && e.imageTarget) {
+      const {
+        image = "",
+        threshold = 0.9,
+        mouseAction = "click",
+        scale = 1,
+        region = null,
+      } = e.imageTarget;
+      const options = { threshold, mouseAction, scale, region };
+      add(
+        "quickcomposer.simulate.findImage",
+        { imagePreview: image, ...options },
+        "quickcomposer.simulate.findImage(" +
+          JSON.stringify(image) +
+          ", " +
+          JSON.stringify(options) +
+          ")",
+        "屏幕找图并点击"
+      );
+      continue;
+    }
+    if (e.kind === "mouse" && e.winTarget) {
+      const { window: win, by, value, name } = e.winTarget;
+      system(
+        "quickcomposer.windows.automation.click",
+        [win || "", by, value, e.app || ""],
+        name || value
+      );
+      continue;
+    }
     if (e.kind === "mouse") {
       const { x, y, button } = e;
       add(

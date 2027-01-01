@@ -150,121 +150,331 @@
         </div>
         <div v-if="error" class="text-negative q-mb-sm">{{ error }}</div>
         <template v-if="events.length">
-          <div v-if="!busy" class="row items-center q-my-sm">
-            <b>{{ count }} 个已选动作</b>
+          <div v-if="!busy" class="review-toolbar row items-center no-wrap">
+            <b class="review-count">{{ count }} 个已选动作</b>
+            <span v-if="unfilled" class="review-pill warn">
+              <q-icon name="edit_note" size="14px" />待补填 {{ unfilled }}
+            </span>
+            <span v-if="unreviewed" class="review-pill warn">
+              <q-icon name="ads_click" size="14px" />待复核 {{ unreviewed }}
+            </span>
+            <q-space />
+            <span class="caption">取消勾选可去掉误操作</span>
           </div>
           <q-checkbox
             v-if="!busy && lastLink"
             v-model="lastLink.readPage"
+            class="q-mb-xs"
             label="读取并返回最后点击的浏览器页面信息"
           />
           <div class="review" ref="review">
             <div
               v-for="(e, i) in events"
               :key="i"
-              class="row items-center no-wrap q-py-xs"
+              class="action-row"
+              :class="{
+                skipped: e.skip,
+                attention: needsAttention(e),
+              }"
             >
-              <span class="number">{{ i + 1 }}</span>
-              <q-icon class="action-icon" :name="icons[e.kind]" size="17px" />
-              <q-checkbox
-                v-if="!busy"
-                v-model="e.skip"
-                :true-value="false"
-                :false-value="true"
-                :disable="busy"
-                dense
-                class="q-mr-sm"
-              />
-              <div
-                class="col ellipsis"
-                :class="{
-                  'text-strike': e.skip,
-                  'text-warning': e.missing && !e.value && !e.skip && !e.replayKeys,
-                }"
-              >
-                {{ describe(e) }}<q-tooltip>{{ describe(e) }}</q-tooltip>
-              </div>
-              <q-checkbox
-                v-if="
-                  mode === 'desktop' &&
-                  !busy &&
-                  !e.target &&
-                  i > 0 &&
-                  e.time - events[i - 1].time >= 250
-                "
-                v-model="e.skipWait"
-                label="跳过等待"
-              />
-              <q-input
-                v-if="e.kind === 'manual' && !busy"
-                v-model="passwords[e.slot]"
-                type="password"
-                autocomplete="new-password"
-                dense
-                outlined
-                label="本机密码"
-                placeholder="可稍后配置"
-                style="width: 190px"
-                :disable="e.skip"
-              />
-              <template v-if="['value', 'text'].includes(e.kind) && !busy">
+              <div class="action-main row items-center no-wrap">
+                <span class="number">{{ i + 1 }}</span>
+                <q-checkbox
+                  v-if="!busy"
+                  v-model="e.skip"
+                  :true-value="false"
+                  :false-value="true"
+                  :disable="busy"
+                  dense
+                />
+                <span class="action-badge"
+                  ><q-icon
+                    :name="
+                      e.imageTarget
+                        ? 'image_search'
+                        : e.winTarget
+                        ? 'my_location'
+                        : icons[e.kind]
+                    "
+                    size="16px"
+                /></span>
+                <div
+                  class="col action-title ellipsis"
+                  :class="{
+                    'text-strike': e.skip,
+                    'text-warning': needsAttention(e),
+                  }"
+                >
+                  {{ describe(e) }}<q-tooltip>{{ describe(e) }}</q-tooltip>
+                </div>
+                <q-checkbox
+                  v-if="
+                    mode === 'desktop' &&
+                    !busy &&
+                    !e.target &&
+                    !e.imageTarget &&
+                    i > 0 &&
+                    e.time - events[i - 1].time >= 250
+                  "
+                  v-model="e.skipWait"
+                  dense
+                  class="compact-check"
+                  label="跳过等待"
+                />
                 <q-input
-                  v-model="e.value"
+                  v-if="e.kind === 'manual' && !busy"
+                  v-model="passwords[e.slot]"
+                  type="password"
+                  autocomplete="new-password"
                   dense
                   outlined
-                  :label="e.missing && !e.value ? '待补填' : '填入值'"
-                  style="width: 145px"
-                  :disable="e.missing && !e.value && e.replayKeys"
+                  label="本机密码"
+                  placeholder="可稍后配置"
+                  style="width: 210px"
+                  :disable="e.skip"
                 />
-                <q-checkbox
-                  v-if="e.missing && !e.value && e.keys?.length"
-                  v-model="e.replayKeys"
-                  label="模拟按键"
-                >
-                  <q-tooltip
-                    >直接按已捕获的按键顺序模拟按下并松开（受当前输入法与中英文状态影响）</q-tooltip
+                <template v-if="['value', 'text'].includes(e.kind) && !busy">
+                  <q-input
+                    v-model="e.value"
+                    dense
+                    outlined
+                    :label="e.missing && !e.value ? '待补填' : '填入值'"
+                    style="width: 175px"
+                    :disable="e.missing && !e.value && e.replayKeys"
+                  />
+                  <q-checkbox
+                    v-if="e.missing && !e.value && e.keys?.length"
+                    v-model="e.replayKeys"
+                    dense
+                    class="compact-check"
+                    label="模拟按键"
                   >
-                </q-checkbox>
-                <q-checkbox
-                  :model-value="!!e.parameter"
-                  label="提为变量"
-                  @update:model-value="e.parameter = $event ? 'inputText' : ''"
-                  :disable="e.missing && !e.value && e.replayKeys"
-                />
-              </template>
-              <q-btn
-                v-if="!busy && mode === 'desktop'"
-                dense
-                flat
-                round
-                size="sm"
-                icon="post_add"
-                aria-label="在此后插入文字"
-                @click="insertText(i)"
+                    <q-tooltip
+                      >直接按已捕获的按键顺序模拟按下并松开（受当前输入法与中英文状态影响）</q-tooltip
+                    >
+                  </q-checkbox>
+                  <q-checkbox
+                    :model-value="!!e.parameter"
+                    dense
+                    class="compact-check"
+                    label="提为变量"
+                    @update:model-value="e.parameter = $event ? 'inputText' : ''"
+                    :disable="e.missing && !e.value && e.replayKeys"
+                  />
+                </template>
+                <q-btn
+                  v-if="!busy && mode === 'desktop'"
+                  dense
+                  flat
+                  round
+                  size="sm"
+                  icon="post_add"
+                  aria-label="在此后插入文字"
+                  @click="insertText(i)"
+                >
+                  <q-tooltip>在此后插入文字</q-tooltip>
+                </q-btn>
+              </div>
+              <div
+                v-if="
+                  e.kind === 'mouse' &&
+                  !e.target &&
+                  !e.imageTarget &&
+                  !e.winTarget &&
+                  (e.preview || (!busy && canReadText))
+                "
+                class="action-detail row items-center no-wrap"
               >
-                <q-tooltip>在此后插入文字</q-tooltip>
-              </q-btn>
+                <span v-if="e.preview" class="click-preview-wrap">
+                  <img
+                    :src="e.preview"
+                    alt="点击区域预览"
+                    class="click-preview"
+                  />
+                  <q-tooltip max-width="280px">
+                    <img
+                      :src="e.preview"
+                      alt="点击区域放大预览"
+                      class="click-preview-large"
+                    />
+                  </q-tooltip>
+                </span>
+                <div class="detail-text col">
+                  <template v-if="e.reviewed">
+                    <span class="detail-label"
+                      >已确认保留坐标 ({{ e.x }}, {{ e.y }})</span
+                    >
+                  </template>
+                  <template v-else>
+                    <span class="detail-label warn"
+                      >未能识别控件，可核对左侧截图后选择处理方式</span
+                    >
+                  </template>
+                </div>
+                <div
+                  v-if="!busy && canReadText"
+                  class="detail-actions row items-center"
+                >
+                  <q-btn
+                    v-if="!e.reviewed"
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="check"
+                    label="保留坐标"
+                    @click="e.reviewed = true"
+                  />
+                  <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="my_location"
+                    label="重选元素"
+                    :loading="picking === e"
+                    @click="pickClickElement(e)"
+                  />
+                  <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="image_search"
+                    label="改用屏幕找图"
+                    @click="useFindImage(e)"
+                  />
+                </div>
+              </div>
+              <div
+                v-else-if="e.kind === 'mouse' && e.imageTarget && !busy"
+                class="action-detail row items-center no-wrap"
+              >
+                <span v-if="e.imageTarget.image" class="click-preview-wrap">
+                  <img
+                    :src="e.imageTarget.image"
+                    alt="找图模板预览"
+                    class="click-preview"
+                  />
+                  <q-tooltip max-width="280px">
+                    <img
+                      :src="e.imageTarget.image"
+                      alt="找图模板放大预览"
+                      class="click-preview-large"
+                    />
+                  </q-tooltip>
+                </span>
+                <div class="detail-text col">
+                  <span
+                    class="detail-label"
+                    :class="{
+                      warn:
+                        !e.imageTarget.image ||
+                        e.imageTarget.testState === 'miss',
+                      ok: e.imageTarget.testState === 'hit',
+                      err: e.imageTarget.testState === 'error',
+                    }"
+                  >
+                    {{
+                      e.imageTarget.testMessage
+                        ? e.imageTarget.testMessage
+                        : e.imageTarget.image
+                        ? `已使用点击区域作为找图模板（匹配度 ${Math.round(
+                            imageThreshold * 100
+                          )}%）`
+                        : "当前无可用截图，请点击「重框选图」选取模板"
+                    }}
+                  </span>
+                </div>
+                <div class="detail-actions row items-center">
+                  <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="undo"
+                    label="改回坐标"
+                    @click="clearImageTarget(e)"
+                  />
+                  <q-btn
+                    v-if="e.imageTarget.image"
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="play_circle_outline"
+                    :label="testing === e ? '等待开始…' : '测试找图'"
+                    :loading="testing === e && !waitingAction"
+                    @click="testFindImage(e)"
+                  />
+                  <q-btn
+                    dense
+                    flat
+                    no-caps
+                    size="sm"
+                    class="action-chip"
+                    color="grey-8"
+                    icon="crop"
+                    :label="capturing === e ? '等待开始…' : '重框选图'"
+                    :loading="capturing === e && !waitingAction"
+                    @click="recaptureImage(e)"
+                  />
+                </div>
+              </div>
             </div>
           </div>
-          <div class="text-caption q-mt-sm" v-if="!busy">
-            <div v-if="unfilled" class="text-warning">
-              有
-              {{
-                unfilled
-              }}
-              处可能受输入法影响未能读取输入框文字{{
-                unfilledKeys
-                  ? `（已捕获按键：${unfilledKeys}）`
-                  : ""
-              }}，请参考按键补填或取消勾选。可留空追加到流程，请勿填写密码。
+          <div
+            v-if="!busy && hasImageTarget"
+            class="threshold-bar row items-center no-wrap"
+          >
+            <q-icon name="tune" size="16px" class="opacity-60" />
+            <span class="threshold-label">屏幕找图匹配度</span>
+            <q-slider
+              v-model="imageThreshold"
+              :min="0.5"
+              :max="1"
+              :step="0.01"
+              dense
+              color="primary"
+              class="col q-mx-md"
+            />
+            <span class="threshold-value"
+              >{{ Math.round(imageThreshold * 100) }}%</span
+            >
+          </div>
+          <div class="review-hints text-caption q-mt-sm" v-if="!busy">
+            <div v-if="unfilled" class="hint-line text-warning">
+              <q-icon name="warning_amber" size="15px" />
+              <span>
+                有
+                {{ unfilled }}
+                处可能受输入法影响未能读取输入框文字{{
+                  unfilledKeys ? `（已捕获按键：${unfilledKeys}）` : ""
+                }}，请参考按键补填、勾选模拟按键或取消勾选。请勿填写密码。
+              </span>
             </div>
             <div
               v-if="events.some((e) => !e.skip && e.kind === 'manual')"
-              class="text-primary"
+              class="hint-line text-primary"
             >
-              追加时自动创建密码变量。密码仅在本机加密保存，不同步、不分享。留空可稍后在流程管理中设置。
+              <q-icon name="lock_outline" size="15px" />
+              <span>
+                追加时自动创建密码变量。密码仅在本机加密保存，不同步、不分享。留空可稍后在流程管理中设置。
+              </span>
             </div>
-            取消勾选可去掉误操作。变量初值可在流程管理中修改。
+            <div class="hint-line muted">
+              变量初值可在流程管理中修改。
+            </div>
           </div>
         </template>
       </main>
@@ -336,7 +546,7 @@
 </template>
 <script setup>
 import EnvironmentStatus from "./EnvironmentStatus.vue";
-import { computed, ref, shallowRef, onBeforeUnmount, nextTick } from "vue";
+import { computed, ref, shallowRef, watch, onBeforeUnmount, nextTick } from "vue";
 import { compile } from "js/composer/core/compile";
 import { upgrade } from "js/composer/core/legacy";
 import { runDiagnostics } from "js/composer/runDiagnostics";
@@ -409,7 +619,20 @@ const props = defineProps({ flow: Object });
 const emit = defineEmits(["append"]);
 const visible = ref(false),
   busy = ref(false),
-  stopping = ref(false);
+  stopping = ref(false),
+  picking = shallowRef(null),
+  capturing = shallowRef(null),
+  testing = shallowRef(null),
+  waitingAction = ref(false),
+  imageThreshold = ref(0.9);
+watch(imageThreshold, () => {
+  for (const e of events.value) {
+    if (e.imageTarget?.testState) {
+      e.imageTarget.testState = "";
+      e.imageTarget.testMessage = "";
+    }
+  }
+});
 const mode = ref("desktop"),
   url = ref(""),
   seconds = ref(0),
@@ -429,6 +652,34 @@ const unfilled = computed(
       (e) => e.missing && !e.skip && !e.value && !e.replayKeys
     ).length
 );
+const hasImageTarget = computed(() =>
+  events.value.some((e) => !e.skip && e.kind === "mouse" && e.imageTarget)
+);
+const unreviewed = computed(
+  () =>
+    events.value.filter(
+      (e) =>
+        e.kind === "mouse" &&
+        !e.skip &&
+        !e.target &&
+        !e.winTarget &&
+        !e.imageTarget &&
+        !e.reviewed
+    ).length
+);
+function needsAttention(e) {
+  if (e.skip) return false;
+  if (e.missing && !e.value && !e.replayKeys) return true;
+  if (
+    e.kind === "mouse" &&
+    !e.target &&
+    !e.winTarget &&
+    !e.imageTarget &&
+    !e.reviewed
+  )
+    return true;
+  return false;
+}
 const unfilledKeys = computed(() =>
   events.value
     .filter(
@@ -484,15 +735,23 @@ function describe(e) {
     return `${e.selector || "页面"}滚动到 (${e.x}, ${e.y})`;
   if (e.kind === "control") return "点击控件 " + e.selector;
   if (e.kind === "focus") return "切换到 " + e.app;
-  if (e.kind === "mouse")
-    return (
-      { Click: "单击", RightClick: "右击", DoubleClick: "双击" }[e.button] +
-      " (" +
-      e.x +
-      ", " +
-      e.y +
-      ")"
-    );
+  if (e.imageTarget) {
+    const action = { Click: "单击", RightClick: "右击", DoubleClick: "双击" }[
+      e.button
+    ];
+    return `屏幕找图并${action}`;
+  }
+  if (e.winTarget) {
+    const label = e.winTarget.name || e.winTarget.value;
+    return `点击元素 · ${e.app ? e.app + " / " : ""}${label}`;
+  }
+  if (e.kind === "mouse") {
+    const action = { Click: "单击", RightClick: "右击", DoubleClick: "双击" }[
+      e.button
+    ];
+    if (e.reviewed) return `${action} (${e.x}, ${e.y}) · 保留坐标`;
+    return `仅捕获到点击 · ${action} (${e.x}, ${e.y}) · 请复核`;
+  }
   if (e.kind === "key") return [...e.mods, e.key].join(" + ");
   return (
     { value: "填表", check: "选中状态", click: "点击" }[e.kind] +
@@ -577,6 +836,8 @@ function stop() {
   cancel?.();
 }
 function dispose() {
+  window.quickcommand?.closeWaitButton?.();
+  waitingAction.value = false;
   stopReplay();
   epoch++;
   clearInterval(timer);
@@ -587,7 +848,174 @@ onBeforeUnmount(() => {
   window.removeEventListener("pagehide", dispose);
   dispose();
 });
+async function pickClickElement(e) {
+  if (picking.value || capturing.value) return;
+  error.value = "";
+  picking.value = e;
+  try {
+    if (platform === "darwin") {
+      const picked = await window.quickcomposer?.macos?.tools?.pickElement?.(
+        "clickElement"
+      );
+      if (!picked || !picked.name) return;
+      e.kind = "element";
+      e.target = { ...picked, op: "clickElement" };
+      e.imageTarget = null;
+      e.preview = "";
+      e.reviewed = true;
+    } else if (platform === "win32") {
+      const info = await window.quickcomposer?.windows?.automation?.inspect?.();
+      const el = info?.element;
+      if (!el) return;
+      const by = el.automationId ? "id" : el.xpath ? "xpath" : "name";
+      const value = el.automationId || el.xpath || el.name;
+      if (!value) return;
+      e.winTarget = {
+        window: info.handle
+          ? String(info.handle)
+          : info.title || info.processName || "",
+        by,
+        value,
+        name: el.name || value,
+      };
+      e.imageTarget = null;
+      e.preview = "";
+      e.reviewed = true;
+    }
+  } catch (err) {
+    error.value = err.message || String(err);
+  } finally {
+    picking.value = null;
+  }
+}
+function useFindImage(e) {
+  const mouseAction =
+    { Click: "click", RightClick: "rightClick", DoubleClick: "doubleClick" }[
+      e.button
+    ] || "click";
+  e.imageTarget = {
+    image: e.preview || "",
+    threshold: imageThreshold.value,
+    mouseAction,
+    scale: 1,
+    region: null,
+  };
+  e.reviewed = true;
+}
+async function waitByButton(text) {
+  if (typeof window.quickcommand?.showSystemWaitButton !== "function")
+    return true;
+  waitingAction.value = true;
+  try {
+    return (
+      (await window.quickcommand.showSystemWaitButton({
+        text,
+        position: "bottom-right",
+        showCancel: true,
+      })) === true
+    );
+  } finally {
+    waitingAction.value = false;
+  }
+}
+async function testFindImage(e) {
+  if (testing.value || capturing.value || picking.value || !e.imageTarget?.image)
+    return;
+  error.value = "";
+  testing.value = e;
+  e.imageTarget.testState = "";
+  e.imageTarget.testMessage = "请切换到目标界面后，点击右下角「开始找图」";
+  try {
+    const confirmed = await waitByButton("开始找图");
+    if (!confirmed) {
+      e.imageTarget.testMessage = "";
+      return;
+    }
+    e.imageTarget.testMessage = "正在匹配…";
+    const result = await window.quickcomposer?.simulate?.findImage?.(
+      e.imageTarget.image,
+      {
+        threshold: imageThreshold.value,
+        mouseAction: "none",
+        scale: 1,
+        region: null,
+      }
+    );
+    if (result) {
+      e.imageTarget.testState = "hit";
+      e.imageTarget.testMessage = `已找到 · (${result.centerX}, ${result.centerY}) · 匹配度 ${(result.confidence * 100).toFixed(1)}%`;
+    } else {
+      e.imageTarget.testState = "miss";
+      e.imageTarget.testMessage = "未找到，可调低匹配度或重框选图";
+    }
+    window.quickcommand?.showSystemMessageBox?.(
+      e.imageTarget.testMessage,
+      "测试找图"
+    );
+  } catch (err) {
+    e.imageTarget.testState = "error";
+    e.imageTarget.testMessage = err.message || String(err);
+    window.quickcommand?.showSystemMessageBox?.(
+      e.imageTarget.testMessage,
+      "测试找图"
+    );
+  } finally {
+    waitingAction.value = false;
+    testing.value = null;
+  }
+}
+async function recaptureImage(e) {
+  if (capturing.value || picking.value || testing.value) return;
+  error.value = "";
+  capturing.value = e;
+  e.imageTarget.testState = "";
+  e.imageTarget.testMessage = "请切换到目标界面后，点击右下角「开始框选」";
+  try {
+    const confirmed = await waitByButton("开始框选");
+    if (!confirmed) {
+      e.imageTarget.testMessage = "";
+      return;
+    }
+    const capture = window.quickcomposer?.simulate?.captureScreen?.("area");
+    if (!capture) return;
+    const img = await Promise.race([
+      capture,
+      new Promise((resolve) => setTimeout(() => resolve(null), 60000)),
+    ]);
+    if (!img) {
+      e.imageTarget.testMessage = "";
+      return;
+    }
+    e.imageTarget = {
+      ...e.imageTarget,
+      image: img,
+      testState: "",
+      testMessage: "",
+    };
+  } catch (err) {
+    error.value = err.message || String(err);
+    e.imageTarget.testMessage = "";
+  } finally {
+    waitingAction.value = false;
+    capturing.value = null;
+  }
+}
+function clearImageTarget(e) {
+  e.imageTarget = null;
+  e.reviewed = false;
+}
 function plan(allowMissing = false) {
+  if (
+    !allowMissing &&
+    events.value.some(
+      (e) =>
+        !e.skip &&
+        e.kind === "mouse" &&
+        e.imageTarget &&
+        !e.imageTarget.image
+    )
+  )
+    throw Error("请先框选屏幕找图模板，或改回坐标 / 取消勾选");
   if (
     events.value.some(
       (e) =>
@@ -599,8 +1027,16 @@ function plan(allowMissing = false) {
     )
   )
     throw Error("请填写输入文字、勾选模拟按键，或取消勾选空白的输入步骤");
+  const normalized = events.value.map((e) =>
+    e.kind === "mouse" && e.imageTarget
+      ? {
+          ...e,
+          imageTarget: { ...e.imageTarget, threshold: imageThreshold.value },
+        }
+      : e
+  );
   const result = buildSteps(
-    events.value,
+    normalized,
     mode.value === "web" ? url.value.trim() : "",
     props.flow,
     lookup,
@@ -619,7 +1055,10 @@ function stopReplay() {
 async function replay() {
   if (playback.value || !count.value) return;
   const coordinates = events.value.filter(
-    (e) => !e.skip && ["mouse", "drag", "wheel"].includes(e.kind)
+    (e) =>
+      !e.skip &&
+      (["drag", "wheel"].includes(e.kind) ||
+        (e.kind === "mouse" && !e.winTarget && !e.imageTarget))
   );
   if (
     canReadText &&
@@ -693,57 +1132,75 @@ function apply() {
 </script>
 <style scoped>
 .recorder {
-  --line: color-mix(in srgb, currentColor 12%, transparent);
-  --soft: color-mix(in srgb, var(--q-primary) 8%, transparent);
-  width: 640px;
-  max-width: 94vw;
-  max-height: 92vh;
+  --line: color-mix(in srgb, currentColor 7%, transparent);
+  --line-strong: color-mix(in srgb, currentColor 12%, transparent);
+  --surface: color-mix(in srgb, currentColor 2.5%, transparent);
+  --surface-hover: color-mix(in srgb, currentColor 4.5%, transparent);
+  --soft: color-mix(in srgb, var(--q-primary) 10%, transparent);
+  --soft-hover: color-mix(in srgb, var(--q-primary) 16%, transparent);
+  --warn-fg: #c27803;
+  --warn-bg: color-mix(in srgb, #d97706 8%, transparent);
+  --warn-dot: #f59e0b;
+  width: 860px;
+  max-width: 96vw;
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
+  border-radius: 20px;
   font-size: 13px;
+  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.2),
+    0 0 0 1px color-mix(in srgb, currentColor 8%, transparent);
+  overflow: hidden;
 }
-header,
-footer {
-  padding: 17px 23px;
-  gap: 12px;
+:global(.body--dark) .recorder {
+  --warn-fg: #fbbf24;
+  --warn-bg: color-mix(in srgb, #f59e0b 11%, transparent);
 }
 header {
+  padding: 20px 28px 16px;
+  gap: 14px;
   border-bottom: 1px solid var(--line);
 }
 footer {
+  padding: 14px 28px 18px;
+  gap: 10px;
   border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 footer .q-btn {
   border-radius: 10px;
-  padding: 6px 16px;
+  padding: 6px 18px;
+  font-weight: 500;
 }
 main {
   overflow: auto;
-  padding: 20px 23px;
+  padding: 20px 28px 24px;
 }
 .symbol {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   background: var(--soft);
   color: var(--q-primary);
-  font-size: 24px;
-  border-radius: 13px;
+  font-size: 21px;
+  border-radius: 12px;
 }
 strong {
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .live .symbol,
 .timer {
   color: var(--q-negative);
-  background: color-mix(in srgb, var(--q-negative) 9%, transparent);
+  background: color-mix(in srgb, var(--q-negative) 10%, transparent);
 }
 .timer {
   font-variant-numeric: tabular-nums;
-  border-radius: 9px;
-  padding: 6px 10px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
   font-weight: 600;
 }
 .caption,
@@ -751,31 +1208,32 @@ p,
 small,
 .privacy {
   font-size: 12px;
-  opacity: 0.72;
-  line-height: 1.65;
+  opacity: 0.62;
+  line-height: 1.6;
 }
 .modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 .modes button,
 .guide,
 .privacy {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .modes button {
   text-align: left;
-  padding: 15px 12px;
-  border-radius: 13px;
+  padding: 16px;
+  border-radius: 14px;
   border: 1px solid var(--line);
-  background: none;
+  background: var(--surface);
   color: inherit;
   cursor: pointer;
   font: inherit;
+  transition: all 0.18s ease;
 }
 .modes button span {
   flex: 1;
@@ -783,31 +1241,57 @@ small,
 .modes small,
 code {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 .modes b {
   font-size: 14px;
+  font-weight: 600;
 }
-.modes button[aria-pressed="true"],
 .modes button:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+.modes button[aria-pressed="true"] {
   background: var(--soft);
-  border-color: var(--q-primary);
+  border-color: color-mix(in srgb, var(--q-primary) 42%, transparent);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--q-primary) 12%, transparent);
 }
 .modes button[aria-pressed="true"] i,
-.guide > i,
-.action-icon {
+.guide > i {
   color: var(--q-primary);
+}
+.review-toolbar {
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 4px;
+}
+.review-count {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.review-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+.review-pill.warn {
+  color: var(--warn-fg);
+  background: var(--warn-bg);
 }
 .guide {
   align-items: flex-start;
-  padding: 13px;
-  background: color-mix(in srgb, currentColor 4%, transparent);
-  border-radius: 11px;
-  margin: 14px 0;
+  padding: 13px 16px;
+  background: var(--surface);
+  border-radius: 12px;
+  margin: 12px 0;
 }
-
 p {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
 }
 code {
   user-select: all;
@@ -817,26 +1301,182 @@ code {
   margin: 12px 0 0;
 }
 .review {
-  max-height: 38vh;
+  max-height: 52vh;
   overflow: auto;
+  border-radius: 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  background: var(--surface);
 }
-.review > div {
-  gap: 6px;
-  padding: 7px 9px;
-  min-height: 42px;
+.action-row {
+  padding: 11px 16px;
+  transition: background 0.14s ease;
 }
-.review > div + div {
+.action-row + .action-row {
   border-top: 1px solid var(--line);
 }
+.action-row:hover {
+  background: var(--surface-hover);
+}
+.action-row.attention {
+  background: var(--warn-bg);
+}
+.action-row.attention .action-title {
+  color: var(--warn-fg);
+}
+.action-row.attention .action-badge {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: var(--warn-fg);
+}
+.action-row.skipped {
+  opacity: 0.45;
+}
+.action-main {
+  gap: 10px;
+  min-height: 36px;
+}
+.action-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  flex-shrink: 0;
+}
+.action-title {
+  font-weight: 500;
+  font-size: 13px;
+  min-width: 0;
+}
+.compact-check {
+  flex-shrink: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.action-detail {
+  margin: 10px 0 2px 62px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 3.5%, transparent);
+  gap: 12px;
+}
+.click-preview-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12),
+    0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+  cursor: zoom-in;
+}
+.click-preview {
+  display: block;
+  width: 84px;
+  height: 54px;
+  object-fit: cover;
+}
+.click-preview-large {
+  display: block;
+  width: 240px;
+  height: 156px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.detail-text {
+  min-width: 0;
+}
+.detail-label {
+  font-size: 12px;
+  opacity: 0.72;
+}
+.detail-label.warn {
+  color: var(--warn-fg);
+  opacity: 1;
+}
+.detail-label.ok {
+  color: var(--q-positive);
+  opacity: 1;
+}
+.detail-label.err {
+  color: var(--q-negative);
+  opacity: 1;
+}
+.detail-actions {
+  gap: 6px;
+  flex-shrink: 0;
+}
+.action-chip {
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 28px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.action-chip.q-btn--outline::before {
+  border-color: transparent;
+}
+.action-chip.q-btn--outline {
+  color: var(--q-primary) !important;
+  background: var(--soft);
+}
+.action-chip.q-btn--outline:hover {
+  background: var(--soft-hover);
+}
+.action-chip.q-btn--unelevated {
+  box-shadow: none;
+}
+.threshold-bar {
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  gap: 8px;
+}
+.threshold-label {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+.threshold-value {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+  text-align: right;
+  color: var(--q-primary);
+}
 .number {
-  opacity: 0.55;
+  opacity: 0.4;
   min-width: 20px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  flex-shrink: 0;
 }
-.action-icon {
-  margin-right: 4px;
+.review-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 4px 0;
+}
+.hint-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.hint-line.text-warning {
+  color: var(--warn-fg) !important;
+}
+.hint-line.muted {
+  opacity: 0.55;
 }
 </style>

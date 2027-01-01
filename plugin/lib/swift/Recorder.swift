@@ -87,6 +87,29 @@ func sensitive(_ text: String) -> Bool {
     options: [.regularExpression, .caseInsensitive]) != nil
 }
 func now() -> Double { ProcessInfo.processInfo.systemUptime }
+func captureClickSnapshot(_ point: CGPoint) -> String? {
+  guard CGPreflightScreenCaptureAccess() else { return nil }
+  let width: CGFloat = 180, height: CGFloat = 120
+  let rect = CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height)
+  guard let image = try? capture(rect) else { return nil }
+  let size = NSSize(width: width, height: height)
+  let rep = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+  guard let bitmap = rep, let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = context
+  NSImage(cgImage: image, size: size).draw(in: NSRect(origin: .zero, size: size))
+  NSColor.systemRed.withAlphaComponent(0.9).setStroke()
+  let ring = NSBezierPath(ovalIn: NSRect(x: width / 2 - 8, y: height / 2 - 8, width: 16, height: 16))
+  ring.lineWidth = 2
+  ring.stroke()
+  NSGraphicsContext.restoreGraphicsState()
+  guard let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.65])
+  else { return nil }
+  return "data:image/jpeg;base64," + jpeg.base64EncodedString()
+}
 
 // A single, visible recording session. Never serialize key characters or existing field contents.
 final class Recorder {
@@ -574,7 +597,7 @@ final class Recorder {
     send([
       "kind": "mouse", "app": app.id, "button": right ? "RightClick" : "Click", "x": Int(point.x.rounded()),
       "y": Int(point.y.rounded()), "inputTarget": inputTarget != nil,
-    ])
+    ].merging(captureClickSnapshot(point).map { ["preview": $0] } ?? [:]) { a, _ in a })
     // Establish the empty-field baseline on mouse down when focus is already
     // available. Otherwise let the short polling window handle deferred focus.
     if let clicked = clicked {

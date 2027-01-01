@@ -113,9 +113,26 @@ async function captureFullScreen() {
 
 function captureAreaScreen() {
   return new Promise((resolve) => {
-    window.utools.screenCapture((data) => {
+    let settled = false;
+    let focusTimer = null;
+    const finish = (data = null) => {
+      if (settled) return;
+      settled = true;
+      if (focusTimer) clearTimeout(focusTimer);
+      window.removeEventListener("focus", onFocus);
       resolve(data);
-    });
+    };
+    // 取消框选时部分宿主不会回调，窗口重新获得焦点后短延迟兜底结束，避免一直转圈。
+    const onFocus = () => {
+      if (focusTimer) clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => finish(null), 350);
+    };
+    window.addEventListener("focus", onFocus);
+    try {
+      window.utools.screenCapture((data) => finish(data || null));
+    } catch {
+      finish(null);
+    }
   });
 }
 
