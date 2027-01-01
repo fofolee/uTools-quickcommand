@@ -113,6 +113,7 @@ module.exports = configure(function (ctx) {
                 from: "./plugin/",
                 to: ".",
                 globOptions: {
+                  followSymbolicLinks: false,
                   ignore: [
                     "**/*.map",
                     "**/*.gz",
